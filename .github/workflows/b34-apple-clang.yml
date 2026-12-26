@@ -1,0 +1,139 @@
+name: B34 Apple Clang qualification
+on:
+  push:
+    paths:
+      - ".github/workflows/b34-apple-clang.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: macos-26
+    timeout-minutes: 10
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - name: Identify pinned Apple toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          uname -m
+          if [ ! -d "$DEVELOPER_DIR" ]; then
+            printf '%s\n' /Applications/Xcode_*.app
+            echo B34_HOLD_XCODE_26_6_NOT_INSTALLED
+            exit 1
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos clang --version
+          xcrun --sdk iphoneos --find clang
+      - name: Compile synthetic PAC and XNU builtin probes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$(mktemp -d)"
+          cat > pac.c <<'EOF'
+          struct auth_slot {
+            void * __ptrauth(2, 1, 1234, "authenticates-null-values") p;
+          };
+          struct plain_slot {
+            void * __ptrauth(2, 1, 1234) p;
+          };
+          void set_null_auth(struct auth_slot *s) { s->p = 0; }
+          void set_dynamic_auth(struct auth_slot *s, void *v) { s->p = v; }
+          void *get_auth(struct auth_slot *s) { return s->p; }
+          void copy_auth(struct auth_slot *d, const struct auth_slot *s) { *d = *s; }
+          void set_null_plain(struct plain_slot *s) { s->p = 0; }
+          EOF
+          cat > types.c <<'EOF'
+          #if !__has_builtin(__builtin_xnu_type_summary) || !__has_builtin(__builtin_xnu_type_signature) || !__has_builtin(__builtin_xnu_types_compatible)
+          #error Missing XNU builtins
+          #endif
+          _Static_assert(__builtin_xnu_type_summary(int) == (1UL << 2), "data granule");
+          _Static_assert(__builtin_xnu_types_compatible(int, int), "same type");
+          const char *signature = __builtin_xnu_type_signature(int);
+          unsigned long summary = __builtin_xnu_type_summary(int);
+          EOF
+          cat > negative.c <<'EOF'
+          struct invalid_slot { void * __ptrauth(2, 1, 1234, "invalid-option-b34") p; };
+          EOF
+          CLANG="$(xcrun --sdk iphoneos --find clang)"
+          flags=(-target arm64e-apple-ios27.0 -mkernel -ffreestanding)
+          status=0
+          for opt in 0 2; do
+            if "$CLANG" "${flags[@]}" -O"$opt" -S -emit-llvm pac.c -o "pac-O$opt.ll" && \
+              "$CLANG" "${flags[@]}" -O"$opt" -S pac.c -o "pac-O$opt.s" && \
+              "$CLANG" "${flags[@]}" -O"$opt" -c pac.c -o "pac-O$opt.o"; then
+              echo "B34_PAC_COMPILE_O${opt}_PASS"
+              cat "pac-O$opt.ll"
+              cat "pac-O$opt.s"
+              file "pac-O$opt.o"
+              shasum -a 256 "pac-O$opt.o"
+            else
+              echo "B34_PAC_COMPILE_O${opt}_HOLD"
+              status=1
+            fi
+          done
+          if "$CLANG" "${flags[@]}" -Werror -fsyntax-only negative.c; then
+            echo B34_NEGATIVE_OPTION_HOLD
+            status=1
+          else
+            echo B34_NEGATIVE_OPTION_REJECTED
+          fi
+          if "$CLANG" "${flags[@]}" -Werror -c types.c -o types.o; then
+            file types.o
+            shasum -a 256 types.o
+            echo B34_XNU_BUILTINS_PASS
+          else
+            echo B34_XNU_BUILTINS_HOLD
+            status=1
+          fi
+          if ! python3 - <<'PY'
+          import re, struct
+          from pathlib import Path
+
+          def require(ok, what):
+              if not ok:
+                  raise AssertionError(what)
+
+          for opt in (0, 2):
+              data = Path(f"pac-O{opt}.o").read_bytes()
+              magic, cpu, subtype, kind = struct.unpack_from("<IIII", data)
+              require(magic == 0xfeedfacf and cpu == 0x0100000c
+                      and subtype & 0xffffff == 2 and kind == 1, "not ARM64e MH_OBJECT")
+              ir = Path(f"pac-O{opt}.ll").read_text()
+              def body(fn):
+                  m = re.search(r"^define[^\n]*@" + fn + r"\([^\n]*\).*?^}", ir, re.M|re.S)
+                  require(m, "missing function " + fn)
+                  return m.group()
+              null = body("set_null_auth")
+              dynamic = body("set_dynamic_auth")
+              read = body("get_auth")
+              copy = body("copy_auth")
+              ordinary = body("set_null_plain")
+              require(re.search(r"@llvm\.ptrauth\.sign\(i64 0,", null),
+                      "authenticated literal null not signed")
+              require(not re.search(r"store\s+ptr\s+null", null),
+                      "authenticated literal null stored raw")
+              require("@llvm.ptrauth.sign" in dynamic and "br i1" not in dynamic,
+                      "dynamic store lacks unconditional signing in IR")
+              require("@llvm.ptrauth.auth" in read and "br i1" not in read,
+                      "load lacks unconditional authentication in IR")
+              require("@llvm.ptrauth.resign" in copy or
+                      ("@llvm.ptrauth.auth" in copy and "@llvm.ptrauth.sign" in copy),
+                      "address-discriminated copy lacks re-sign")
+              require(re.search(r"store\s+ptr\s+null", ordinary)
+                      and "@llvm.ptrauth.sign" not in ordinary,
+                      "ordinary null control changed")
+              print(f"B34_PAC_IR_O{opt}_PASS")
+          PY
+          then
+            echo B34_PAC_IR_HOLD
+            status=1
+          fi
+          if [ "$status" -ne 0 ]; then
+            echo B34_COMPILER_QUALIFICATION_HOLD
+            exit 1
+          fi
+          echo B34_APPLE_CLANG_SYNTHETIC_PROBE_PASS
+          echo "Compile/IR/Mach-O checks only. No executable run, no kernel, no board data, physical_handoff=HOLD."

@@ -1,0 +1,60 @@
+name: B36 public XNU component providers
+on:
+  push:
+    paths:
+      - ".github/workflows/b36-native-providers.yml"
+      - "b36/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: b36-native-providers
+  cancel-in-progress: false
+jobs:
+  providers:
+    runs-on: macos-26
+    timeout-minutes: 65
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+    steps:
+      - name: Check same native toolchain as B35
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos clang --version
+          python3 -c 'import sys,tomllib; assert sys.version_info >= (3,11)'
+          for tool in cmake ninja unifdef; do
+            if ! command -v "$tool" >/dev/null; then
+              brew install "$tool"
+            fi
+            command -v "$tool"
+          done
+          for tool in clang ld mig iig nm ar lipo; do
+            xcrun --sdk iphoneos --find "$tool"
+          done
+          df -h "$RUNNER_TEMP"
+      - name: Fetch exact public orchestration commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q "$RUNNER_TEMP/b36-orchestration"
+          git -C "$RUNNER_TEMP/b36-orchestration" fetch --no-tags --depth=1 https://github.com/elyue-0/opd2511-build.git "$GITHUB_SHA"
+          test "$(git -C "$RUNNER_TEMP/b36-orchestration" rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git -C "$RUNNER_TEMP/b36-orchestration" checkout --detach "$GITHUB_SHA"
+          shasum -a 256 "$RUNNER_TEMP/b36-orchestration/b35/"{locks.json,bootstrap.py} "$RUNNER_TEMP/b36-orchestration/b36/"{providers.json,providers.py}
+      - name: Reproduce B35 XNU objects in the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u "$RUNNER_TEMP/b36-orchestration/b35/bootstrap.py" "$RUNNER_TEMP/b36-work" 2>&1 | tee "$RUNNER_TEMP/b36-bootstrap-summary.log"
+      - name: Compile public source providers and audit symbol definitions
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u "$RUNNER_TEMP/b36-orchestration/b36/providers.py" "$RUNNER_TEMP/b36-work" "$RUNNER_TEMP/b36-bootstrap-summary.log"

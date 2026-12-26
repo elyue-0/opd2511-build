@@ -1,0 +1,97 @@
+name: B40 board provider matrix and diagnostic readv link
+on:
+  push:
+    paths:
+      - ".github/workflows/b40-native-closure.yml"
+      - "b40/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: b40-native-closure
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    runs-on: macos-26
+    timeout-minutes: 65
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+    steps:
+      - name: Check same native toolchain as B35
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos clang --version
+          python3 -c 'import sys,tomllib; assert sys.version_info >= (3,11)'
+          for tool in cmake ninja unifdef; do
+            if ! command -v "$tool" >/dev/null; then
+              brew install "$tool"
+            fi
+            command -v "$tool"
+          done
+          for tool in clang ld mig iig nm ar lipo; do
+            xcrun --sdk iphoneos --find "$tool"
+          done
+          # Prefer the already installed LLVM tools; provision only if absent.
+          if ! command -v llvm-objcopy >/dev/null; then
+            for d in /opt/homebrew/opt/llvm/bin /opt/homebrew/opt/llvm@*/bin; do
+              if test -x "$d/llvm-objcopy"; then
+                export PATH="$d:$PATH"
+                echo "$d" >> "$GITHUB_PATH"
+                break
+              fi
+            done
+          fi
+          if ! command -v llvm-objcopy >/dev/null; then
+            if path="$(xcrun --find llvm-objcopy 2>/dev/null)" && test -x "$path"; then
+              d="$(dirname "$path")"
+              export PATH="$d:$PATH"
+              echo "$d" >> "$GITHUB_PATH"
+            else
+              brew install llvm
+              d="$(brew --prefix llvm)/bin"
+              export PATH="$d:$PATH"
+              echo "$d" >> "$GITHUB_PATH"
+            fi
+          fi
+          command -v llvm-objcopy
+          llvm-objcopy --version
+          df -h "$RUNNER_TEMP"
+      - name: Fetch exact public orchestration commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q "$RUNNER_TEMP/b40-orchestration"
+          git -C "$RUNNER_TEMP/b40-orchestration" fetch --no-tags --depth=1 https://github.com/elyue-0/opd2511-build.git "$GITHUB_SHA"
+          test "$(git -C "$RUNNER_TEMP/b40-orchestration" rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git -C "$RUNNER_TEMP/b40-orchestration" checkout --detach "$GITHUB_SHA"
+          shasum -a 256 "$RUNNER_TEMP/b40-orchestration/b35/"{locks.json,bootstrap.py} "$RUNNER_TEMP/b40-orchestration/b36/"{providers.json,providers.py} "$RUNNER_TEMP/b40-orchestration/b37/"{pins.json,audit.py} "$RUNNER_TEMP/b40-orchestration/b39/"{native.py,storage.py,ar_member.py} "$RUNNER_TEMP/b40-orchestration/b40/"{native.py,matrix.py,matrix.json,readv.h,readv.cpp,readv_test.cpp}
+      - name: Check archive validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/b40-orchestration/b39/ar_member.py"
+      - name: Test the diagnostic readv adapter on host
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/b40-orchestration/b40"
+          python3 -m py_compile native.py matrix.py
+          xcrun clang++ -std=c++17 -Wall -Wextra -Werror readv.cpp readv_test.cpp -o "$RUNNER_TEMP/b40-readv-test"
+          "$RUNNER_TEMP/b40-readv-test"
+      - name: Reproduce B35 XNU objects in the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u "$RUNNER_TEMP/b40-orchestration/b35/bootstrap.py" "$RUNNER_TEMP/b40-work" 2>&1 | tee "$RUNNER_TEMP/b40-bootstrap-summary.log"
+      - name: Compile board provider matrix and attempt diagnostic readv link
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u "$RUNNER_TEMP/b40-orchestration/b40/native.py" "$RUNNER_TEMP/b40-work" "$RUNNER_TEMP/b40-bootstrap-summary.log"

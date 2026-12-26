@@ -1,0 +1,31 @@
+{
+  "unixnu": {
+    "repo": "UniXNU/UniXNU",
+    "commit": "0531d414fd04dcf60a3019e6e247547c8b33a326",
+    "tree": "20a35781be6272957d436039b9721cacf920419e",
+    "files": {
+      "profiles/arch/arm64e/configs/common.config": "7fe665040d687a00f0b4c2f933e56c6089ea53d6",
+      "profiles/arch/arm64e/profile.toml": "15e8fd96fdfe873bc6799e092f3e6ffca9292154",
+      "profiles/os/macos-27.3-26C5035r/configs/macos.config": "565525dd735531368e5524df3c497bd96b78286d",
+      "profiles/os/macos-27.3-26C5035r/profile.toml": "9fd2f063654170dd4654e814e6c825e373941175",
+      "scripts/build-sheng-source-drivers.py": "f0cb6f8902a37f8cdb9d011d3e04f7ad4d251069",
+      "scripts/build-xnu-4k-baseline.sh": "e183de2e2050c651ac761e3e54fd0f4033ce29f1",
+      "scripts/kernel_target.py": "985e5bbb625a494a86e7e49b00d34d7708c37a0a"
+    }
+  },
+  "board": {
+    "repo": "qqraise/OPPO-Pad-5-Pro-macOS",
+    "commit": "1c42c75a3682133055f0293b48e55ff4772922c9",
+    "tree": "d57004453ba89ff3bd073bf98668c1ff98504a3b",
+    "files": {
+      "AGENTS.md": "e4beaedf41933ba3e674be3d6545a3aef66e09e3",
+      "board/opd2511/configs/opd2511_macos_defconfig": "4c583652d353763c525a0c9aeb6dd69edb8e13c1",
+      "board/opd2511/package/IcelandSourceStorage.cpp": "58402ffb62b98cce6c22aee8540329bc448e8303",
+      "board/opd2511/package/IcelandUfs.cpp": "1798e9b542123ba95e25779aad686c9f5ce0d1ee",
+      "board/opd2511/package/build-iceland-adreno840.py": "9151d37a1952030f70960adcdbb93830e6b8bdf7",
+      "board/opd2511/package/build-iceland-legacy-display.py": "01d165cf4ac513df72e6a6f71769647e712177fd",
+      "board/opd2511/package/build-iceland-source-storage.py": "05c699a540dc40d85df81e67383deda5639b4612",
+      "board/sm8850/configs/sm8850.config": "9b2420d51efdaa0db70ade69a1182f68b9536662"
+    }
+  }
+}

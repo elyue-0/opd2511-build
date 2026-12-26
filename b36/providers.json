@@ -1,0 +1,44 @@
+{
+  "ArmCpu": {
+    "repo": "UniXNU/ArmCpu",
+    "commit": "13a27d44b1693cfe9073af6ab6264f8a307eccf7",
+    "tree": "b25b7a135e8d8ca580cb941a031bd5649ccb4a5b",
+    "dest": "drivers/ArmCpu"
+  },
+  "ArmDTPlatform": {
+    "repo": "UniXNU/ArmDTPlatform",
+    "commit": "8491e9868afb0571385a875a9c1a4cb3f0dadd18",
+    "tree": "f616a0766e994d8fe41d24795e57fc13bcdcfd44",
+    "dest": "drivers/ArmDTPlatform"
+  },
+  "SoftwareAES": {
+    "repo": "UniXNU/SoftwareAES",
+    "commit": "f0a748968973a1eb865d431e358cf1be902dbb11",
+    "tree": "7900e120ed4d168a2ee3e07d1a4b07838c10ea74",
+    "dest": "drivers/SoftwareAES"
+  },
+  "RamBlock": {
+    "repo": "UniXNU/RamBlock",
+    "commit": "847e7207056bd9d2b93543b43cc272fdf6ebf57d",
+    "tree": "37e03ed4204be3cd8daba77c1696a517033477ec",
+    "dest": "drivers/RamBlock"
+  },
+  "IOStorageFamily": {
+    "repo": "apple-oss-distributions/IOStorageFamily",
+    "commit": "7edb88fbae296fb7c8ce2f64e115e116e566d51c",
+    "tree": "2fd0d0ff2f43b5125fa982ee6410d1da33d44352",
+    "dest": "refer/IOStorageFamily"
+  },
+  "corecrypto-2023": {
+    "repo": "ONLYA/corecrypto-2023",
+    "commit": "11fba65b12d8830630e248dfa8344caf8b065f26",
+    "tree": "28bd21a8cee656dfe58174fa549a7f522333c7d1",
+    "dest": "refer/corecrypto-2023"
+  },
+  "libpthread": {
+    "repo": "apple-oss-distributions/libpthread",
+    "commit": "1f4f5265b319111142f1bf3a27d4484ef5a98314",
+    "tree": "2174b64c664eb8b474dd387f826ae57d6f8d18a9",
+    "dest": "refer/libpthread"
+  }
+}

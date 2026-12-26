@@ -1,0 +1,95 @@
+{
+  "board_files": {
+    "power/IcelandBacklight.cpp": {
+      "blob": "639616b4adc7c724c3279871f477041cd09311d8",
+      "expected": [
+        "_iceland_backlight_probe",
+        "_iceland_backlight_sleep"
+      ]
+    },
+    "power/IcelandBatteryProbe.cpp": {
+      "blob": "31d19a2d885a9102eb6e5fd1f8b01a100036e87c",
+      "expected": [
+        "_iceland_battery_probe"
+      ]
+    },
+    "power/IcelandBootBSwitch.c": {
+      "blob": "3a187628b20d1dae139dcc69608e744b5830ae11",
+      "expected": [
+        "_iceland_bootb_probe"
+      ]
+    },
+    "power/IcelandButtonsProbe.cpp": {
+      "blob": "ce2b1d387d488ebbd0b0ae2413ba8acedec539ec",
+      "expected": [
+        "_iceland_buttons_probe"
+      ]
+    },
+    "power/IcelandCpuFreqProbe.cpp": {
+      "blob": "fd6fce2893f712fe08e55f3b8fa0c1a1dc7d8ab8",
+      "expected": [
+        "_iceland_cpufreq_probe"
+      ]
+    },
+    "power/IcelandSleep.cpp": {
+      "blob": "2ddafe988f09752bb80a0f501212b468da8e100a",
+      "expected": [
+        "_iceland_sleep_probe"
+      ]
+    },
+    "power/IcelandSuperVooc.cpp": {
+      "blob": "54cb2fb89f34f00631da416cc55190a011f27bf6",
+      "expected": [
+        "_iceland_supervooc_probe",
+        "_iceland_supervooc_quiesce"
+      ]
+    },
+    "power/IcelandSysCfg.cpp": {
+      "blob": "84904e6f5528ec66a3eff871f671b81c23a3b861",
+      "expected": [
+        "_iceland_syscfg_probe"
+      ]
+    },
+    "power/IcelandThermalLevel.cpp": {
+      "blob": "df2d23b10c6a256b38fada9ca110e6555f82ffdd",
+      "expected": [
+        "_iceland_thermal_level_probe"
+      ]
+    },
+    "power/IcelandWcnPower.cpp": {
+      "blob": "babbfac83f4dafd86f206e58069f70cd30d15bc4",
+      "expected": []
+    },
+    "camera/IcelandCameraHw.c": {
+      "blob": "fd0f1636199cf16622a733971b2eddcf7a082ac0",
+      "expected": [
+        "_iceland_camera_quiesce"
+      ]
+    },
+    "wifi/IcelandWifiRuntime.cpp": {
+      "blob": "58158a53f93a730883afab988129c906a0223b6d",
+      "expected": [
+        "_iceland_wifi_pcie_quiesce"
+      ]
+    }
+  },
+  "shared_candidate": {
+    "repo": "UniXNU/UniXNU-sheng",
+    "commit": "57c106525f340cb869d4f6f98501bc7a1fcbc054",
+    "headers": {
+      "package/LidClamshell.h": "caf95a90fd9b3c144ae7861a9b66ad36b7ec747f",
+      "package/QcomGlink.h": "1fb845ccac2655e3a53abbf64eadcb1c441cca20",
+      "package/QcomSmem.h": "facab0415d4166c47a20a7102121a6f6d4a88caa",
+      "package/GeniI2c.h": "af6f819d00cd86e6d4dd61c2307a6d5994adccaf",
+      "package/QcomRpmh.h": "c5fc59bd851b60bc81f6307221779a05c83012a1"
+    }
+  },
+  "unresolved_cross_device": [
+    "_arm64_platform_idle_enter_hook",
+    "_arm64_platform_idle_resume_hook",
+    "_native_external_display_active",
+    "_native_legacy_panel_off",
+    "_sheng_sched_has_active_gpu_render",
+    "_sheng_system_sleeping"
+  ]
+}

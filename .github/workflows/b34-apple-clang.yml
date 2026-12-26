@@ -119,9 +119,34 @@ jobs:
                       "dynamic store lacks unconditional signing in IR")
               require("@llvm.ptrauth.auth" in read and "br i1" not in read,
                       "load lacks unconditional authentication in IR")
-              require("@llvm.ptrauth.resign" in copy or
-                      ("@llvm.ptrauth.auth" in copy and "@llvm.ptrauth.sign" in copy),
-                      "address-discriminated copy lacks re-sign")
+              # At O0 Clang can outline a nontrivial C struct assignment.
+              helper = "__copy_assignment_8_8_pa2_1234_anv_0"
+              asm = Path(f"pac-O{opt}.s").read_text()
+              def asm_body(fn):
+                  m = re.search(r"^_" + re.escape(fn) + r":[^\n]*\n.*?;\s*-- End function", asm, re.M|re.S)
+                  require(m, "missing assembly function " + fn)
+                  return m.group()
+              copy_asm = asm_body("copy_auth")
+              if re.search(r"\bcall void @" + helper + r"\(", copy):
+                  require(re.search(r"\bbl\s+_" + helper + r"\b", copy_asm),
+                          "outlined copy not called in assembly")
+                  copy = body(helper)
+                  copy_asm = asm_body(helper)
+              blends = re.findall(r"(%\d+) = (?:tail )?call i64 @llvm\.ptrauth\.blend\(i64 %\d+, i64 1234\)", copy)
+              res = re.search(r"@llvm\.ptrauth\.resign\(i64 %\d+, i32 2, i64 (%\d+), i32 2, i64 (%\d+)\)", copy)
+              require(len(blends) == 2 and len(set(blends)) == 2 and res
+                      and list(res.groups()) == blends and "br i1" not in copy,
+                      "address-discriminated copy lacks unconditional source/destination re-sign")
+              require(re.search(r"\bautda\b.*\bpacda\b", copy_asm, re.S)
+                      and re.search(r"\bbrk\b", copy_asm),
+                      "copy lacks authenticate/check/re-sign instructions")
+              require(re.search(r"\bpacda\b", asm_body("set_null_auth"))
+                      and re.search(r"\bpacda\b", asm_body("set_dynamic_auth"))
+                      and re.search(r"\bautda\b", asm_body("get_auth")),
+                      "missing expected PAC instructions")
+              require(re.search(r"\bstr\s+xzr,", asm_body("set_null_plain"))
+                      and not re.search(r"\bpacda\b", asm_body("set_null_plain")),
+                      "plain null machine control changed")
               require(re.search(r"store\s+ptr\s+null", ordinary)
                       and "@llvm.ptrauth.sign" not in ordinary,
                       "ordinary null control changed")

@@ -24,3 +24,18 @@ python3 -B adt/run.py --fixture
 python3 -B adt/run.py --log-fixture
 python3 -B adt/verify_saved.py "$FIXTURE_DIRECTORY"
 ```
+
+## Headless continuation
+
+With the host reader built, use the same standalone file and plaintext digest to follow the guest after VM startup. These tests pass the kernel's documented -noprogress argument for a zero-sized video surface. The counter frequency is read separately. The continuation uses QEMU instruction counting with idle sleep enabled.
+
+```sh
+python3 -B adt/advance.py --kernel "$KERNEL" --sha256 "$SHA256"
+python3 -B adt/verify_advance.py "$DIRECT_RESULT" --kernel "$KERNEL" --sha256 "$SHA256"
+python3 -B chain/run.py --kernel "$KERNEL" --sha256 "$SHA256" --advance
+python3 -B chain/verify_saved.py "$UEFI_RESULT" --kernel "$KERNEL" --sha256 "$SHA256"
+```
+
+Each result path is the directory printed when the probe starts. Exit code 2 denotes a captured hold. The current replay checks the specific Image4 stop, the active page table walk, physical and virtual reads, panic arguments and call site. It rejects an unrelated stop. During a failure the independent early entry observation remains in entry_status.
+
+Use chain/run.py with --early-log in place of --advance to stop before arm_vm_init. This shorter firmware run uses real-time TCG and a nominal 1 GHz CPU frequency in its virtual device tree. The equivalent direct-load test is adt/run.py. Neither chain transfers anything to physical hardware.

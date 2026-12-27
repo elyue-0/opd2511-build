@@ -44,3 +44,5 @@ python3 -B handoff/verify_saved.py "$HANDOFF_DIR"
 Choose a new directory for NEW_SOURCE_DIR. Use the first line from handoff/build.sh for HANDOFF_DIR. The startup fixture has synthetic storage and a C entry sentinel. The separate handoff test uses a RAM receiver and a wrong-map-key control. Neither supplies evidence of physical EBS or panel continuity.
 
 The scripts offline/board_evidence.py, offline/touch_evidence.py and offline/gpu_evidence.py inspect local captures. The overlay/test.py regression inside offline uses process memory only. Its candidate storage limit change is excluded from M1. The offline/wsl_objects.py cross-compile returns a failure if any B42 unit cannot compile with the local compiler. The Apple toolchain remains authoritative for the target ABI.
+
+See [early logs and headless continuation](adt/README.md) for tests that supply a virtual device tree and execute kernel C code past the initial MMU transition. Run offline/check_fixups.py with the standalone and collection paths in that order to compare each linker's representation of the kernel pointers.

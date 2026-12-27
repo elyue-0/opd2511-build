@@ -1,0 +1,134 @@
+"""Recheck a saved UEFI to XNU observation against the exact kernel without starting QEMU."""
+import argparse
+import json
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from chain.run import (check, sha, digest, validate_ebs, audit_kernel, validate_tables, load_image,
+                 ROOT, FIRMWARE, MACHINE, FW, FW_SHA256, LINK, PAGE, WINDOW, ADDR_MASK)
+
+
+def verify(folder, kernel, expected):
+    def read(label):
+        return json.loads((folder/(label+".json")).read_text())
+
+    def snapshot(label):
+        values={k:int(v,16) for k,v in read(label).items()}
+        console=(folder/(label+".txt")).read_text()
+        for name in ("PC","SP","X00","X01","X20","X22","X23","X24","X25","X30"):
+            reg="x"+str(int(name[1:])) if name.startswith("X") else name.lower()
+            check(int(re.search(r"\b"+name+"=([0-9a-fA-F]+)",console)[1],16)==values[reg],"QMP "+reg)
+        return values
+
+    report=read("result")
+    early=report["adt_supplied"]
+    check(not report["synthetic_fixture"] and not report["boot_demonstrated"] and
+          report["physical_handoff"]=="HOLD" and report["c_instruction_executed"]==early,"scope")
+    if "entry_status" in report:
+        check(report["status"]==report["advance"]["status"],"continuation result drift")
+    check(report.get("entry_status",report["status"])==("QEMU_EBS_XNU_ARM_VM_INIT_ENTRY" if early else "QEMU_EBS_XNU_ARM_INIT_ENTRY"),
+          "unqualified capture")
+    names={p.name for p in folder.iterdir() if p.is_file() and p.name!="result.json"}
+    check(set(report["files"])==names,"missing or extra evidence")
+    for name in names:
+        check(sha(folder/name)==report["files"][name],"evidence drift "+name)
+    meta=audit_kernel(kernel,require_standalone=early)
+    check(meta==read("audit") and sha(kernel)==meta["sha256"]==expected==report["kernel_sha256"],"wrong kernel")
+    check(sha(FW)==report["firmware_sha256"]==FW_SHA256,"firmware drift")
+    image=Path(report["efi_image"]).resolve()
+    check(image.is_relative_to((ROOT/"handoff").resolve()) and image.name=="BOOTAA64.EFI" and
+          sha(image)==report["efi_sha256"],"EFI drift")
+    cmd=read("args")
+    check(cmd[:len(FIRMWARE)+3]==["qemu-system-aarch64","-machine",MACHINE,*FIRMWARE] and
+          cmd.count("-drive")==1 and cmd[cmd.index("-drive")+1].endswith(",id=e,readonly=on"),"VM configuration")
+    base=int(meta["image_base"],16)
+    pa,args,buf=load_image(kernel.read_bytes(),meta,None,False,False)
+    entry=pa+int(meta["entry_va"],16)-base
+    check(args==int(report["args_pa"],16) and entry==int(report["entry_pa"],16),"handoff addresses")
+    blob=(folder/"boot_args.bin").read_bytes()
+    check(len(blob)==0x480 and struct.unpack_from("<4Q",blob,8)==(base,pa,WINDOW,pa+len(buf)),"boot arguments")
+    if early:
+        sys.path.insert(0,str(ROOT/"adt"))
+        import ramlog
+        from adt import OUT
+        tree=(folder/"qemu.adt").read_bytes()
+        check(struct.unpack_from("<QI",blob,0x60)==(base+args+PAGE-pa,len(tree)) and
+              digest(tree)==report["adt_va_sha256"]==read("layout")["adt_sha256"],"virtual ADT")
+        platform=read("platform")
+        options=FIRMWARE.copy()
+        if "advance" in report:
+            import advance
+            options=advance.options(options)
+            check(blob[0x6c:0x46c]==b"-noprogress".ljust(1024,bytes(1)), "headless boot arguments")
+        check(cmd[3:3+len(options)]==options,"clock options mismatch")
+        check(platform["machine"]==MACHINE and platform["options"]==options and
+              sha(folder/"virt.dtb")==platform["fdt_sha256"],"FDT")
+        host=subprocess.check_output([OUT/"host/check",folder/"boot_args.bin",folder/"qemu.adt","62500000"],text=True)
+        check(host==(folder/"host-check.txt").read_text(),"XNU SecureDT test")
+        buf[args-pa:args-pa+len(blob)]=blob
+        buf[args+PAGE-pa:args+PAGE-pa+len(tree)]=tree
+    check(digest(buf)==report["payload_sha256"] and buf[args-pa:args-pa+0x480]==blob,"payload")
+    s=snapshot("entry")
+    before=(folder/"before.bin").read_bytes()
+    after=(folder/"after.bin").read_bytes()
+    nonce=int((image.parents[3]/"nonce").read_text())
+    serial=(folder/"serial.log").read_text(errors="replace")
+    values=(before,after,int(report["marker_pa"],16),nonce,entry,serial,s)
+    proof=validate_ebs(*values)
+    check(all(report[k]==v for k,v in proof.items()),"EBS evidence")
+    bad=bytearray(after)
+    struct.pack_into("<Q",bad,0x480+7*8,0x8000000000000002)
+    try:
+        validate_ebs(before,bad,*values[2:])
+    except ValueError:
+        pass
+    else:
+        raise ValueError("failed EBS accepted")
+    check(s["pc"]==entry and s["x0"]==args and s["x1"]==entry and s["cpsr"]&0x3cc==0x3c4,"entry ABI")
+    first=snapshot("first_cpu")
+    b,c,d=(snapshot(k) for k in ("before_tcr","after_tcr","arm_init_target"))
+    check(first["pc"]==pa+int(meta["first_cpu_va"],16)-base and first["x0"]==args,"first CPU")
+    check(b["pc"]==pa+int(meta["tcr_write_va"],16)-base and b["x1"]==int(meta["boot_tcr"],16)
+          and b["x20"]==args and b["x22"]==LINK and b["x23"]==pa+LINK-base and b["x24"]==WINDOW-(LINK-base)
+          and c["pc"]==b["pc"]+4 and c["TCR_EL1"]==b["x1"]!=b["TCR_EL1"]==s["TCR_EL1"],"TCR")
+    tables=validate_tables((folder/"bootstrap.bin").read_bytes(),b["x25"],b["x23"],b["x24"])
+    check(all(report[k]==v for k,v in tables.items()),"bootstrap tables")
+    check(d["pc"]==b["x30"]==int(meta["arm_init_va"],16) and d["x0"]==args+base-pa and
+          d["TTBR0_EL1"]&ADDR_MASK==b["x25"] and d["TTBR1_EL1"]&ADDR_MASK==b["x25"]+PAGE and
+          d["SCTLR"]&0x1005==0x1005 and d["TCR_EL1"]==c["TCR_EL1"],"MMU or C target")
+    if early:
+        stages=report["c_stages"]
+        check(report["secure_dt_input_match"] and report["platform_args_match"] and
+              stages[-1]=="_arm_vm_init" and "_kernel_startup_bootstrap" in stages,"platform startup")
+        syms={}
+        listing=subprocess.check_output(["llvm-nm-22","-m",kernel],text=True)
+        for line in listing.splitlines():
+            fields=line.split()
+            if len(fields)>=4 and fields[1]=="(__TEXT_EXEC,__text)" and fields[-1] in stages:
+                check(fields[-1] not in syms, "duplicate C symbol "+fields[-1])
+                syms[fields[-1]]=int(fields[0],16)
+        check(set(stages)==set(syms),"missing C symbol")
+        for name in stages:
+            check(snapshot(name.lstrip("_"))["pc"]==syms[name],"unexpected C target "+name)
+        trace=read("arm_vm_init-ramlog")
+        raw=(folder/"arm_vm_init-kdebug.bin").read_bytes()
+        events=ramlog.decode_kd(raw,trace["state"]["_kd_early_index"])
+        check(events==trace["events"]==report["trace_events"] and
+              events[0]["text"]=="kernel_startup_bootstrap","Kdebug")
+    if "advance" in report:
+        import verify_advance
+        verify_advance.verify(folder,kernel,expected)
+    print(report["status"],folder.name,"replayed, failed-EBS control rejected")
+
+
+if __name__=="__main__":
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("folder",type=Path)
+    p.add_argument("--kernel",type=Path,required=True)
+    p.add_argument("--sha256",required=True)
+    args=p.parse_args()
+    verify(args.folder,args.kernel,args.sha256)

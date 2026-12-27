@@ -17,6 +17,11 @@ from entry import (RSP, check, digest, emit, snapshot, fixture_info, audit_kerne
 from observe import FW, FW_SHA256, MASK, QMP, records, sha
 
 
+MACHINE="virt,accel=tcg,secure=off,virtualization=off,gic-version=3"
+FIRMWARE=["-cpu","max,lpa2=off","-m","1024","-smp","1","-display","none","-monitor","none",
+          "-serial","stdio","-nic","none","-no-reboot","-device","ramfb","-bios",str(FW)]
+
+
 def prepare(out, values):
     header = out/"Payload.h"
     header.write_text("".join(f"#define K_{key} {value:#x}ULL\n" for key, value in values.items()))
@@ -44,17 +49,41 @@ def validate_ebs(pre, post, marker, nonce, entry, serial, s):
 
 
 def test(opt):
+    if opt.advance:
+        opt.early_log=True
     check(sha(FW)==FW_SHA256,"ArmVirt firmware drift")
     kernel = ROOT/"entry/slice/startup.macho" if opt.fixture else opt.kernel
     raw = kernel.read_bytes()
     if not opt.fixture:
         check(opt.sha256==digest(raw),"kernel digest mismatch")
-    meta = fixture_info(kernel) if opt.fixture else audit_kernel(kernel)
+    check(not (opt.fixture and opt.early_log),"C probe requires the audited standalone kernel")
+    meta = fixture_info(kernel) if opt.fixture else audit_kernel(kernel,require_standalone=opt.early_log)
     check(opt.fixture or meta["sha256"]==opt.sha256,"image changed")
     out = Path(tempfile.mkdtemp(prefix="test-", dir=HERE))
     print(out,flush=True)
     emit(out/"audit.json",meta)
-    pa,args,buf = load_image(raw,meta,out,opt.fixture,False)
+    options = FIRMWARE.copy()
+    if opt.early_log:
+        sys.path.insert(0,str(ROOT/"adt"))
+        import adt
+        from run import follow_c, load_symbols, read_memory
+        # The early-only run uses nominal CPU frequency. Late diagnostics
+        # model one instruction per virtual ns. Both verify CNTFRQ_EL0.
+        if opt.advance:
+            import advance
+            options=advance.options(options)
+            load_symbols=advance.load_symbols
+            bind=advance.bind
+        else:
+            bind=adt.bind
+        check(adt.MACHINE==MACHINE,"mismatched machine")
+        info=adt.platform(out,options)
+        symbols=load_symbols(raw)
+        check(symbols.get("_arm_init")==int(meta["arm_init_va"],16),"C entry symbol")
+        emit(out/"symbols.json",{k:hex(v) for k,v in symbols.items()})
+        pa,args,buf,tree=bind(raw,meta,False,out,info,62500000)
+    else:
+        pa,args,buf = load_image(raw,meta,out,opt.fixture,False)
     base = int(meta["image_base"],16)
     entry,first,msr = (int(meta[k],16)-base+pa for k in ("entry_va","first_cpu_va","tcr_write_va"))
     target = int(meta["arm_init_va"],16)
@@ -67,16 +96,14 @@ def test(opt):
         shutil.copytree(work/"esp",esp)
         (esp/"IMAGE.BIN").write_bytes(buf)
         gs,qs = temp/"g",temp/"q"
-        cmd=["qemu-system-aarch64","-machine","virt,accel=tcg,secure=off,virtualization=off,gic-version=3",
-             "-cpu","max,lpa2=off","-m","1024","-smp","1","-display","none","-monitor","none","-serial","stdio",
-             "-nic","none","-no-reboot","-device","ramfb","-bios",str(FW),
+        cmd=["qemu-system-aarch64","-machine",MACHINE,*options,
              "-drive",f"if=none,format=raw,file=fat:{esp},id=e,readonly=on","-device","virtio-blk-device,drive=e",
              "-qmp",f"unix:{qs},server=on,wait=off","-gdb",f"unix:{gs},server=on,wait=off"]
         emit(out/"args.json",cmd)
         with serial.open("xb") as f:
             proc = subprocess.Popen(cmd,stdin=subprocess.DEVNULL,stdout=f,stderr=subprocess.STDOUT)
         try:
-            limit = time.monotonic()+90
+            limit = time.monotonic()+180
             while True:
                 check(proc.poll() is None and time.monotonic()<limit and serial.stat().st_size<1<<24,"VM timeout/exit")
                 log = serial.read_text(errors="replace")
@@ -90,7 +117,7 @@ def test(opt):
                 q.freeze()
                 gc.connect(str(gs))
                 g = RSP(gc)
-                gc.settimeout(25)
+                gc.settimeout(75 if opt.early_log else 25)
                 (address,token), = re.findall(r"^B28 RAM_ARMED ([0-9A-F]{16}) ([0-9A-F]{16})$",log,re.M)
                 marker = int(address,16)
                 check(int(token,16)==nonce and "EBS_ATTEMPT_ONCE" not in log, "stale run")
@@ -129,16 +156,48 @@ def test(opt):
                       d["TTBR0_EL1"]&ADDR_MASK==root and d["TTBR1_EL1"]&ADDR_MASK==root+PAGE and
                       d["ESR_EL1"]==s["ESR_EL1"] and g.memory(kva,0x480)==buf[args-pa:args-pa+0x480] and
                       g.memory(target,16)==buf[target-base:target-base+16],"invalid MMU transition")
+                if opt.early_log:
+                    check(g.read("CNTFRQ_EL0")==62500000 and read_memory(g,kva+PAGE,len(tree))==tree,
+                          "clock or virtual ADT drift")
+                    proof.update(adt_va_sha256=digest(tree),uefi_used=True,boot_demonstrated=False,
+                                 physical_handoff="HOLD",kernel_sha256=digest(raw))
+                    try:
+                        follow_c(g,q,out,proof,symbols,pa,base,args,buf,tree)
+                        check(proof["status"]=="QEMU_XNU_ARM_VM_INIT_ENTRY_PASS","incomplete C evidence")
+                        import json
+                        trace=json.loads((out/"arm_vm_init-ramlog.json").read_text())
+                        events=trace["events"]
+                        check(events and events[0]["text"]=="kernel_startup_bootstrap" and
+                              not any(e["possibly_truncated"] for e in events),"incomplete kdebug log")
+                        proof["trace_events"]=events
+                        proof["cntfrq_hz"]=g.read("CNTFRQ_EL0")
+                        if opt.advance:
+                            late=advance.advance(g,q,out,proof,symbols,pa,base,args,buf,tree)
+                            check(late==proof["advance"],"missing continuation report")
+                    except Exception as exc:
+                        proof.update(status="HOLD",reason=str(exc))
+                        emit(out/"failure.json",proof)
+                        if q.call("query-status")["running"]: q.freeze()
+                        (out/"last-regs.txt").write_text(q.call("human-monitor-command",**{"command-line":"info registers"}))
+                        raise
                 q.call("quit")
                 check(proc.wait(timeout=8)==0, "guest exit")
-            proof.update(status="QEMU_EBS_FIXTURE_TARGET" if opt.fixture else "QEMU_EBS_XNU_ARM_INIT_ENTRY",
+            proof.update(status=("QEMU_EBS_XNU_ARM_VM_INIT_ENTRY" if opt.early_log else
+                                 "QEMU_EBS_FIXTURE_TARGET" if opt.fixture else "QEMU_EBS_XNU_ARM_INIT_ENTRY"),
                          synthetic_fixture=opt.fixture,efi_sha256=sha(image),efi_image=str(image),firmware_sha256=sha(FW),
                          kernel_sha256=digest(raw),payload_sha256=digest(buf),entry_pa=hex(entry),args_pa=hex(args),
                          marker_pa=hex(marker),virtual_pc=hex(target),virtual_x0=hex(kva),tcr_el1=hex(c["TCR_EL1"]),
-                         physical_handoff="HOLD",boot_demonstrated=False,c_instruction_executed=False,adt_supplied=False)
+                         physical_handoff="HOLD",boot_demonstrated=False,c_instruction_executed=opt.early_log,adt_supplied=opt.early_log,uefi_used=True)
+            if opt.advance:
+                proof["entry_status"]=proof["status"]
+                proof["status"]=late["status"]
             proof["files"]={p.name:sha(p) for p in sorted(out.iterdir()) if p.is_file()}
             emit(out/"result.json",proof)
-            print(proof["status"],flush=True)
+            print(proof.get("entry_status",proof["status"]),flush=True)
+            if opt.advance:
+                print("CONTINUATION",late["status"],late.get("stop"),flush=True)
+                if late["status"]=="HOLD":
+                    raise SystemExit(2)
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -151,4 +210,6 @@ if __name__=="__main__":
     mode.add_argument("--kernel",type=Path)
     mode.add_argument("--fixture",action="store_true")
     cli.add_argument("--sha256")
+    cli.add_argument("--early-log",action="store_true",help="bind the QEMU ADT and follow standalone XNU to arm_vm_init")
+    cli.add_argument("--advance",action="store_true",help="trace the headless guest past VM startup and return 2 on HOLD")
     test(cli.parse_args())

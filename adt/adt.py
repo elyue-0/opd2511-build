@@ -34,9 +34,9 @@ OPTIONS=["-cpu","max","-m","1024","-smp","1","-nodefaults","-display","none","-m
 VIRTUAL_CLOCK=1_000_000_000
 
 
-def platform(out):
+def platform(out, options=OPTIONS):
     view=out/"virt.dtb"
-    cmd=["qemu-system-aarch64","-machine",MACHINE+f",dumpdtb={view}",*OPTIONS]
+    cmd=["qemu-system-aarch64","-machine",MACHINE+f",dumpdtb={view}",*options]
     subprocess.run(cmd,check=True,timeout=8)
     root=read_fdt(view.read_bytes())
     def one(pred):
@@ -52,9 +52,10 @@ def platform(out):
     check(dist==(0x08000000,0x10000) and redist==(0x080a0000,0xf60000),"unexpected GIC")
     check(root.strings("compatible")==["linux,dummy-virt"],"wrong platform")
     info={"qemu":subprocess.check_output([cmd[0],"-version"], text=True).splitlines()[0],
-          "machine":MACHINE,"options":OPTIONS,"fdt_sha256":digest(view.read_bytes()),
+          "machine":MACHINE,"options":options,"fdt_sha256":digest(view.read_bytes()),
           "ram":dram,"gic":[dist,redist],"cpu_fdt_compatible":cpu.strings("compatible")[0],
-          "apb_hz":pclk.scalar("clock-frequency"),"virtual_clock_hz":VIRTUAL_CLOCK}
+          "apb_hz":pclk.scalar("clock-frequency"),"virtual_clock_hz":VIRTUAL_CLOCK,
+          "clock_model":"1 ns/instruction" if "-icount" in options else "nominal guest CPU frequency, no icount"}
     emit(out/"platform.json",info)
     return info
 

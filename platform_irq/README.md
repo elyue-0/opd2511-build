@@ -96,3 +96,21 @@ The test then follows the M1 calls through `setPop`, `ml_set_decrementer`, `ml_g
 A third request targets a point 100 ms ahead. Zero idle latency preserves the programmed deadline. A test latency of 10 ms advances the idle target while preserving the original target. The virtual timer wakes WFI with IRQ masked. The linked clear path must remove the idle marker without rearming a pending timer. On unmask, the test vector receives INTID 27 exactly once and the normal delivery checks apply.
 
 The two periods are synthetic inputs. Trace times include debugger operations. This check establishes neither physical latency nor a complete interrupt dispatcher. It uses a private stack, a test vector and a single virtual CPU. No XNU scheduler, kernel boot, firmware sleep, physical MMIO or device change occurs. Physical handoff remains **HOLD**.
+
+## Linked ArmCpu and XNU timer dispatch
+
+~~~sh
+python3 -B -m platform_irq.dispatch
+python3 -B -m unittest -v platform_irq.test_dispatch
+~~~
+
+This adds a second vector mode to the linked deadline test. The vector samples HPPIR1, saves registers, accounts for entry and calls the unmodified linked `ArmCpu::interrupt()` directly. Only the linked M1 code reads IAR1, rearms the timer and issues EOI. The first 48 bytes of interrupt bookkeeping in the caller must match the full `BEGIN_INTERRUPT_HANDLER` prefix at `_fleh_irq` in both images. The vector records the actual ELR and SPSR in the three saved-state fields used here. It requires a balanced preemption count and restores all general registers on return.
+
+The linked `timer_call_queue_init` initializes an empty queue. The scheduler's running timers are inactive. The test calls `timer_set_deadline` with the current target, uses the same early idle wake as the deadline test and waits under the IRQ mask until the original target has passed. This intentionally creates a due, empty timer queue. No task or callback is installed. The observer checks the following events in both M1 images at 19.2 and 24 MHz.
+
+* M1 reads IAR1 equal to 27. Its `rtclock_intr` and `timer_intr` receive kernel mode and the interrupted PC.
+* The queue's deadline has expired. The linked `timer_queue_expire` acquires and releases the same ticket lock. The sampled preemption levels are 0 before dispatch, 1 on entry, 2 while locked, 1 after release and 0 before ERET.
+* `running_timers_expire` and `running_timers_deadline` use the processor slot calculated from the linked per-CPU symbols. The empty queue returns EndOfAllTime. `timer_resync_deadlines` reaches `setPop` and arms the maximum delay through `ml_set_decrementer`.
+* The virtual timer line drops before M1 writes EOIR1 with INTID 27. A final IAR1 read returns 1023. ARM CPU, per-core and XNU counters each show one timer interrupt. CNTV_CTL remains enabled and no interrupt is pending. The observer checks all 47 GIC events, stack and register preservation, the new timer deadline and the final executable bytes.
+
+A trial without the preemption increment had entered preemption statistics after ticket unlock and taken an FP/SIMD exception. Matching the pinned entry bookkeeping addresses that fixture error. The test does not change any XNU instruction or authentication setting. Its private vector uses the interrupted stack and a partial context. It cannot establish full `fleh_irq` or `sleh_irq` behavior, handler registration, a timed callback, a scheduler wakeup, task execution or physical interrupt ownership. Physical handoff remains **HOLD**.

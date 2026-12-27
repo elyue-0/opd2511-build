@@ -29,7 +29,10 @@ DATA = {"_gPEClockFrequencyInfo", "_ml_timebase_scale_num", "_ml_timebase_scale_
         "_ml_timebase_scale_den_shift", "_ml_timebase_scale_num_inverse"}
 
 
-def stage(work, path, digest):
+def stage(work, path, digest, *, extra_calls=None, functions=(), data=()):
+    calls = CALLS | (extra_calls or {})
+    funcs = FUNCTIONS | set(calls.values()) | set(functions)
+    fields = DATA | set(data)
     segs = mem.inspect_kernel(path, digest)["segment_copy"]
     original = mem.sealed(path, digest)
     # The two sealed M1 layouts use a contiguous prefix through the data segment.
@@ -45,14 +48,14 @@ def stage(work, path, digest):
     out = subprocess.check_output(["llvm-nm-22", "-n", path], text=True, timeout=10)
     for line in out.splitlines():
         cols = line.split()
-        if len(cols) != 3 or cols[2] not in FUNCTIONS | DATA:
+        if len(cols) != 3 or cols[2] not in funcs | fields:
             continue
         name, off = cols[2], int(cols[0], 16) - mem.LINK
-        region = segs["__TEXT_EXEC" if name in FUNCTIONS else "__DATA"]
+        region = segs["__TEXT_EXEC" if name in funcs else "__DATA"]
         need(name not in symbols and region["offset"] <= off < region["offset"] + region["copy"] + region["zero"],
              "M1 symbol " + name)
         symbols[name] = BASE + off
-    need(symbols.keys() == FUNCTIONS | DATA, "incomplete symbol list")
+    need(symbols.keys() == funcs | fields, "incomplete symbol list")
     # Check thread, CPU timebase, decrementer, deadline and idle field accesses
     # in these builds before supplying the minimal fixture storage.
     for name, checks in {
@@ -68,7 +71,7 @@ def stage(work, path, digest):
             need(struct.unpack_from("<I", raw, pos)[0] == value, f"M1 layout {name}+{offset:#x}")
     header = [f"#define OPD_ARGS {ARGS:#x}u", f'#define OPD_CLOCK_INFO {symbols["_gPEClockFrequencyInfo"]:#x}u',
               r'__asm__(".text\n"']
-    for label, name in CALLS.items():
+    for label, name in calls.items():
         target = symbols[name]
         header.append(f'".p2align 2\\n.globl _linked_{label}\\n_linked_{label}:\\n"')
         header.append(f'"movz x16, #{target & 65535}\\n movk x16, #{target >> 16}, lsl #16\\n br x16\\n"')
@@ -119,7 +122,7 @@ def verify(record):
          log[19] >= log[10], "pending timer lost on wake")
 
 
-def observe(g, syms, kernel, raw, text_span, blob, mode):
+def observe(g, syms, kernel, raw, text_span, blob, mode, *, check_queue=False):
     scaled = mode == "scaled24"
     num, den, hz = (5, 4, 24_000_000) if scaled else (1, 1, 19_200_000)
     cpu = syms["_test_cpu"]
@@ -165,6 +168,9 @@ def observe(g, syms, kernel, raw, text_span, blob, mode):
         chunk = blob[pos:pos+512]
         need(g.memory(ARGS + 4096 + pos, len(chunk)) == chunk, "archived ADT transfer")
     g.until(kernel["_pe_identify_machine"])
+    if check_queue:
+        g.until(kernel["_timer_call_queue_init"])
+        need(g.read("x0") == cpu + 0x118, "timer queue address")
     g.until(syms["_pe_done"])
     factors = tuple(scalar(kernel["_ml_timebase_scale_" + name], length)
                     for name, length in (("num", 4), ("den", 4), ("den_shift", 4), ("num_inverse", 8)))
@@ -177,6 +183,9 @@ def observe(g, syms, kernel, raw, text_span, blob, mode):
     start = sample()
     deadline = start * num // den + BIAS + hz // 10
     writes.append(write(deadline))
+    if check_queue:
+        g.until(kernel["_timer_set_deadline"])
+        need(g.read("x0") == deadline, "timer_set_deadline input")
     g.until(kernel["_SetIdlePop"])
     need(scalar(cpu + 0xa8) == 0, "initial idle cost")
     g.step()

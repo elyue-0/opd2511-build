@@ -11,7 +11,7 @@ from platform_irq.check import HERE, board, lab, opt
 from platform_irq.tcg import geometry
 
 
-def build(work, source, *, linked_idle=False, linked_deadline=False):
+def build(work, source, *, linked_idle=False, linked_deadline=False, dispatch=False):
     part = opt.fragment
     pieces = [
         part(source, "static const uint32_t kVirtualTimerPpi", "static bool psciConduit"),
@@ -26,6 +26,9 @@ def build(work, source, *, linked_idle=False, linked_deadline=False):
     (work / "driver.inc").write_text("\n".join(pieces))
     need(not (linked_idle and linked_deadline), "conflicting fixture modes")
     args = ["-DOPD_LINKED_IDLE"] if linked_idle else []
+    if dispatch:
+        need(linked_deadline, "dispatch requires linked M1")
+        args.append("-DOPD_LINKED_DISPATCH")
     if linked_deadline:
         args.append("-DOPD_LINKED_DEADLINE")
     subprocess.run(["clang++-22", *args, "-target", "arm64e-apple-macos13", "-ffreestanding",

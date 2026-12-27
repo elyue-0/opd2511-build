@@ -38,6 +38,10 @@ volatile uint64_t resume_samples[4];
 }
 #endif
 
+#ifdef OPD_LINKED_DISPATCH
+#include "dispatch_arm64e.hpp"
+#endif
+
 // All unexpected exceptions stop in their own vector slot. Only the current EL
 // SPx IRQ handler acknowledges an interrupt. Preserve every GPR it uses.
 __asm__(
@@ -46,6 +50,9 @@ __asm__(
     ".globl _vectors\n"
     "_vectors:\n"
     ".rept 5\n b .\n .space 124\n .endr\n"
+#ifdef OPD_LINKED_DISPATCH
+    "b _timer_dispatch\n"
+#else
     "stp x0, x1, [sp, #-16]!\n"
     "adrp x1, _witness@PAGE\n add x1, x1, _witness@PAGEOFF\n"
     "mrs x0, spsr_el1\n str x0, [x1, #16]\n"
@@ -57,6 +64,7 @@ __asm__(
     "msr icc_eoir1_el1, x0\n isb\n"
     "ldr x0, [x1, #8]\n add x0, x0, #1\n str x0, [x1, #8]\n"
     "ldp x0, x1, [sp], #16\n"
+#endif
     ".globl _irq_eret\n _irq_eret:\n eret\n"
     ".p2align 7\n"
     ".rept 10\n b .\n .space 124\n .endr\n");

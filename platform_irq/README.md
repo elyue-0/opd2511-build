@@ -1,0 +1,24 @@
+# OPD2511 GIC preflight
+
+This opt-in ArmCpu change targets the exact M1 post-WFI source, SHA-256 locked in check.py. The patch is applied to a temporary copy. It leaves the linked kernel, the entry experiment and the M1 manifest intact. [ArmCpu.LICENSE](ArmCpu.LICENSE) accompanies the source context.
+
+Run in the WSL checkout with the archived B8/B29 and third optical evidence, the source cache, Clang and LLD 22, and QEMU 8.2.
+
+~~~sh
+python3 -B -m platform_irq.check
+python3 -B -m platform_irq.tcg
+~~~
+
+## Change
+
+The frozen path initializes the distributor and disables SPIs before identifying a local redistributor. An all-zero TYPER read also compares equal to affinity zero. The patch moves identification ahead of the first controller write. It checks translated spans for alignment, overflow and overlap, and rejects malformed explicit stride properties. A missing property retains the upstream VLPIS fallback for virtual guests. Keep the explicit FDT stride on this tablet.
+
+The selector retains [single-register accesses](https://github.com/UniXNU/ArmCpu/commit/823c6b2e41541eb7ef1c155239b50d57a80c3f84), reads GICR_PIDR2 before each TYPER and stops at Last or the final complete frame. Compare the [Linux redistributor walk](https://github.com/torvalds/linux/blob/master/drivers/irqchip/irq-gic-v3.c) and [GIC register definitions](https://github.com/torvalds/linux/blob/master/include/linux/irqchip/arm-gic-v3.h). This port retains the driver's revision 3 requirement on both interfaces. Revision 4 and all-zero or all-one TYPER values fail closed, even if a future board could legitimately return zero. A successful lookup selects the first matching affinity. It does not establish uniqueness of firmware frame identities or prove controller ownership.
+
+Only the boot CPU initializes the distributor. Shared maps are published after the boot redistributor succeeds. A later hardware failure after a successful selection can still leave partially initialized controller state. There is no attempted hardware rollback.
+
+## Evidence boundaries
+
+* The host test extracts the changed property predicates, selection logic and startup guards. ASan and UBSan check synthetic register rows using the eight CPU affinities and geometry derived from the archived tablet FDT. The test stops at the first possible register write. All 40,320 orderings are exercised with all eight targets. The boot affinity uses the archived third experiment's MPIDR. The live frame order remains unknown.
+* The diskless 32 MiB TCG test compiles the actual read accessors and selector as arm64e. LLD 22 emits an ARM64_ALL executable header. The only input MMIO span comes from a fresh QEMU FDT. The test compares every distributor and redistributor trace record to a sequence of non-secure 32-bit PIDR2 and 64-bit TYPER reads. Two virtual CPUs use a 0x20000 stride. The tablet FDT specifies 0x40000. Reject unexpected reads, writes, malformed sizes and stale results.
+* The CPU [ID_AA64PFR0_EL1.GIC field](https://github.com/torvalds/linux/blob/master/arch/arm64/tools/sysreg) describes the processor interface. The OPD2511 PIDR2 and TYPER values remain unknown. Keep physical handoff on **HOLD**. Neither test confirms a board MMIO grant, interrupt delivery, post-EBS ownership, SMP or deep sleep.

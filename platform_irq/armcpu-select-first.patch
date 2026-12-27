@@ -1,0 +1,132 @@
+--- a/ArmCpu.cpp
++++ b/ArmCpu.cpp
+@@ -546,10 +546,16 @@
+     memcpy (bus, ranges->getBytesNoCopy (), sizeof (bus));
+     memcpy (regions, reg->getBytesNoCopy (), sizeof (regions));
+   }
+-  OSData *strideProperty = OSDynamicCast (OSData, gic->getProperty ("redistributor-stride"));
+-  if (strideProperty != nullptr && strideProperty->getLength () == sizeof (uint64_t)) {
+-    memcpy (&gRedistStride, strideProperty->getBytesNoCopy (), sizeof (uint64_t));
+-    if (gRedistStride != 0x20000 && gRedistStride != 0x30000 && gRedistStride != 0x40000) { gRedistStride = 0; }
++  OSObject *strideValue = gic->getProperty ("redistributor-stride");
++  OSData *strideProperty = OSDynamicCast (OSData, strideValue);
++  gRedistStride = 0;
++  if (strideValue != nullptr) {
++    if (strideProperty == nullptr || strideProperty->getLength () != sizeof (uint64_t)) {
++      valid = false;
++    } else {
++      memcpy (&gRedistStride, strideProperty->getBytesNoCopy (), sizeof (uint64_t));
++      if (gRedistStride != 0x20000 && gRedistStride != 0x30000 && gRedistStride != 0x40000) { valid = false; }
++    }
+   }
+   armcpu_gic_stride = static_cast<uint32_t> (gRedistStride);
+   soc->release ();
+@@ -557,12 +563,18 @@
+   if (!valid || (regions[1] < 0x10000) || (regions[3] < 0x20000)) {
+     return false;
+   }
++  if (regions[1] > UINT32_MAX || regions[3] > UINT32_MAX ||
++      (regions[0] <= regions[2] ? regions[2] - regions[0] < regions[1] : regions[0] - regions[2] < regions[3])) {
++    return false;
++  }
+   for (unsigned index = 0; index < 4; index += 2) {
+     if ((regions[index] < bus[0]) || (regions[index] - bus[0] > bus[2]) ||
+         (regions[index + 1] > bus[2] - (regions[index] - bus[0])) ||
+         (bus[1] + regions[index] - bus[0] < bus[1])) {
+       return false;
+     }
++    const uint64_t base = bus[1] + (regions[index] - bus[0]);
++    if ((base & 0xffff) != 0 || base > UINT64_MAX - (regions[index + 1] - 1)) { return false; }
+   }
+   OSSharedPtr<IOMemoryDescriptor> distMemory (IOMemoryDescriptor::withPhysicalAddress (
+       bus[1] + regions[0] - bus[0], regions[1], kIODirectionInOut), OSNoRetain);
+@@ -577,16 +589,11 @@
+     return false;
+   }
+   dist = static_cast<uintptr_t> (distributor->getVirtualAddress ());
+-  if (((read32 (dist, 0xffe8) >> 4) & 15) != 3) {
++  if (dist == 0 || (dist & 3) != 0 || ((read32 (dist, 0xffe8) >> 4) & 15) != 3) {
+     return false;
+   }
+   redistBase = static_cast<uintptr_t> (redistributors->getVirtualAddress ());
+   redistSize = regions[3];
+-  gDistMap = distributor;
+-  gRedistMap = redistributors;
+-  gDist = dist;
+-  gFrames = redistBase;
+-  gFramesSize = redistSize;
+   return true;
+ }
+
+@@ -604,27 +611,40 @@
+   return true;
+ }
+
+-// Runs on the core whose redistributor is configured: the frame is selected by that core's own MPIDR affinity.
++// Locate the frame before modifying either controller. The mapped window
++// and a caller-supplied stride are already checked by mapGic.
++static uintptr_t armcpuFindFrame (uintptr_t frames, uint64_t size, uint64_t stride, uint64_t affinity)
++{
++  if (frames == 0 || (frames & 7) != 0 || size < 0x20000 ||
++      size > UINT32_MAX || frames > UINTPTR_MAX - (size - 1)) { return 0; }
++  if (stride != 0 && stride != 0x20000 && stride != 0x30000 && stride != 0x40000) { return 0; }
++  const uint32_t target = static_cast<uint32_t> ((affinity & 0xffffff) | ((affinity >> 8) & 0xff000000));
++  for (uint64_t offset = 0; offset <= size - 0x20000;) {
++    const uintptr_t frame = frames + offset;
++    armcpu_gic_typer_probe[0] = static_cast<uint32_t> (offset);
++    armcpu_gic_typer_probe[1] = 0;
++    if (((read32 (frame, 0xffe8) >> 4) & 15) != 3) { return 0; }
++    const uint64_t typer = read64 (frame, 8);
++    armcpu_gic_typer_probe[1] = static_cast<uint32_t> (typer);
++    // A zero read aliases boot affinity zero. Require independent evidence
++    // before supporting any target where this is the genuine TYPER value.
++    if (typer == 0 || typer == UINT64_MAX) { return 0; }
++    if (static_cast<uint32_t> (typer >> 32) == target) { return frame; }
++    if ((typer & 16) != 0) { break; }
++    offset += stride != 0 ? stride : ((typer & 2) != 0 ? 0x40000 : 0x20000);
++  }
++  return 0;
++}
++
+ bool ArmCpu::wakeRedistributor (bool local)
+ {
+-  uintptr_t frames = redistBase;
+-  // local: this core finds its own frame from MPIDR. Remote: the boot CPU prepares a not-yet-started core's frame
+-  // from the DT affinity, so the new core never needs GIC MMIO of its own.
++  if (secondary ? gGicShared == 0 : (!local || gGicShared != 0)) { return false; }
+   if (local) { __asm__ volatile ("mrs %0, mpidr_el1" : "=r" (affinity)); }
+-  uint32_t target = static_cast<uint32_t> ((affinity & 0xffffff) | ((affinity >> 8) & 0xff000000));
+-  redist = 0;
+-  for (uint64_t offset = 0; offset + 0x20000 <= redistSize;) {
+-    armcpu_gic_typer_probe[0] = static_cast<uint32_t> (offset);
+-    uint64_t typer = read64 (frames + offset, 8);
+-    armcpu_gic_typer_probe[1] = static_cast<uint32_t> (typer);
+-    if (static_cast<uint32_t> (typer >> 32) == target) {
+-      redist = frames + offset;
+-      break;
+-    }
+-    if ((typer & 16) != 0) { break; }
+-    offset += gRedistStride != 0 ? gRedistStride : ((typer & 2) != 0 ? 0x40000 : 0x20000);
+-  }
++  redist = armcpuFindFrame (redistBase, redistSize, gRedistStride, affinity);
+   if (redist == 0) { return false; }
++  // The cold boot CPU is the sole distributor initializer. Secondary
++  // local and remote wakeups must never reinitialize the distributor.
++  if (!secondary && !initDistributor ()) { return false; }
+   write32 (redist, 0x14, read32 (redist, 0x14) & ~2U);
+   if (!waitClear (redist, 0x14, 4)) { return false; }
+   uintptr_t sgi = redist + 0x10000;
+@@ -642,7 +662,12 @@
+
+ bool ArmCpu::prepareGic (void)
+ {
+-  if (!mapGic () || !initDistributor () || !wakeRedistributor (true)) { return false; }
++  if (secondary || gGicShared != 0 || !mapGic () || !wakeRedistributor (true)) { return false; }
++  gDistMap = distributor;
++  gRedistMap = redistributors;
++  gDist = dist;
++  gFrames = redistBase;
++  gFramesSize = redistSize;
+   gGicShared = 1;
+   return true;
+ }

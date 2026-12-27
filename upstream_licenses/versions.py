@@ -61,12 +61,93 @@ def audit(repo, workspace=None):
             "target_kc_abi_verified": False}
 
 
+# This archived result covers link metadata only. The workflow file and two
+# crosswalks are the only other inputs to --enforced-result.
+RUN = "52137415235"
+REVISION = "b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7"
+WORKFLOW = ".github/workflows/opd2511-enforced.yml"
+WORKFLOW_GIT_BLOB = "5f8b4918959e6b36455b1f5b5f7a05e184feb6cc"
+RECEIPT = "604ba5ee14382858119fb420e550602829330cb2b52bb9cb8b097526a2c4e2f5"
+TOOLROOT = "/Applications/Xcode_26.6.app/Contents/Developer"
+
+
+def enforced_fields(row, workflow):
+    """Classify direct observations separately from paths and source associations."""
+    public = json.loads((HERE / "versions.json").read_bytes())
+    refs = json.loads((HERE / "review.json").read_bytes())["components"]
+    release = public["apple"]["26.5"]
+    require(blob(workflow) == WORKFLOW_GIT_BLOB and b"runs-on: macos-26-intel" in workflow
+            and b'test "$(uname -m)" = x86_64' in workflow
+            and ("DEVELOPER_DIR: " + TOOLROOT).encode() in workflow, "unexpected workflow")
+    require(row["revision"] == row["recheck"]["revision"] == REVISION
+            and row["status"] == "PASS" and row["scope"] == "ENFORCED_NATIVE_LINKS_ONLY"
+            and row["object_cache_used"] is False and row["cold"]["actions"] == 1086
+            and row["bootstrap"]["macos_target"] is True, "unexpected run scope")
+    probes = row["probes"]
+    require(probes["version"] == row["compiler"] == "Apple clang version 21.0.0 (clang-2100.1.1.101)"
+            and row["compiler_sha256"] == probes["compiler_sha256"] ==
+            "d2e4bf622758eee1bf7267c060497fb2c41e098d37b0fca8be73898dc7e14eda"
+            and row["tools"]["clang"] == probes["path"]
+            and all(row["tools"][k] == TOOLROOT + "/Toolchains/XcodeDefault.xctoolchain/usr/bin/" + k
+                    for k in ("clang", "iig", "ld")), "compiler or tool path disagreement")
+    missing = row["driver_recipe"]["absent_sdk_includes"]
+    sdk_path = TOOLROOT + "/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk/"
+    require(len(missing) == 4 and missing[::2] == ["-I", "-I"]
+            and all(p.startswith(sdk_path) for p in missing[1::2]), "SDK path evidence")
+    pins = {"xnu": row["policy_restore"]["apple"],
+            **{k: row["pins"][k] for k in ("ArmCpu", "ArmDTPlatform", "libpthread")}}
+    require(pins == {k: refs[r]["commit"] for k, r in (("xnu", "xnu"), ("ArmCpu", "armcpu"),
+                                                        ("ArmDTPlatform", "dtplatform"),
+                                                        ("libpthread", "pthread"))}
+            and all(pins[k] == release["gitlinks"][k] for k in ("xnu", "libpthread"))
+            and public["unixnu"]["base"]["armcpu"] == pins["ArmCpu"], "source pin disagreement")
+    count = sum(name.endswith(".h") for name in public["driverkit_root"])
+    require(row["headers"]["iokit/DriverKit"] == count == 17, "DriverKit count")
+    require(len(probes["objects"]) == 4 and all(o["cpu_subtype"] == "0xc0000002"
+            for o in probes["objects"].values()) and len(row["providers"]) == 6
+            and all(p["arch"] == "arm64e" for p in row["providers"].values()), "architecture")
+    links = row["links"]
+    require(set(links) == {"collection", "standalone"}, "link modes")
+    for mode, record in links.items():
+        require(record["status"] == "PASS" and record["build_rc"] == 0
+                and all(record[k] == [] for k in ("nm_undefined", "ld_missing", "required_missing")),
+                "incomplete final link: " + mode)
+        for name in (("static", "prelink_static") if mode == "collection" else ("static",)):
+            info = record[name]
+            require(info["status"] == "STATIC_LINK_AUDIT_PASS" and info["undefined"] == 0
+                    and info["cpu_subtype"] == "0xc0000002" and info["deployment"] == "iOS 27.0"
+                    and info["tg0_bytes"] == info["tg1_bytes"] == 4096
+                    and info["boot_demonstrated"] is False, "link metadata: " + mode + "/" + name)
+    require(row["boot_demonstrated"] is False
+            and all(row[k] == "HOLD" for k in ("pid1", "desktop", "physical_handoff")), "run boundary")
+    return {"run": RUN, "revision": REVISION, "scope": row["scope"],
+            "workflow_runner": "macos-26-intel", "workflow_machine_check": "x86_64",
+            "exact_host_build": None, "xcode_directory": TOOLROOT, "compiler": row["compiler"],
+            "absent_include_sdk_path_only": "iPhoneOS26.5.sdk", "selected_sdk_build": None,
+            "direct_source_commits": pins, "published_xnu_tag": release["xnu_tag"],
+            "recorded_input_digests": {key: row[key] for key in (
+                "config_sha256", "patch_list_sha256", "patched_sha256", "derived", "compiler_sha256")},
+            "recorded_driverkit_header_count_only": count, "target": "arm64e",
+            "cpu_subtype": "0xc0000002", "deployment": "iOS 27.0", "tg0_tg1_bytes": [4096, 4096],
+            "link_modes": sorted(links), "target_kc_abi_verified": False, "boot_demonstrated": False}
+
+
+def enforced(repo, result_path):
+    raw = result_path.read_bytes()
+    require(sha256(raw).hexdigest() == RECEIPT, "unexpected result for run " + RUN)
+    return enforced_fields(json.loads(raw), (repo / WORKFLOW).read_bytes())
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=HERE.parent)
-    parser.add_argument("--workspace", type=Path)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--workspace", type=Path)
+    mode.add_argument("--enforced-result", type=Path, help="read only the sealed 52137415235 result and workflow")
     args = parser.parse_args()
     try:
-        print(json.dumps(audit(args.repo, args.workspace), indent=2))
+        report = (enforced(args.repo, args.enforced_result) if args.enforced_result is not None
+                  else audit(args.repo, args.workspace))
+        print(json.dumps(report, indent=2))
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.error(str(error))

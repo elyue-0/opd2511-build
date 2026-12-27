@@ -39,3 +39,23 @@ python3 -B -m upstream_licenses.versions --workspace ..
 ~~~
 
 [固定版本记录](versions.json) 只包含目录 ID、版本、接口文件对象与计数。复核时不联网。若要更新 Apple 版本差异，需要重新核查发行标签指向的源码子模块，并比较两个版本的完整公开目录树。
+
+## 严格原生构建 52137415235
+
+[工作流固定提交 b81cb0c1](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L12-L38)与本地结果的 revision、recheck.revision 一致。结果限定为 `ENFORCED_NATIVE_LINKS_ONLY`。本次核验只读结果元数据、该版本工作流与上述公开版本对照，未读取内核或 SDK。
+
+| 待核问题 | 可以确认的证据 | 不能据此确认 |
+|---|---|---|
+| 主机和工具 | 工作流使用 macos-26-intel 并要求 uname -m 为 x86_64。工具路径及编译探针均在 Xcode_26.6.app。compiler 与 probes.version 同报 Apple Clang 21.0.0，构建标识 clang-2100.1.1.101，摘要一致。 | 结果没有宿主系统补丁版本、系统构建号或 Xcode 构建号。[工作流打印版本](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L62-L71)的输出未包含在本次核验输入内。 |
+| SDK | driver_recipe.absent_sdk_includes 记录两条位于 iPhoneOS26.5.sdk 之下且缺失的搜索路径。 | 路径名不证明实际采用的 sysroot、SDK 构建号、macOS 27 SDK 或 Kernel.framework 的 HID 生成头可用。 |
+| 源码 | 结果直接记录 XNU ac9718fb 与 libpthread 1f4f5265，分别对应上表的 26.5 源码锁。另有 ArmCpu 13a27d44 和 ArmDTPlatform 8491e986，与组件表吻合。 | 配置、补丁及派生摘要只能作为本次输入指纹。结果没有逐一列出所有八个 Apple 提交，也没有列出 IOHIDFamily、IOGraphics 的实际参与版本。 |
+| 接口头 | iokit/DriverKit 数量为 17，与公开普通头数量相符，工具路径包含 iig。 | 计数相同未证明本次每个文件的内容相同，不能证明已生成 HIDDriverKit/IOHIDDevice.h 或已将触控驱动纳入链接。 |
+| 目标与链接 | bootstrap.macos_target 为真。6 个 provider 记录 arm64e，4 个编译探针、两种最终链接及 collection 预链接的静态报告均记录 CPU subtype 0xc0000002。三份静态报告的部署目标均为 iOS 27.0，TG0 和 TG1 均为 4096 字节。 | 架构、部署主版本 27 与页粒度不能充当 Darwin 26 KPI、macOS 27.3 驱动虚表、用户态页大小或目标内核集合 ABI 证明。 |
+
+本次未复用对象缓存，cold.actions 为 1086。bootstrap 阶段单独保留链接未完成状态。最终 standalone、collection 两行的构建返回值均为 0，未定义符号数为 0。collection 行验证到该链接模式及其预链接静态报告为止，未核对目标 26C5035r 系统集合的提供者与导出。boot_demonstrated 为假，PID 1、桌面和真机交接仍为 HOLD。
+
+在该版工作流所在的主工作树执行下列命令。独立工作树加 `--repo ../build-ci`。此模式不读取前述公开源码缓存。校验固定的 result.json SHA-256 `604ba5ee14382858119fb420e550602829330cb2b52bb9cb8b097526a2c4e2f5` 和工作流 Git 对象，输出直接记录的四个源码提交与构建指纹。缺失的版本输出 null。
+
+~~~sh
+python3 -B -m upstream_licenses.versions --enforced-result ../round4/main/enforced/52137415235/result.json
+~~~

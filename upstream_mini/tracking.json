@@ -1,0 +1,94 @@
+{
+  "project": "GuangYiDing/OPPO-Pad-Mini-macOS-Release",
+  "stable": "v0.5.3",
+  "as_of_utc": "2026-12-27",
+  "tracks": {
+    "v0.5.0": {
+      "tagObject": "f1c0e3e033f77b0a8106532313e8dc22e73c8ef3",
+      "commit": "d5e45ff2db1d86f1e0156b565f69254290b7e767",
+      "setup_blob": "7c2a9fae096987f77149ac273881bee1bbed529d",
+      "unixnu_pin": "ec9c337",
+      "unixnu_commit": "ec9c337f7ae85b74a8133d693ce1a0081dcaa4af",
+      "gitlinks": {
+        "drivers/Adreno740": "fabdf173f4de125f4e5d09c961539658694e95f6",
+        "drivers/AdrenoMetal": "d7451d4c4fe14a219f8d5f809ff75ecdb5891be7",
+        "drivers/AppleKeyStoreState": "309cf58559f4671cc8541c9375440801a698c671",
+        "drivers/ArmCpu": "7620b6517dd101e13467d1bf7eb27602ea6b2d2a",
+        "drivers/ArmDTPlatform": "e8bd8d5de395c6cbc00d762c1bef57dbd15a448d",
+        "drivers/ArmVirtPlatform": "d1423a8bceac4be0478a93d9173587111c040084",
+        "drivers/DarwinBoot": "26f4cb820f2914cce5f63e6d2a39d4972a7264f8",
+        "drivers/GopFramebuffer": "2bb3503f0d6206a14011abe5104448e82700f19d",
+        "drivers/QcomBaseband": "dd0199cf3300764ed52b23f4a47761f91fab21a2",
+        "drivers/QcomGeniSpi": "eac47baefe6a5d2368a70351e6ad1b6361bedbe2",
+        "drivers/RamBlock": "e49640980b803348deff97deb77a1863b95bd294",
+        "drivers/SoftwareAES": "e060206f9128b40569edf12b46991828fa4633d3",
+        "drivers/VirtioMmioBlock": "4e1013eb8c45077b57f8d38d61b389fe899ea1c3",
+        "drivers/VirtioMmioConsole": "70253216890b2afcaa6333948726f896f84fc757",
+        "kits/AdrenoFirmware": "20ad3d7aca14bd46aecab6335c780f5413fa054b",
+        "kits/AdrenoPM4": "282606b528b2595bc4274ea7490b62b323f35a5f",
+        "kits/AirNir": "b356371a74cd158c2902f4886f373ebb0f833a36",
+        "kits/ArmSmmu4K": "4f513ebb2f072f881420dc4249f1d0d51f5c7cf4",
+        "kits/VerifiedRoot": "974f043d0c71ba2e60331483a41c6c6d35274ee3",
+        "kits/XnuPrelink": "13de59f8d644a3748385f6f0757e0cb9cf4ba52f"
+      },
+      "manifest_sha256": "9622e6adf8afe21e1001cb8eef5f4defa0a7e5dc7c1396c6db7027bcf4923ffb"
+    },
+    "v0.5.1": {
+      "tagObject": "57e4b440bf375535d9a0b662993d901faf054034",
+      "commit": "8b534e70b544a03a980ab93ef0a2e378766ced30",
+      "setup_blob": "a22b481795fba5c8b1ef944389c743dacb0ac419",
+      "unixnu_pin": "d040838",
+      "unixnu_commit": "d04083801401a720873e8facd3d19a2195b94182",
+      "changed_gitlinks": {
+        "drivers/AdrenoMetal": "3259f3a09f7381f622c9a093380e07234a4061d7"
+      },
+      "manifest_sha256": "d650250e5b43b6e022663f7b15c637dfc8b46f9c78b7303b9207f8afd77e7644"
+    },
+    "v0.5.2": {
+      "tagObject": "19e0da80afb34a3354c87b2ec152034e21fedc77",
+      "commit": "64989a4ea8e8cab63a01ccf6b0073077da7ee955",
+      "setup_blob": "480d8e0bac956b7f6e83a857708b886e907e81a9",
+      "unixnu_pin": "3af1880",
+      "unixnu_commit": "3af18800f86683b054043c6ef3f87f511f7dd3d2",
+      "changed_gitlinks": {
+        "drivers/AdrenoMetal": "c8365c7d4d4b9b5997d5bd6f7b8fae1e28ee3129",
+        "drivers/RamBlock": "401f6ecd6446d7641a42462ae5edd33005adc82a"
+      },
+      "manifest_sha256": "f2d024c799f95e5b6adf7a6c912f7043867ee72760f4618e6d1b701514cb297b"
+    },
+    "v0.5.3": {
+      "commit": "55fb07490db20b89239cc6276666e7a757519d38",
+      "setup_blob": "86b544ffa966e3f09c2ddb5a206b2bb89a3ebfbd",
+      "unixnu_pin": "29bda12",
+      "unixnu_commit": "29bda127675797754559704bbfac1e1219ca5abe",
+      "changed_gitlinks": {
+        "drivers/ArmCpu": "b71de8cfe9e0721f0f767c09f2c100a8935be26c",
+        "drivers/RamBlock": "9e5962d7f786bb942bd94b7f208ebf1cef855da4"
+      },
+      "manifest_sha256": "f9b76e3cf6765d4b9ee02c6242a2a20c17f11d6b499459ce18b3817d1e7763d3"
+    },
+    "main": {
+      "commit": "a174c8193a38f5a7b406ce035a2725fff44bfc2a",
+      "setup_blob": "72b518e8afc3748bd81a73045bbfb085cd70424d",
+      "unixnu_pin": "cfc16f5",
+      "unixnu_commit": "cfc16f52ce438a632572fd707b1ebb9f0b0bec3b",
+      "changed_gitlinks": {
+        "drivers/AdrenoMetal": "240e8d12bfe6665a45688c10e5b3236a123aba0f"
+      }
+    }
+  },
+  "stable_blobs": {
+    "board/opd2515/unixnu.lock": "cc2efb634343368a8132f79504c640cb75501e2b",
+    "docs/FIRST_TIME_INSTALL.md": "378bff9822488cdcb76fae57580ab459604a65ff",
+    "docs/UPGRADE_GUIDE.md": "d85d1273d18d2a218dbf36d77e52d9af193e72cc",
+    "docs/BUILD_FROM_SOURCE.md": "aa5782079847dcf2d7919ac950b55e94e5e678a4",
+    "releases/efi/unixnu.toml.template": "f05c32aae9aed7a4313edb8edd9e5f1f0f9e0104",
+    "scripts/build_ota_manifest.py": "a33d29e58e79c4c1651da82f95d738a6af9aafcb",
+    "scripts/ota_local_build.py": "c26e95e46575026a87fee0a62e018c0de6895557",
+    "scripts/build_and_audit.sh": "5001b7da7a8561727a90ca0e0fa1f2bb23d94624",
+    "scripts/prepare_esp_upgrade.py": "f941874646829e62d86650b753c206d7c6567ffb",
+    "releases/SHA256SUMS.txt": "43cf41888f8dd20134ba0c5182a7449938c8865d",
+    ".github/workflows/private-personal-build.yml": "1f6b2715a719a7522aec16d730285d0ed0090a9f"
+  },
+  "checksum_file_sha256": "a368412f43a7f3c26408c3bf5c7e041141cb5c347d292511188787c2c0cb8ecd"
+}

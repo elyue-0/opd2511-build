@@ -1,0 +1,57 @@
+# Enforced artifact intake before local import
+
+This read-only WSL check uses Python 3.11 or later with cryptography, pyasn1 and pyasn1-modules. It opens only the three local ZIPs, the independently captured Actions metadata, the public M1 certificate and checked-in source contracts. The optional output is the exact public build receipt. It never asks for a private key, decrypts a payload, accesses a device, contacts GitHub or launches a workflow.
+
+## Inputs and example
+
+Use the original downloaded artifact filenames and a trusted, independently saved REST response for the run. The response may be the complete object containing artifacts or the array itself. Keep id, name, size_in_bytes, digest and workflow_run including the numeric repository IDs, branch, run ID and head SHA. A list that also contains earlier attempts of the same run is accepted. No artifact from a different attempt can fill a missing slot. The build JSON omits the run ID and attempt, so the independent metadata is essential. Treat its provenance as a separate trust decision. A self-made manifest cannot establish who issued the artifacts.
+
+Run from the integrated repository containing policy_restore/final_image.py. Set RUN, ATTEMPT, REV and INPUT independently from the trusted run record and local capture directory. INPUT must already exist. Keep it private and stable throughout validation and authorized import.
+
+~~~sh
+prefix="$INPUT/opd2511-enforced"
+python3 -B -m build_replay.intake \
+  --run-id "$RUN" --attempt "$ATTEMPT" --revision "$REV" \
+  --artifacts "$INPUT/artifacts.json" \
+  --status "$prefix-status-$RUN-$ATTEMPT.zip" \
+  --link "$prefix-link-$RUN-$ATTEMPT.zip" \
+  --prelink "$prefix-prelink-$RUN-$ATTEMPT.zip" \
+  --report-out "$INPUT/result.json"
+~~~
+
+An optional --metadata-sha256 pins the raw response against a separately archived digest. Omit --report-out for a completely read-only check. When requested, result.json is created only after the complete checks, using an atomic hard link on the same filesystem. Existing destinations are never replaced.
+
+The accepted ZIP members follow the workflow at b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7.
+
+| Role | Exact members |
+| --- | --- |
+| status | summary.json |
+| link | result.json, collection.der, standalone.der |
+| prelink | m1-evidence/result.json, prelink-input/collection.noctf.der |
+
+Both result.json files must be byte-identical. Duplicate JSON keys, extra paths, redirects, nonregular members, overlapping or unlisted records, wrong archive sizes, bad checksums, missing build components, inconsistent summaries and invalid policy evidence cause rejection. The only supported CMS format is the M1 DER envelope addressed to the pinned public certificate by issuer and serial number, with exactly one RSA key-transport recipient and AES-256-CBC encrypted data. The check compares the recipient identifier, canonical DER, declared lengths and ciphertext hashes. An encrypted envelope does not prove plaintext authenticity or decryptability.
+
+## Local handoff
+
+Exit 0 reports ENCRYPTED_PACKAGES_MATCH. Exit 2 means HOLD. A failed job with only a status archive cannot be imported. The caller must retain a stable copy of the verified files and check the reported outer digests again if the files may have changed.
+
+1. In the separately authorized local importer, use the verified link ZIP with m1/import_kernel.py for each of collection and standalone. Supply the independently pinned --revision and the corresponding products.<mode>.sha256 as --expected. Use a new destination per mode.
+2. Use the verified prelink ZIP with the existing offline/prelink.py recover function in the authorized local environment. The expected digest is products.noctf.sha256. Keep the pre-CTF Mach-O separate from the collection. The intake command does not run either importer.
+3. Retain the two recovered kernels, the pre-CTF input and the byte-identical result.json. Independently verify the three plaintext products and bind the receipt to report_sha256 from the intake JSON.
+
+~~~sh
+python3 -B -m policy_restore.final_image \
+  --collection "$COLLECTION" --standalone "$STANDALONE" --noctf "$NOCTF" \
+  --report "$INPUT/result.json" --report-sha256 "$REPORT_SHA256" --revision "$REV"
+~~~
+
+This stage does not qualify a signature, trust cache, PID 1 launch, chain extension or physical boot.
+
+## Regression
+
+~~~sh
+python3 -B -m unittest -v build_replay.intake.test_intake
+python3 -B -m build_replay.intake.historical --evidence /mnt/e/OPD2511/evidence
+~~~
+
+The second command verifies the three public envelope profiles in the frozen 52076903323 ZIPs. It requires the legacy archive layout, the old policy receipt and modified in-memory recipient identifiers to be rejected at their corresponding boundaries. It creates no replacement artifacts and never approves the historical run for import.

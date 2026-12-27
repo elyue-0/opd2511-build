@@ -223,3 +223,25 @@ python3 -B -m bootstrap_trace.sparse --crossing --replay ../round4/a04/sparse-ca
 
 For a deliberate new run use the same bounded capture command with
 --crossing and another fresh directory.
+
+## Static cross-check for the board branch
+
+The virtual guest reaches the class 5 path in the logger. The class 0xb
+path has separate constants and cannot be exercised by that CPU. Check the
+actual board Mach-O slice and its unique embedding in each sealed board PE
+against the existing OPD2511 archives.
+
+~~~sh
+python3 -B -m bootstrap_trace.board_profile
+python3 -B -m bootstrap_trace.board_profile --guarded
+python3 -B -m unittest -v bootstrap_trace.test_board_profile
+~~~
+
+The observer decodes the board MOVZ and MOVK values, verifies 64-bit
+comparisons and their B.NE destinations, then checks the descriptor loads
+and the pixel loop. B8 supplied MIDR 0x512f0021 and GOP geometry. The third
+experiment supplied MPIDR 0x80000000 and the 19,200,000 Hz counter. These
+came from different runs. The linked code uses a row stride of 13,568
+bytes, begins at 0xfd6e99c0 and reaches a last word at 0xfd82463c. The
+9,216 distinct addresses span portions of 108 pages. This static calculation
+produces no image and establishes no current access, CPU state or scanout.

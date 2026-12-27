@@ -13,6 +13,7 @@ import struct
 from board_entry_memory import entry_paths as paths, pe_audit as pe
 from board_entry_memory.pe_audit import need, sha
 from m1.kernel_audit import audit_kernel
+from m1.diagnostic import HISTORICAL
 
 # These 16 slots occupy exactly one half of a 4 KiB RX page. Checking the
 # entire padding rejects any unexpected instruction, even an unreachable one.
@@ -25,6 +26,14 @@ CAPTURE = "60056099beac233b6c3765ec0d4e6f15bb86f4c1d0b4aed136e7d2fd52f9ee4b"
 LATE = "b7c4e47e4287f62334fe82f94753bfd259393b3131061cdedae917cd530bd3e9"
 ROOM = "ce8c3c404d4f748f92139fccfc52a3056a52e94c8dbca02d90fb47a04a6ee9ea"
 PRECHECK = "e18b0d4980ff0034ebab523db95604a9f1e251aabcce306692777ede0fe0ffb6"
+
+
+# Object() calls B22MapOk, rejects non-code or XP regions and uses
+# Pages() to check identity. Qemu specializes out the frame argument.
+OBJECT = {
+    "Board": (0x14c, 0x58, "342eaf8392a693d1b805e516cbfbcb7c525c44fb48a90b6a3501305ef65287f2"),
+    "Qemu": (0x148, 0x54, "90ad4e0f8e6c8351279a7ae1fca2b33b241416ff599179ed12ac4c659225677e"),
+}
 
 
 def ops(ins, pc, expected):
@@ -65,7 +74,7 @@ def scratch_page(data):
     return scratch
 
 
-def service_calls(ins, text, worker, ebs, mem, scratch, vector):
+def service_calls(ins, text, worker, ebs, mem, scratch, vector, profile):
     """Bind both captures, the vector precheck and all three stack gates."""
     w = worker
     need(ebs == w+0x2d8, "unexpected Worker extent")
@@ -80,6 +89,11 @@ def service_calls(ins, text, worker, ebs, mem, scratch, vector):
     validator = dest(ins, obj+0x28)
     pinned(ins, text, capture, 0x134, {0x128: ("bl", validator)}, CAPTURE, "Capture")
     pinned(ins, text, room, 0x40, {}, ROOM, "OpdBsRoom")
+    obj_size, pages_offset, digest = OBJECT[profile]
+    entry_bytes = dest(ins, w+0x1cc)
+    pages = dest(ins, entry_bytes+pages_offset)
+    pinned(ins, text, obj, obj_size, {0x28: ("bl", validator), obj_size-0x1c: ("bl", pages)},
+           digest, "Object")
     # The late capture writes exclusively into Initial at the end of .data.
     # Key, version, count, stride, and every five-field row are compared,
     # followed by allocation, context end and stack guards. Pin the complete
@@ -114,7 +128,12 @@ def service_calls(ins, text, worker, ebs, mem, scratch, vector):
     need(changes == {0:"stp x19, x20, [sp, #-0x20]!", 12:"sub sp, sp, #0x70",
                      0x298:"add sp, sp, #0x70", 0x2a0:"ldp x19, x20, [sp], #0x20"},
          "worker stack updates")
-    ops(ins, w+0x18, ["mov x19, x0"])
+    ops(ins, w, ["stp x19, x20, [sp, #-0x20]!", "stp x29, x30, [sp, #0x10]",
+                 "add x29, sp, #0x10", "sub sp, sp, #0x70", "mov w8, #0x1010",
+                 "mov w9, #0x1", "mov x19, x0", "strh w8, [sp, #0xe]",
+                 "str x9, [x0, #0x38]"])
+    ops(ins, ebs-0x1c, ["ldr x8, [x19, #0x10]", "ldr x9, [x19, #0x28]",
+                       "add x8, x8, x20", "str x9, [x8, #0xc8]"])
     ops(ins, mem-0x14, ["add x1, x1, x10", "mov x2, x19", "mov x3, x21",
                          "mov x4, x20", "str x8, [x29, #0x10]", "blr x9"])
     return dict(capture=capture, map_checked=w+0x40, late_map=late, final_map=mem,
@@ -159,7 +178,15 @@ def flow_audit(ins, text, scratch, profile):
     hold = paths.one((pc for pc,s in ins.items() if s=="wfe"), "hold loop")
     ops(ins, hold, ["wfe", f"b {hold:#x}"])
     sites = takeover(ins, text, ebs)
-    sites.update(service_calls(ins, text, worker, ebs, mem, scratch, sites["vectors"]))
+    sites.update(service_calls(ins, text, worker, ebs, mem, scratch, sites["vectors"], profile))
+    failure = sites["failure"]
+    failed_hold = dest(ins, failure+8)
+    trace = dest(ins, ebs+88)
+    ops(ins, failed_hold, ["stp x29, x30, [sp, #-0x10]!", "mov x29, sp",
+                           f"bl {trace:#x}", f"bl {hold:#x}", "brk #0x1"])
+    need(dest(ins, failure, "adrp x0,") == dest(ins, ebs+80, "adrp x0,") and
+         all(re.fullmatch(r"add x0, x0, #0x[0-9a-f]+", ins[p])
+             for p in (failure+4, ebs+84)), "invalid status trace")
     sites.update(worker=worker, hold=hold, darwin_call=call, darwin=darwin, branch=darwin+0xfc)
     def before(block=()):
         return paths.walk(ins, worker, {ebs,hold}, permit_return=True, map_site=mem, block=block)
@@ -190,6 +217,7 @@ def flow_audit(ins, text, scratch, profile):
 
 def review(data, ref, profile, meta, *, pe_digest):
     """Drop-in for entry_paths.review on the hardened pair only."""
+    need(ref.digest != HISTORICAL, "historical debug-lock write")
     image = pe.audit_image(data, ref, pe_sha256=pe_digest, require_log=True)
     need(profile in ("Board","Qemu"), "unknown profile")
     title = "OPD_XNU_COLD_DIAGNOSTIC" if profile=="Board" else "OPD_ARMVIRT_ONLY XNU_COLD"

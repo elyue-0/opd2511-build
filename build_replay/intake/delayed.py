@@ -1,4 +1,4 @@
-"""Read-only provenance check for the separately pinned delayed-stack job."""
+"""Read-only provenance checks for pinned jobs using the delayed stack entry."""
 import argparse
 from datetime import datetime, timedelta, timezone
 from hashlib import sha256
@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import re
 import struct
+from typing import NamedTuple
 
 from build_replay.catalog import ROOT, require
 from build_replay.source_inputs import offline
@@ -25,18 +26,39 @@ EVIDENCE = frozen.EVIDENCE.parent/f'enforced-{RUN}'
 RECEIPTS = ROOT/'policy_restore/receipts'/str(RUN)
 
 
-def workflow(repo, saved):
+class Capture(NamedTuple):
+    run: int
+    job: int
+    number: int
+    revision: str
+    tree: str
+    commit_sha256: str
+    workflow_sha256: str
+    job_sha256: str
+    meta_sha256: str
+    summary_sha256: str
+    report_sha256: str
+    intake_sha256: str
+    platform_inputs: bool
+    early_members: frozenset[str]
+
+
+DELAYED = Capture(RUN, JOB, 2, REV, TREE, COMMIT, YAML, JOB_HASH, META, SUMMARY, REPORT, INTAKE, False,
+                  frozenset({"collection.der", "standalone.der", "prelink-input/collection.noctf.der"}))
+
+
+def workflow(repo, saved, *, pin=DELAYED):
     import yaml
-    raw = offline(repo, 'cat-file', 'commit', REV)
-    require(sha256(raw).hexdigest() == COMMIT and raw.startswith(('tree '+TREE+'\n').encode()),
+    raw = offline(repo, 'cat-file', 'commit', pin.revision)
+    require(sha256(raw).hexdigest() == pin.commit_sha256 and raw.startswith(('tree '+pin.tree+'\n').encode()),
             'COLD_COMMIT_DRIFT')
     stamp, = re.findall(rb'^committer .* (\d+) [+-]\d{4}$', raw.partition(b'\n\n')[0], re.M)
-    blob = offline(repo, 'cat-file', 'blob', REV+':'+old.WORKFLOW)
-    require(sha256(blob).hexdigest() == YAML, 'COLD_WORKFLOW_DRIFT')
+    blob = offline(repo, 'cat-file', 'blob', pin.revision+':'+old.WORKFLOW)
+    require(sha256(blob).hexdigest() == pin.workflow_sha256, 'COLD_WORKFLOW_DRIFT')
     spec = yaml.load(blob, Loader=yaml.BaseLoader)
     run, job = saved['run'], saved['job']
-    require(saved['verified_commit'] == REV and run['id'] == job['run_id'] == RUN
-            and job['id'] == JOB and run['workflow_id'] == old.WORKFLOW_ID and run['run_number'] == 2
+    require(saved['verified_commit'] == pin.revision and run['id'] == job['run_id'] == pin.run
+            and job['id'] == pin.job and run['workflow_id'] == old.WORKFLOW_ID and run['run_number'] == pin.number
             and spec['name'] == run['name'] and list(spec['jobs']) == [job['name']], 'COLD_RUN_IDENTITY')
     steps = spec['jobs'][job['name']]['steps']
     expected = ['Set up job', *[step['name'] for step in steps], 'Complete job']
@@ -44,32 +66,37 @@ def workflow(repo, saved):
             [s['number'] for s in job['steps']] == list(range(1, 8)) and
             all(v['status'] == 'completed' and v['conclusion'] == 'success'
                 for v in (run, job, *job['steps'])), 'COLD_JOB_STEPS')
-    require('--apple-build --cold-stacks' in steps[1]['run'] and
+    command = 'python3 -Bu -m build_replay.enforced --apple-build'
+    selected = command+' --cold-stacks'+(' --platform-inputs' if pin.platform_inputs else '')
+    calls = [line.strip() for line in steps[1]['run'].splitlines() if command in line]
+    require(calls == [selected, command] and
             all(s['with']['retention-days'] == '7' for s in steps[2:]), 'COLD_WORKFLOW_PROFILE')
     return datetime.fromtimestamp(int(stamp), timezone.utc)
 
 
-def member_time(filename, central, date, clock, summary):
+def member_time(filename, central, date, clock, summary, *, pin=None):
     # The six local headers must agree with the corresponding central records.
-    # In this specific job the three encrypted members precede all JSON members by one DOS tick.
+    # Each archive has its own fixed set of members in the previous two-second bucket.
     local = (1980+(date >> 9), (date >> 5) & 15, date & 31, clock >> 11, (clock >> 5) & 63, (clock & 31)*2)
     bucket = summary.replace(second=summary.second & ~1, microsecond=0)
-    expected = bucket-timedelta(seconds=2 if filename.endswith('.der') else 0)
+    previous = filename.endswith('.der') if pin is None else filename in pin.early_members
+    expected = bucket-timedelta(seconds=2 if previous else 0)
     require(central == local == expected.timetuple()[:6], 'COLD_ZIP_TIME')
     return expected.isoformat()
 
 
-def replay(folder=EVIDENCE, receipts=RECEIPTS, repo=ROOT):
-    saved = frozen.pinned(folder/'job.json', JOB_HASH)
-    stamp = workflow(repo, saved)
-    meta = frozen.pinned(folder/'artifacts.json', META)
-    archives = {k:folder/f'opd2511-enforced-{k}-{RUN}-1.zip' for k in files.KINDS}
-    result = verify(archives, folder/'artifacts.json', RUN, 1, REV, metadata_sha256=META, cold_stacks=True)
-    require(result['report_sha256'] == REPORT and result['report_written'] is False and
+def replay(folder=EVIDENCE, receipts=RECEIPTS, repo=ROOT, *, pin=DELAYED):
+    saved = frozen.pinned(folder/'job.json', pin.job_sha256)
+    stamp = workflow(repo, saved, pin=pin)
+    meta = frozen.pinned(folder/'artifacts.json', pin.meta_sha256)
+    archives = {k:folder/f'opd2511-enforced-{k}-{pin.run}-1.zip' for k in files.KINDS}
+    result = verify(archives, folder/'artifacts.json', pin.run, 1, pin.revision, metadata_sha256=pin.meta_sha256,
+                    cold_stacks=True, platform_inputs=pin.platform_inputs)
+    require(result['report_sha256'] == pin.report_sha256 and result['report_written'] is False and
             result['status'] == 'ENCRYPTED_PACKAGES_MATCH' and
-            strict_equal(frozen.pinned(receipts/'intake.json', INTAKE), dict(result, report_written=True)),
+            strict_equal(frozen.pinned(receipts/'intake.json', pin.intake_sha256), dict(result, report_written=True)),
             'COLD_INTAKE_DRIFT')
-    report = frozen.pinned(receipts/'result.json', REPORT)
+    report = frozen.pinned(receipts/'result.json', pin.report_sha256)
     locations = frozen.locations(report)
     metadata = frozen.snapshot(meta, result['artifacts'])
     logs = saved['log_excerpt']
@@ -91,16 +118,18 @@ def replay(folder=EVIDENCE, receipts=RECEIPTS, repo=ROOT):
         with files.package(archives[role], role, entry) as z:
             if role == 'status':
                 data = z.read('summary.json')
-                require(sha256(data).hexdigest() == SUMMARY and
+                require(sha256(data).hexdigest() == pin.summary_sha256 and
                         logs[9][29:] == 'ENFORCED_SUMMARY '+json.dumps(files.document(data), sort_keys=True),
                         'COLD_SUMMARY')
             for info in z.infolist():
                 z.fp.seek(info.header_offset+10)
                 clock, date = struct.unpack('<HH', z.fp.read(4))
-                times[role+'/'+info.filename] = member_time(info.filename, info.date_time, date, clock, dates[9])
+                times[role+'/'+info.filename] = member_time(info.filename, info.date_time, date, clock, dates[9], pin=pin)
     return dict(status='SAVED_OBSERVATIONS_MATCH', scope='encrypted receipts and local commit',
-                revision=REV, run=RUN, job=JOB, commit_sha256=COMMIT, workflow_sha256=YAML,
-                summary_sha256=SUMMARY, report_sha256=REPORT, metadata_sha256=META, artifacts=metadata,
+                revision=pin.revision, run=pin.run, job=pin.job, commit_sha256=pin.commit_sha256,
+                workflow_sha256=pin.workflow_sha256,
+                summary_sha256=pin.summary_sha256, report_sha256=pin.report_sha256,
+                metadata_sha256=pin.meta_sha256, artifacts=metadata,
                 zip_member_times=times, xcode_paths=locations, remote_attestation=False, decrypted=False,
                 plaintext_verified=False, pid1='HOLD', physical_handoff='HOLD')
 

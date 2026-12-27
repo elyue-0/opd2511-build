@@ -113,6 +113,14 @@ def expected(case, platform_inputs):
     return ((bus, cpu, FREQ, bus, 1, *ratios, FREQ, 0, 0) + (bus,)*3 + (cpu,)*3 + (0,)*7 + (1, 1))
 
 
+class Trace(fb.Trace):
+    def get(self, key, capture):
+        if not self.live:
+            need(isinstance(self.saved, dict) and isinstance(self.saved.get(self.name), dict)
+                 and key in self.saved[self.name], 'missing recorded observation')
+        return super().get(key, capture)
+
+
 def observe(trace, setup):
     meta, plan, r, image, link, boot, tree = setup
     pa, args, top = r['pa'], r['args'], r['pa']+len(image)
@@ -160,7 +168,7 @@ def observe(trace, setup):
         def check_text(va, text):
             expected = text.encode('ascii') + bytes(1)
             need(LINK <= va <= LINK+len(image)-len(expected) and
-                 trace.memory(va, len(expected)) == image[va-LINK:va-LINK+len(expected)] == expected,
+                 image[va-LINK:va-LINK+len(expected)] == expected and trace.memory(va, len(expected)) == expected,
                  'input diagnostic mismatch')
 
         if case == 'counter-mismatch':
@@ -253,7 +261,7 @@ def run(folder, capture, expected_sha256=None, **args):
                      {'base-memory': DRAM, 'plugged-memory': 0}, 'virtual machine')
                 g.write64('x0', r['args'])
                 g.write64('pc', r['entry'])
-                trace = fb.Trace(folder, live=(work, q, g))
+                trace = Trace(folder, live=(work, q, g))
                 try:
                     result = observe(trace, setup)
                 finally:
@@ -265,7 +273,7 @@ def run(folder, capture, expected_sha256=None, **args):
     saved = files.document(sealed(folder/'record.json', expected_sha256))
     t.sparse.budget_check(saved['budget'])
     data = files.document(sealed(folder/'samples.json', saved['samples_sha256']))
-    trace = fb.Trace(folder, data)
+    trace = Trace(folder, data)
     result = observe(trace, setup)
     need(saved['qemu_sha256'] == t.QEMU_SHA and strict_equal(data, trace.rows)
          and strict_equal(result, saved['result']), 'capture or replay drift')

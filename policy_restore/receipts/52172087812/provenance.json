@@ -1,0 +1,53 @@
+{
+  "artifacts": {
+    "link": {
+      "bytes": 51086906,
+      "created_at": "2026-12-27T21:33:45Z",
+      "expires_at": "2027-01-03T21:33:39Z",
+      "id": 18002255688,
+      "sha256": "5d5f793a76e076b748694f0576596ed84895af6e90a8cf854320ccc195a1c6a2"
+    },
+    "prelink": {
+      "bytes": 24853847,
+      "created_at": "2026-12-27T21:33:49Z",
+      "expires_at": "2027-01-03T21:33:46Z",
+      "id": 18000864347,
+      "sha256": "f7d6f52509718aa90aa408836b88386f380154e7b1125ba9439af2810bf25f95"
+    },
+    "status": {
+      "bytes": 456,
+      "created_at": "2026-12-27T21:33:38Z",
+      "expires_at": "2027-01-03T21:33:37Z",
+      "id": 18002600118,
+      "sha256": "523b230bda7b08d250522827387195caed6085146b28b80bb45baf76e5711510"
+    }
+  },
+  "commit_sha256": "adeb94cc15df1af7714b361bc1b262b46d9f7ec8c9d8d4edb801a1ecd265bcc1",
+  "decrypted": false,
+  "job": 161329316861,
+  "metadata_sha256": "1a57bd657ce1793c993c429ebd34bbcf54e191e00b96f8976c6989376958d1b9",
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "plaintext_verified": false,
+  "remote_attestation": false,
+  "report_sha256": "469c9703be5e77c0b3bafa064635ee47d1a605ad296d5631aab1478f44e559ab",
+  "revision": "b41c61036f55856f2607bbcc38e50735e0ea4201",
+  "run": 52172087812,
+  "scope": "encrypted receipts and local commit",
+  "status": "SAVED_OBSERVATIONS_MATCH",
+  "summary_sha256": "381446edcf0126881b6bf0290de0a2f29bd75503eb91c0bbbcbc5096b0029189",
+  "workflow_sha256": "ade329f71f6984c2ec310e12fef967570b4788f23a635fb9f8cbaf2376985ca8",
+  "xcode_paths": {
+    "compiler_probe": 1,
+    "sdk_includes": 2,
+    "xcode_tools": 8
+  },
+  "zip_member_times": {
+    "link/collection.der": "2026-12-27T21:33:32+00:00",
+    "link/result.json": "2026-12-27T21:33:34+00:00",
+    "link/standalone.der": "2026-12-27T21:33:32+00:00",
+    "prelink/m1-evidence/result.json": "2026-12-27T21:33:34+00:00",
+    "prelink/prelink-input/collection.noctf.der": "2026-12-27T21:33:34+00:00",
+    "status/summary.json": "2026-12-27T21:33:34+00:00"
+  }
+}

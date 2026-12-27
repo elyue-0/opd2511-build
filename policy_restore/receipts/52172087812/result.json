@@ -1,0 +1,470 @@
+{
+  "boot_demonstrated": false,
+  "bootstrap": {
+    "firehose": {
+      "archs": "arm64e",
+      "bytes": 37888,
+      "sha256": "273fc7a640effd877a6e57a27c1bb4bd34c6b1c51cdcdebd13ae808fe63273ef"
+    },
+    "headers": true,
+    "link_missing": 0,
+    "link_objects": 1086,
+    "link_sha256": "2359ff7202134b14ce126b80b9f4d414cbf001108bfd17562f9cf1152de2112f",
+    "linker_undefined": true,
+    "macos_target": true,
+    "objects": 962,
+    "physical_handoff": "HOLD",
+    "returncode": 2,
+    "startup": {
+      "bytes": 134248,
+      "filetype": 1,
+      "sha256": "6ee4e410deea4c980122dd796a8b31810590c8269aa5f0619c091950ce0f5054",
+      "subtype": 3221225474
+    },
+    "startup_record_sha256": "efed3c68a7cf306f98d97eacecca30939ae2a3d7473cebdef188e504b97b45ab",
+    "status": "B35_XNU_BOOTSTRAP_OBJECTS_PASS_LINK_HOLD"
+  },
+  "classic_available": true,
+  "code_signature_qualified": false,
+  "cold": {
+    "action_sha256": "888e1cad9a00a4c8b5a77fa0007fd59d3d8c374e57649d34d1c03168f6f0ead0",
+    "actions": 1086,
+    "log_sha256": "196f0bdb39bf77601a280ad75133d6850d187882f9c2f789199d6a5b9a008f67",
+    "unresolved": [
+      "_armcpu_sleep_last_cpu_off_rc",
+      "_armcpu_sleep_stats",
+      "_armcpu_smp_fail",
+      "_armcpu_smp_psci_rc",
+      "_armcpu_smp_step",
+      "_corecrypto_kext_start"
+    ]
+  },
+  "cold_stacks": {
+    "changed_file": "osfmk/arm64/start.s",
+    "normalized_text_sha256": "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41",
+    "original_sha256": "5cb1e85de4a7eede67a95141fff018917522b389ef223e5cee8b1084ec757032",
+    "profile": "cold-stacks-v1",
+    "source_sha256": "60fc7d787db351ffc609e3e94d7636cf3101a113c074915fe45ff8bff32d6ef3",
+    "staged_sha256": "a4fd24a196ea9919cde7e0c88305c51de42823d39804102cbc7b1f58eafdb02a",
+    "strict_sha256": "fe0cdfa03a30830a33c18b3b25f8201c5e4827914cef453721de35228387158e"
+  },
+  "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+  "compiler_sha256": "d2e4bf622758eee1bf7267c060497fb2c41e098d37b0fca8be73898dc7e14eda",
+  "config_sha256": "104775ee6f8994408be73509d2b4ffb1859141c1c35d67da1f7b8e4d2f486b70",
+  "derived": "36e140341bb13f6b5e8800b29ce889e951c52228f26e6785852ad2818d6cd3ef",
+  "desktop": "HOLD",
+  "driver_recipe": {
+    "absent_sdk_includes": [
+      "-I",
+      "/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk/usr/local/include/iBoot",
+      "-I",
+      "/Applications/Xcode_26.6.app/Contents/Developer/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS26.5.sdk//System/Library/Frameworks/Kernel.framework/Versions/A/PrivateHeaders/AppleFeatures"
+    ],
+    "original": "70b4c3eafe3d1db8c5e001713aea6d1ed4bb8b7cdc9562b16804ec7db5fb67a7",
+    "selected": "f8080cc4b8e56c866148c1b4613ac7b4e09c0928f191c99bf884b4f3257b1c4f"
+  },
+  "entrylog_requested": false,
+  "headers": {
+    "EXTERNAL_HEADERS/TrustCache": 5,
+    "iokit/DriverKit": 17,
+    "iokit/DriverKit/crypto": 4
+  },
+  "links": {
+    "collection": {
+      "build_rc": 0,
+      "cold_start": {
+        "bytes": 1052,
+        "linked_sha256": "2c865f8b578cb2e7bbf450f11584fcd9ba48e12a5196c04b654140fa07039242",
+        "relocations": 20,
+        "runtime_checked": false,
+        "text_sha256": "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41"
+      },
+      "devices": {
+        "deferred": [
+          "fbt_init",
+          "sdt_init",
+          "systrace_init"
+        ],
+        "initializers": [
+          "pty_init",
+          "ptmx_init",
+          "mdevinit",
+          "bpf_init",
+          "fsevents_init",
+          "random_init",
+          "dtrace_init",
+          "helper_init",
+          "lockstat_init",
+          "lockprof_init",
+          "profile_init"
+        ],
+        "object_sha256": "c42a01cccba925da1eaf8bd12d5f5da605d5bcb548f431f3221c79b4d7ec927f"
+      },
+      "encrypted_sha256": "e34c541394e077bd34621345757362967ae206b2104bb57b0084deefccae7ab1",
+      "ld_missing": [],
+      "log_sha256": "cd6540b1fc0e183def573a8f71ca8ac29461c25a9502187e7ff1b6485f9d559c",
+      "mach.development.bcm2837.unstripped": {
+        "bytes": 24839944,
+        "sha256": "d24491a64d50ff066e2bd994720dcb761c2869da76ea38700bd7aea41feea7a8"
+      },
+      "mach.development.bcm2837.unstripped.noctf": {
+        "bytes": 24839944,
+        "sha256": "077d4d2c0dc768e45bb623c624c2104c93c18b41f2c263e3edc52f9db5e7c44f"
+      },
+      "nm_undefined": [],
+      "objects_sha256": "4699788363d1f05b0d1c272513b39b409d33e09ebc1e0a4086c722291f3c69fd",
+      "policy": {
+        "initial_values": [
+          1,
+          1,
+          1
+        ],
+        "mandatory_symbols": [
+          "__ZTV13ArmDTPlatform",
+          "_armcpu_sleep_last_cpu_off_rc",
+          "_armcpu_sleep_stats",
+          "_armcpu_smp_fail",
+          "_armcpu_smp_psci_rc",
+          "_armcpu_smp_step",
+          "_corecrypto_kext_start",
+          "_cs_library_val_enable",
+          "_cs_native4k_hash_cache_version",
+          "_cs_process_enforcement_enable",
+          "_cs_system_enforcement_enable",
+          "_mac_iokit_check_open",
+          "_mac_iokit_check_open_service",
+          "_mac_priv_check",
+          "_mac_priv_grant",
+          "_mac_proc_check_launch_constraints",
+          "_mac_vnode_check_signature",
+          "_priv_check_cred",
+          "_source_pthread_bootstrap"
+        ],
+        "runtime_checked": false
+      },
+      "prelink_cold_start": {
+        "bytes": 1052,
+        "linked_sha256": "2c865f8b578cb2e7bbf450f11584fcd9ba48e12a5196c04b654140fa07039242",
+        "relocations": 20,
+        "runtime_checked": false,
+        "text_sha256": "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41"
+      },
+      "prelink_encrypted_sha256": "7871f4a4596ad8177e2b2ae8e2d1190e66663c35aedfe8812e52e201da9d599c",
+      "prelink_static": {
+        "arm_init_va": "0xfffffff007c2a2cc",
+        "boot_demonstrated": false,
+        "boot_tcr": "0x80022a5192519",
+        "bytes": 24839944,
+        "cpu_subtype": "0xc0000002",
+        "deployment": "iOS 27.0",
+        "entry_offset": "0x549490",
+        "entry_va": "0xfffffff00754d490",
+        "first_cpu_va": "0xfffffff00754f05c",
+        "image_base": "0xfffffff007004000",
+        "lc_dyld_chained_fixups_bytes": 1424,
+        "physical_handoff": "HOLD",
+        "required_pa_mod_2m": "0x4000",
+        "segments": 10,
+        "sha256": "077d4d2c0dc768e45bb623c624c2104c93c18b41f2c263e3edc52f9db5e7c44f",
+        "standalone_fixups": "HOLD",
+        "status": "STATIC_LINK_AUDIT_PASS",
+        "symbols": 333010,
+        "tcr_write_va": "0xfffffff00754f298",
+        "tg0_bytes": 4096,
+        "tg1_bytes": 4096,
+        "threaded_starts": null,
+        "undefined": 0,
+        "vm_span": 26001408
+      },
+      "required_missing": [],
+      "static": {
+        "arm_init_va": "0xfffffff007c2a2cc",
+        "boot_demonstrated": false,
+        "boot_tcr": "0x80022a5192519",
+        "bytes": 24839944,
+        "cpu_subtype": "0xc0000002",
+        "deployment": "iOS 27.0",
+        "entry_offset": "0x549490",
+        "entry_va": "0xfffffff00754d490",
+        "first_cpu_va": "0xfffffff00754f05c",
+        "image_base": "0xfffffff007004000",
+        "lc_dyld_chained_fixups_bytes": 1424,
+        "physical_handoff": "HOLD",
+        "required_pa_mod_2m": "0x4000",
+        "segments": 10,
+        "sha256": "d24491a64d50ff066e2bd994720dcb761c2869da76ea38700bd7aea41feea7a8",
+        "standalone_fixups": "HOLD",
+        "status": "STATIC_LINK_AUDIT_PASS",
+        "symbols": 333010,
+        "tcr_write_va": "0xfffffff00754f298",
+        "tg0_bytes": 4096,
+        "tg1_bytes": 4096,
+        "threaded_starts": null,
+        "undefined": 0,
+        "vm_span": 26001408
+      },
+      "status": "PASS"
+    },
+    "standalone": {
+      "build_rc": 0,
+      "cold_start": {
+        "bytes": 1052,
+        "linked_sha256": "2c865f8b578cb2e7bbf450f11584fcd9ba48e12a5196c04b654140fa07039242",
+        "relocations": 20,
+        "runtime_checked": false,
+        "text_sha256": "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41"
+      },
+      "devices": {
+        "deferred": [
+          "fbt_init",
+          "sdt_init",
+          "systrace_init"
+        ],
+        "initializers": [
+          "pty_init",
+          "ptmx_init",
+          "mdevinit",
+          "bpf_init",
+          "fsevents_init",
+          "random_init",
+          "dtrace_init",
+          "helper_init",
+          "lockstat_init",
+          "lockprof_init",
+          "profile_init"
+        ],
+        "object_sha256": "c42a01cccba925da1eaf8bd12d5f5da605d5bcb548f431f3221c79b4d7ec927f"
+      },
+      "encrypted_sha256": "7e7eb35738cd25d0f1b506e5faae4a42e708b0d75b5e14c195cb2071f0b80320",
+      "ld_missing": [],
+      "log_sha256": "a9a7aa654289c2ac7c264e02d3e41eb888f79b455d86f6341e694b1bfbd52b16",
+      "mach.development.bcm2837.unstripped": {
+        "bytes": 26224416,
+        "sha256": "b67e2a5db981be0738a67d7db7f70201c5d1abba2c3a20a6634766e6d96a635d"
+      },
+      "mach.development.bcm2837.unstripped.noctf": {
+        "bytes": 26224416,
+        "sha256": "b2daac33d9cd355638849278c0619ab3514b160f6c07f96cc9b0d968ed255f85"
+      },
+      "nm_undefined": [],
+      "objects_sha256": "4699788363d1f05b0d1c272513b39b409d33e09ebc1e0a4086c722291f3c69fd",
+      "policy": {
+        "initial_values": [
+          1,
+          1,
+          1
+        ],
+        "mandatory_symbols": [
+          "__ZTV13ArmDTPlatform",
+          "_armcpu_sleep_last_cpu_off_rc",
+          "_armcpu_sleep_stats",
+          "_armcpu_smp_fail",
+          "_armcpu_smp_psci_rc",
+          "_armcpu_smp_step",
+          "_corecrypto_kext_start",
+          "_cs_library_val_enable",
+          "_cs_native4k_hash_cache_version",
+          "_cs_process_enforcement_enable",
+          "_cs_system_enforcement_enable",
+          "_mac_iokit_check_open",
+          "_mac_iokit_check_open_service",
+          "_mac_priv_check",
+          "_mac_priv_grant",
+          "_mac_proc_check_launch_constraints",
+          "_mac_vnode_check_signature",
+          "_priv_check_cred",
+          "_source_pthread_bootstrap"
+        ],
+        "runtime_checked": false
+      },
+      "required_missing": [],
+      "static": {
+        "arm_init_va": "0xfffffff007c2a2cc",
+        "boot_demonstrated": false,
+        "boot_tcr": "0x80022a5192519",
+        "bytes": 26224416,
+        "cpu_subtype": "0xc0000002",
+        "deployment": "iOS 27.0",
+        "entry_offset": "0x549490",
+        "entry_va": "0xfffffff00754d490",
+        "first_cpu_va": "0xfffffff00754f05c",
+        "image_base": "0xfffffff007004000",
+        "lc_dyld_chained_fixups_bytes": null,
+        "physical_handoff": "HOLD",
+        "required_pa_mod_2m": "0x4000",
+        "segments": 10,
+        "sha256": "b67e2a5db981be0738a67d7db7f70201c5d1abba2c3a20a6634766e6d96a635d",
+        "standalone_fixups": "STRUCTURE_PASS",
+        "status": "STATIC_LINK_AUDIT_PASS",
+        "symbols": 339385,
+        "tcr_write_va": "0xfffffff00754f298",
+        "tg0_bytes": 4096,
+        "tg1_bytes": 4096,
+        "threaded_starts": {
+          "authenticated": 43907,
+          "heads": 24,
+          "pointers": 117098,
+          "stride": 4
+        },
+        "undefined": 0,
+        "vm_span": 27377664
+      },
+      "status": "PASS"
+    }
+  },
+  "object_cache_used": false,
+  "patch_list_sha256": "8bba885b83c52ace04e39bf24db9637b1eeb25f1b7add623ac221fe8dc871aad",
+  "patched_sha256": "c7d86f9e38fd951d039dd35ab57136bcea120d8613c03f341ca746935714d012",
+  "phase": "archive",
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "pins": {
+    "ArmCpu": "13a27d44b1693cfe9073af6ab6264f8a307eccf7",
+    "ArmDTPlatform": "8491e9868afb0571385a875a9c1a4cb3f0dadd18",
+    "corecrypto-2023": "11fba65b12d8830630e248dfa8344caf8b065f26",
+    "libpthread": "1f4f5265b319111142f1bf3a27d4484ef5a98314"
+  },
+  "platform_inputs": {
+    "parent_sha256": "60fc7d787db351ffc609e3e94d7636cf3101a113c074915fe45ff8bff32d6ef3",
+    "patches": {
+      "board_timing/optional-clocks.patch": "9de23da190555a873530dd03426b8ebe253961977812a25df09d8a591adff7d5",
+      "boot_contract/dram-alignment.patch": "5dcc929f981d30c360e36e446017e1caf3de99a081b53f3a04096514074c8708"
+    },
+    "profile": "platform-inputs-v1",
+    "source_sha256": "8e89f09434b5700180a107fe930e25c812aba1243fe2d669ecbc94f80aee7a08",
+    "staged": {
+      "bsd/kern/kern_mib.c": "3b33df4ef5008d51285471116a1c612bf1bdcdbcee10820856c9747803b999a7",
+      "iokit/Kernel/IOCPU.cpp": "301e9c8681be05a94c2baab124daa666fdd55cda7b030b86b7bf1a7eb0638a9f",
+      "iokit/Kernel/IOPlatformExpert.cpp": "d605d7ec1f43db7824404a82f076c2f97c31966c90d01c88ce5ab992ffc14b53",
+      "osfmk/arm/arm_init.c": "3865547a7f7464f2a640de3d81aa87a014c41e8ef6c35bd8185c308f6bbd270e",
+      "pexpert/arm/pe_identify_machine.c": "c2cb73b226f91218d905adb022f9717decef29d3a91d36b2571e3ac58a163bc2"
+    }
+  },
+  "policy_restore": {
+    "apple": "ac9718fb1af618d5ce8678d0dc6e8a58f252216f",
+    "base_sha256": "cc3eb492499e411b2e68e09598c315aa4e771ea1570cee19e21a2d67a1eab6eb",
+    "groups": 8,
+    "headers_sha256": "81a319c9f9509a743b35ffedfc9f7f6a8835674dbbdbc5f3b7c780566554d0cb",
+    "initial_values": [
+      1,
+      1,
+      1
+    ],
+    "invalidated": 1086,
+    "object_manifest_sha256": "4699788363d1f05b0d1c272513b39b409d33e09ebc1e0a4086c722291f3c69fd",
+    "objects": 1086,
+    "physical_handoff": "HOLD",
+    "policy_objects": {
+      "bsd/DEVELOPMENT/kern_cs.o": "f7128ef7b012683d835b92b5738dd06c1f80807105f7e6e5e7b9309f6b789036",
+      "bsd/DEVELOPMENT/kern_priv.o": "2da15e0cfe18c58d31d93bf345556d7c920f312d84835d06cdfc9f84d45d62b8",
+      "bsd/DEVELOPMENT/ubc_subr.o": "e39ff1302039b5ef58e6ef8bf5e0c0f2b6a9496b3b1f247e8fddaf709ba0a6e9",
+      "iokit/DEVELOPMENT/IOUserClient.cpo": "d2d41be49aa1be81557cd13776738c1878bc2090460600fdfbc2a8664af34da1",
+      "security/DEVELOPMENT/mac_process.o": "b6277238db1b0742e94e04777faba551306f7207a5bc5bf358726928124d768c"
+    },
+    "source_sha256": "8e89f09434b5700180a107fe930e25c812aba1243fe2d669ecbc94f80aee7a08",
+    "stage": "OBJECTS_VERIFIED",
+    "status": "HOLD",
+    "user_space_authorized": false,
+    "workspace": "4a3c09a5865608c472980e07c040471358453767a20722d97ff641015826be67"
+  },
+  "probes": {
+    "b34_ir_verified": [
+      "O0",
+      "O2"
+    ],
+    "compiler_sha256": "d2e4bf622758eee1bf7267c060497fb2c41e098d37b0fca8be73898dc7e14eda",
+    "invalid_option": "INVALID_OPTION_REJECTED",
+    "meets_probe_contract": true,
+    "objects": {
+      "b40.o": {
+        "cpu_subtype": "0xc0000002",
+        "matches_b34_digest": null,
+        "object_sha256": "74036bb6634d1fce94cb8c3732079a4115a3e2774d5ad70a583cb245870ac43c",
+        "state": "COMPILED"
+      },
+      "pac-O0.o": {
+        "cpu_subtype": "0xc0000002",
+        "matches_b34_digest": true,
+        "object_sha256": "82af74b723d90bc2328b2f5f47474a6e7ff07b9301ccf5466d9dfbdd64a3004b",
+        "state": "COMPILED"
+      },
+      "pac-O2.o": {
+        "cpu_subtype": "0xc0000002",
+        "matches_b34_digest": true,
+        "object_sha256": "684a661992b99af941d5d5d4caec7991ca17c4969aa7f7a116bae1b5e98bc83b",
+        "state": "COMPILED"
+      },
+      "types.o": {
+        "cpu_subtype": "0xc0000002",
+        "matches_b34_digest": true,
+        "object_sha256": "b8949611c9289c6d90987c840fa8dcf975e4a7ccda59eac3cc0d7bed543027be",
+        "state": "COMPILED"
+      }
+    },
+    "path": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang",
+    "version": "Apple clang version 21.0.0 (clang-2100.1.1.101)"
+  },
+  "providers": {
+    "ArmCpu": {
+      "arch": "arm64e",
+      "log_sha256": "09bf521b1df9dfd6a7fc198a2db8168b17df344d590fa2136f157a54fb97a665",
+      "sha256": "e9f8ef49fa7dd6be0af3c258feb4d79189e02b081b161aca1ff256d85d850f1e"
+    },
+    "ArmDTPlatform": {
+      "arch": "arm64e",
+      "log_sha256": "4a12b0a68836e330c7b5b9a8b26b4e9bbd315cb8704e8751ab5998810be3c70e",
+      "sha256": "ad042bf173ec7af6fad116832bc56700f7e24afb64e04f91be9377e81955efc6"
+    },
+    "corecrypto-namespace": {
+      "arch": "arm64e",
+      "log_sha256": "7f2ad6e1d55abb196e9c8c08767eff66423a9af353b68ccab2153f36a737cc2d",
+      "sha256": "4d74783c8cbbb784301878f4bb8a863c396269d9e4dd2ef129f9908ff897bc2e"
+    },
+    "corecrypto-plain": {
+      "arch": "arm64e",
+      "log_sha256": "865a940cce6ff47f31f3a95ab878765570f21011e635838cc7a40b4266d95a9d",
+      "sha256": "c376cb840a1a5aab27b02ab14958f3c62e62266e972fe9bd35ab89aa1ea921ad"
+    },
+    "libpthread": {
+      "arch": "arm64e",
+      "log_sha256": "dd1c6d7c614d6178968fc817d76ceaa1361adc87c10f6ac89d74d825ddcda385",
+      "sha256": "db631c14e98e83a471249b097b6ee1523c6442fc9b2ede2aeff41cd87a75056e"
+    },
+    "pre-wfi": {
+      "arch": "arm64e",
+      "log_sha256": "09bf521b1df9dfd6a7fc198a2db8168b17df344d590fa2136f157a54fb97a665",
+      "sha256": "b6e0f6cb46404f44ee1706f8548c340924ccf498ea1cef27d91a098e563d6fb1"
+    }
+  },
+  "pthread_bootstrap": {
+    "bytes": 7056,
+    "filetype": 1,
+    "sha256": "deb398f782823c0817bb7d8e51625707a776fcdebc0fef0f09b5579c8ea972fd",
+    "subtype": 3221225474
+  },
+  "recheck": {
+    "errors": [],
+    "modes": {
+      "collection": "RECORDED",
+      "standalone": "RECORDED"
+    },
+    "physical_handoff": "HOLD",
+    "request_entrylog": false,
+    "revision": "b41c61036f55856f2607bbcc38e50735e0ea4201",
+    "status": "ALL_REQUESTED_ROWS_RECORDED"
+  },
+  "revision": "b41c61036f55856f2607bbcc38e50735e0ea4201",
+  "runtime_trust": "UNVERIFIED",
+  "scope": "ENFORCED_NATIVE_LINKS_ONLY",
+  "status": "PASS",
+  "tools": {
+    "ar": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ar",
+    "clang": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang",
+    "iig": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/iig",
+    "ld": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld",
+    "ld-classic": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld-classic",
+    "lipo": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/lipo",
+    "mig": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/mig",
+    "nm": "/Applications/Xcode_26.6.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/nm"
+  }
+}

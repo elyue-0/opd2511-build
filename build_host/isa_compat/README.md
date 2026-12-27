@@ -48,3 +48,5 @@ python3 -B -Werror -m build_host.isa_compat.verify_samples
 较早的 [dyld-1378 公开实现](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/dyld/DyldProcessConfig.cpp#L224-L277)区分进程、系统和处理器特性，并据此选择函数变体。[恢复卷记录](../../pid1_trace/DYLD_BINDING.md)中的 dyld 为 27200.1。旧实现可以说明为什么应单列可选特性，不能证明本次样本一定有特定的回退路径。后续需要来自正常、已授权执行的能力披露与入口记录，方能裁定真实选择情况。
 
 另见 [arm64e 编译与解码边界](TOOLS.md)，其中区分了 B31、B32、系统 LLVM 及 Apple 回执的证据范围。
+
+[ArmVirt 的 EL1 地址空间切换](MMU.md)单独核对严格 standalone 返回点、历史普通配置与 B8 固件证据。

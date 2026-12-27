@@ -1,6 +1,7 @@
 """Build in-memory SecureDT/PE test trees. Only archived guest reservations are supported."""
 import argparse
 import json
+from math import gcd
 import os
 from pathlib import Path
 import struct
@@ -31,6 +32,10 @@ class Clocks(NamedTuple):
     cpu: int
 
 
+# Host PE policy, independent of the hardware counter supplied in the ADT.
+REFERENCE_TIMEBASE_HZ = 24_000_000
+U32_MAX = (1 << 32) - 1
+
 # Explicit reference policy. The CPU node suffixes alone cannot supply these metadata.
 REFERENCE = (
     Cpu(0, 0, 0, 0, "E"), Cpu(0x100, 0, 0, 1, "E"), Cpu(0x200, 0, 0, 2, "E"),
@@ -52,10 +57,24 @@ def checked_window(chain):
     return pa - prefix, gate.WINDOW + prefix, gate.WINDOW
 
 
-def select(cpus, mpidr, clocks, single):
+def pe_rates(clocks, target_hz):
+    """Mirror native_virtual_timebase and PE's capped rate fields. Zero selects native."""
     require(isinstance(clocks, Clocks) and all(type(v) is int and 0 < v < 1 << 64 for v in clocks)
             and clocks.counter < 1 << 32, "missing or invalid clocks")
-    require(min(clocks.bus, 0xffffffff) >= clocks.counter, "PE bus_to_dec_rate_den would be zero")
+    require(type(target_hz) is int and 0 <= target_hz <= U32_MAX, "invalid timebase target")
+    rate = target_hz or clocks.counter
+    factor = gcd(rate, clocks.counter)
+    num, den = rate // factor, clocks.counter // factor
+    # PE leaves the native timebase unchanged when either reduced term exceeds 16 bits.
+    if max(num, den) > 0xffff:
+        rate, num, den = clocks.counter, 1, 1
+    bus = min(clocks.bus, U32_MAX)
+    require(bus >= rate, "PE bus_to_dec_rate_den would be zero")
+    return bus, min(clocks.cpu, U32_MAX), rate, num, den
+
+
+def select(cpus, mpidr, clocks, single, *, target_hz=REFERENCE_TIMEBASE_HZ):
+    pe_rates(clocks, target_hz)
     require(type(mpidr) is int and mpidr & (1 << 31) and not mpidr & ~0xc1ffffff,
             "unknown or unsupported MPIDR_EL1")
     require(type(single) is bool and isinstance(cpus, (list, tuple)) and cpus
@@ -71,10 +90,10 @@ def select(cpus, mpidr, clocks, single):
     return boot, running if single else list(cpus)
 
 
-def build(dt, chain, gic, cpus, *, mpidr, clocks, single, psci=None):
-    """No board fallback for missing identity, clocks or allocation evidence."""
+def build(dt, chain, gic, cpus, *, mpidr, clocks, single, psci=None, target_hz=0):
+    """A bare test tree has native rates. PE callers pass their own boot-argument target."""
     window = checked_window(chain)
-    boot, selected = select(cpus, mpidr, clocks, single)
+    boot, selected = select(cpus, mpidr, clocks, single, target_hz=target_hz)
     u32 = struct.Struct("<I").pack
     u64 = struct.Struct("<Q").pack
     children = []
@@ -112,26 +131,30 @@ def build(dt, chain, gic, cpus, *, mpidr, clocks, single, psci=None):
     return blob, window, selected, boot
 
 
-def exercise(exe, dt, chain, gic, cpus, *, mpidr, clocks, single, psci=None):
+def exercise(exe, dt, chain, gic, cpus, *, mpidr, clocks, single, psci=None,
+             target_hz=REFERENCE_TIMEBASE_HZ):
     blob, window, selected, boot = build(dt, chain, gic, cpus, mpidr=mpidr, clocks=clocks,
-                                         single=single, psci=psci)
-    # No virtual frequency override. Verify native rates including PE's uint32 saturation.
-    output = subprocess.check_output([str(exe), "0", str(len(blob)), "--projection"],
+                                         single=single, psci=psci, target_hz=target_hz)
+    output = subprocess.check_output([str(exe), str(target_hz), str(len(blob)), "--projection"],
                                      input=blob, timeout=5)
     rates, dram, *actual = [tuple(map(int, line.split())) for line in output.splitlines()]
-    require(rates == (min(clocks.bus, 0xffffffff), min(clocks.cpu, 0xffffffff), clocks.counter, 1, 1),
-            "PE rate mismatch")
+    require(rates == pe_rates(clocks, target_hz), "PE rate mismatch")
     require(dram == window, "SecureDT DRAM mismatch")
     expected = [(c.reg, c.die, c.cluster, c.core, ord(c.kind), int(c.reg == boot)) for c in selected]
     require(actual == expected, "XNU property or boot CPU mismatch")
+    # Keep the raw ADT counter separate from the effective PE output and its scale.
     return dict(adt_bytes=len(blob), cpu_count=len(actual), running_reg=hex(boot),
-                die_cluster_core=[r[1:4] for r in actual], pe_bus_cpu_counter_hz=rates[:3],
+                die_cluster_core=[r[1:4] for r in actual],
+                pe_bus_cpu_counter_hz=(*rates[:2], clocks.counter),
+                pe_effective_timebase_hz=rates[2], pe_scale=rates[3:],
                 guest_reservation_base=hex(dram[0]), guest_reservation_bytes=dram[1], guest_window_bytes=dram[2])
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--chain", type=Path, required=True, help="archived QEMU chain with reservation evidence")
+    parser.add_argument("--target-hz", type=int, default=REFERENCE_TIMEBASE_HZ,
+                        help="host PE timebase-hz target (default 24000000, 0 selects native)")
     options = parser.parse_args()
     ws = audit.WORKSPACE
     derived = ws / "m1-work/check4"
@@ -145,7 +168,7 @@ if __name__ == "__main__":
         host = compile_pe(derived / "xnu/pexpert", Path(work))
         result = {mode: exercise(host, dt, options.chain, device["gic"], REFERENCE,
                                  mpidr=0x81010100, clocks=Clocks(19200000, 96000000, 384000000),
-                                 single=one, psci=None if one else "smc")
+                                 single=one, psci=None if one else "smc", target_hz=options.target_hz)
                   for mode, one in (("single", True), ("reference_6_plus_2", False))}
     print(json.dumps(dict(scope="host-only: QEMU reservation, reference topology/PSCI, B29 GIC geometry, "
                                 "synthetic MPIDR and clocks", physical_handoff="HOLD",

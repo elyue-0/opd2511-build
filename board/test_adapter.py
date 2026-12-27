@@ -67,9 +67,46 @@ class Adapter(unittest.TestCase):
             with self.subTest(clocks=bad), self.assertRaisesRegex(ValueError, "clocks"):
                 self.simulate(clocks=bad)
 
-    def test_clock_ratio_must_be_representable(self):
+    def test_bus_precheck_uses_effective_pe_timebase(self):
+        for kwargs, threshold, scale in (({}, 24_000_000, (5, 4)),
+                                         ({"target_hz": 0}, RATES.counter, (1, 1)),
+                                         ({"target_hz": RATES.counter}, RATES.counter, (1, 1)),
+                                         ({"target_hz": 12_000_000}, 12_000_000, (5, 8)),
+                                         # Fraction exceeds PE's limit. The native clock survives.
+                                         ({"target_hz": 24_000_001}, RATES.counter, (1, 1))):
+            with self.subTest(target=kwargs):
+                with self.assertRaisesRegex(ValueError, "clocks"):
+                    self.simulate(clocks=RATES._replace(bus=None), **kwargs)
+                with self.assertRaisesRegex(ValueError, "bus_to_dec_rate_den"):
+                    self.simulate(clocks=RATES._replace(bus=threshold-1), **kwargs)
+                report = self.simulate(clocks=RATES._replace(bus=threshold), **kwargs)
+                self.assertEqual(report["pe_effective_timebase_hz"], threshold)
+                self.assertEqual(report["pe_scale"], scale)
+                self.assertEqual(report["pe_bus_cpu_counter_hz"], (threshold, RATES.cpu, RATES.counter))
         with self.assertRaisesRegex(ValueError, "bus_to_dec_rate_den"):
-            self.simulate(clocks=RATES._replace(bus=RATES.counter - 1))
+            self.simulate(clocks=RATES._replace(bus=RATES.counter))
+
+    def test_bare_tree_is_native_before_a_host_selects_its_target(self):
+        params = dict(mpidr=0x80000000, clocks=RATES._replace(bus=RATES.counter), single=True)
+        args = self.dt, CHAIN / "test-3lps1kvb", self.device["gic"], CPUS
+        blob, *_ = a.build(*args, **params)
+        props = audit.parse_adt(blob)["/cpus/cpu0"]
+        self.assertEqual(audit.unpack(props, "timebase-frequency", "I"), (RATES.counter,))
+        with self.assertRaisesRegex(ValueError, "bus_to_dec_rate_den"):
+            a.build(*args, **params, target_hz=a.REFERENCE_TIMEBASE_HZ)
+
+    def test_saturated_rates_and_uint32_target(self):
+        for hz in (0xffffffff, 1 << 32, (1 << 32) + 1, (1 << 64) - 1):
+            with self.subTest(hz=hz):
+                report = self.simulate(clocks=a.Clocks(0xffffffff, hz, hz), target_hz=0)
+                self.assertEqual(report["pe_bus_cpu_counter_hz"], (0xffffffff,) * 3)
+                self.assertEqual(report["pe_effective_timebase_hz"], 0xffffffff)
+        for target in (None, True, -1, 1 << 32):
+            with self.subTest(target=target), self.assertRaisesRegex(ValueError, "timebase target"):
+                self.simulate(target_hz=target)
+        for field in ("bus", "cpu"):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, "clocks"):
+                self.simulate(clocks=RATES._replace(**{field: 1 << 64}))
 
     def test_unrepresented_mpidrs(self):
         for value in (None, 0, 0x80000201, 0x180000000, 0x512f0021):

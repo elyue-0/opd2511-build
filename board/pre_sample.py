@@ -117,9 +117,13 @@ def run(inputs, record, label, origin, *, chain=None, bus=None, cpu=None, psci=N
                                       "reference cluster policy and B29 GIC layout",
                                       host_bus_hz=bus, host_cpu_hz=cpu, host_psci=psci)
         for mode, one in (("single", True), ("reference_6_plus_2", False)):
-            report["pe_controls"][mode] = adapter.exercise(
+            # This archived control exercises native time, with no timebase override.
+            control = adapter.exercise(
                 pe, dt, chain, gic, adapter.REFERENCE, mpidr=mpidr, clocks=clocks, single=one,
-                psci=None if one else psci)
+                psci=None if one else psci, target_hz=0)
+            require(control.pop("pe_effective_timebase_hz") == hz and control.pop("pe_scale") == (1, 1),
+                    "native PE control drift")
+            report["pe_controls"][mode] = control
     return report
 
 

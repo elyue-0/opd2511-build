@@ -33,8 +33,11 @@ def recover(archive, key, dest, mode, expected, revision):
         subprocess.run(["openssl", "smime", "-decrypt", "-binary", "-inform", "DER", "-inkey",
                         key, "-out", kernel], input=data, check=True)
         require(hashlib.sha256(kernel.read_bytes()).hexdigest() == expected, "kernel digest mismatch")
-        actual = audit_kernel(kernel, require_standalone=mode == "standalone")
+        actual = audit_kernel(kernel, require_standalone=mode != "collection")
         require(actual == result["static"], "local and runner audits disagree")
+        if mode == "entrylog":
+            from diagnostic import verify
+            require(verify(kernel, actual) == result["entrylog"], "diagnostic code drift")
         with dest.open("xb") as f:
             f.write(kernel.read_bytes())
         print(json.dumps(actual, indent=2))
@@ -45,7 +48,7 @@ if __name__ == "__main__":
     parser.add_argument("archive", type=Path)
     parser.add_argument("key", type=Path)
     parser.add_argument("dest", type=Path)
-    parser.add_argument("--mode", choices=("standalone", "collection"), required=True)
+    parser.add_argument("--mode", choices=("standalone", "collection", "entrylog"), required=True)
     parser.add_argument("--expected", required=True, help="SHA-256 from the job log")
     parser.add_argument("--revision", required=True, help="40-character CI commit")
     recover(**vars(parser.parse_args()))

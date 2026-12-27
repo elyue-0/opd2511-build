@@ -10,6 +10,7 @@ import time
 from minimal import HERE, armcpu, b35, configuration, derive
 from kernel_audit import audit_kernel
 import pseudo
+import diagnostic
 
 
 def run(args, cwd, env, log):
@@ -92,7 +93,9 @@ def attempt(uni, obj, env, evidence, mode, row):
                    "_armcpu_smp_step", "_source_corecrypto14_bootstrap", "_unixnu_kernel_stack_shift"}
         row["required_missing"] = sorted(require - defined)
         print("M1_LINKED", json.dumps(row, sort_keys=True), flush=True)
-        row["static"] = audit_kernel(kernel, require_standalone=mode == "standalone")
+        row["static"] = audit_kernel(kernel, require_standalone=mode != "collection")
+        if mode == "entrylog":
+            row["entrylog"] = diagnostic.verify(kernel, row["static"])
         b35.need(not row["required_missing"], "missing providers: " + repr(row["required_missing"]))
         if rc == 0 and not row["ld_missing"]:
             row["status"] = "PASS"
@@ -132,10 +135,27 @@ def main(rd, evidence):
     (bsd / "Makefile").unlink()
     report["links"] = {}
     classic = subprocess.run(["xcrun", "--sdk", "iphoneos", "--find", "ld-classic"]).returncode == 0
-    for mode in (["collection", "standalone"] if classic else ["collection"]):
+    modes = ["collection", "standalone"] if classic else ["collection"]
+    extra = diagnostic.requested()
+    report["entrylog_requested"] = extra
+    if extra and classic:
+        modes.append("entrylog")
+    for mode in modes:
         row = {"status": "HOLD"}
         try:
+            if mode == "entrylog":
+                # Only in the disposable CI work tree after the unmodified
+                # kernel has passed and been archived. Never mutate the seal.
+                b35.need(report["links"]["standalone"]["status"] == "PASS", "ordinary link failed")
+                start = uni / ".cache/xnu-work/osfmk/arm64/start.s"
+                row["derivative"] = diagnostic.prepare(start)
+                stale = sorted(obj.glob("*/DEVELOPMENT/start.o"))
+                b35.need(len(stale) == 1 and not stale[0].is_symlink(), "unexpected startup objects")
+                stale[0].unlink()
             attempt(uni, obj, env, evidence, mode, row)
+            if mode == "entrylog":
+                b35.need(stale[0].is_file() and b35.sha(start) == row["derivative"]["instrumented"],
+                         "startup source or object drift")
             if row["status"] == "PASS":
                 row["devices"] = pseudo.audit(obj, prior_table, names)
                 print("M1_DEVICES", mode, json.dumps(row["devices"],sort_keys=True), flush=True)
@@ -148,6 +168,8 @@ def main(rd, evidence):
         print("M1_RESULT", mode, json.dumps(row, sort_keys=True), flush=True)
     report["classic_available"] = classic
     report["status"] = "PASS" if any(r["status"] == "PASS" for r in report["links"].values()) else "HOLD"
+    if extra and report["links"].get("entrylog", {}).get("status") != "PASS":
+        report["status"] = "HOLD"
     (evidence / "result.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
     print("M1_SUMMARY", report["status"], "physical_handoff=HOLD", flush=True)
     return int(report["status"] != "PASS")

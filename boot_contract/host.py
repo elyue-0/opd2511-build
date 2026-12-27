@@ -7,7 +7,6 @@ import re
 import subprocess
 
 from board_entry_memory.check import need, sealed
-from entry_board import checkpoint as frozen
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -15,6 +14,11 @@ XNU = ROOT.parent/"m1-work/check4/xnu"
 EDK2 = "aarch64-unknown-windows-msvc"
 DARWIN = "arm64e-apple-ios27.0"
 ICELAND = "38dd211647c174e45a36867a1075b7069f570db6"
+
+RECOVERY = {
+    "native19": ("test-mcuwef85", "a3bda775b7a74c96cedc77e0d6faebda44d4ae7bc80432e12eb83ff1be2eb881"),
+    "scaled24": ("test-ukjspwvx", "f4c89b146c4023e76b7c9a7df8c11f8f5bf7b5318ee55945c1c20bf0684d3d3d"),
+}
 
 # New source inputs beyond those pinned by board/sources.json.
 PINS = {
@@ -66,7 +70,9 @@ def secure_dt_host(work):
     (work/"secure_dt_host.inc").write_bytes(preamble)
 
 
-def efi_types(work, *, spec=frozen):
+def efi_types(work, *, spec=None):
+    if spec is None:
+        from entry_board import checkpoint as spec
     for file, digest in {
         "Base.h": "e7ead5ac4f2c529e4ddcc2f092eeac51eabfd3ecb68592c8bf4edd571baf6cb9",
         "Uefi.h": "2948bb15ed223a690ad85c6c0bc8c39339cf4e85e46a25cb3d058fd033d13889",
@@ -74,7 +80,9 @@ def efi_types(work, *, spec=frozen):
         (work/file).write_bytes(sealed(spec.SOURCE/"host-tests"/file, digest))
 
 
-def stage(work, *, spec=frozen):
+def stage(work, *, spec=None):
+    if spec is None:
+        from entry_board import checkpoint as spec
     metadata = json.loads(sealed(spec.SOURCE/"input.json", spec.MANIFEST))
     for file in ("Application/BootArgs.h", "Application/PayloadOffsets.h",
                  "Application/Payload.h", "Application/Window.h", "Library/Policy.h",

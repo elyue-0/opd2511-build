@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 from board_entry_memory.check import need, sealed
-from boot_contract import check, chosen, host
+from boot_contract import host
 
 SOURCE = "osfmk/arm/arm_init.c"
 PATCH = host.HERE/"dram-alignment.patch"
@@ -58,11 +58,12 @@ def run(work, tree, *, original=False, reject=None):
 
 
 def audit(folder):
+    from boot_contract import chosen
     observations = {}
     with tempfile.TemporaryDirectory(prefix="opd-dram-") as tmp:
         work = Path(tmp).resolve()
         compile_readers(work)
-        for name, pin in (chosen.CONTROL, *check.RECOVERY.values()):
+        for name, pin in (chosen.CONTROL, *host.RECOVERY.values()):
             path = folder/name
             report = json.loads(sealed(path/"result.json", pin))
             def get(file):

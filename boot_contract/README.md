@@ -111,3 +111,13 @@ Both archived APFS argument blocks and trees pass directly through the host kern
 * The conventional-memory-only outside mode reports 4 MiB below the window and 2 MiB less 64 KiB above it after alignment. The kernel reader accepts only the lower run. A one-page kept interval splits it into two. `memory-outside=0` leaves the kernel list empty. A parsed list gives no evidence of page adoption or permission to use board memory.
 
 These synthetic checks leave the original guest aperture restrictions and both terminal diagnostics unchanged.
+
+### Strict-alignment ARM control
+
+```sh
+python3 -B -m boot_contract.dram_tcg
+```
+
+This command uses the shared [isolated TCG runner](../board_timing/isolated.py), five disposable 32 MiB guests and the pinned native19 recovery ADT. Clang 22 emits arm64e objects under `-mstrict-align`. LLD 22 emits an ARM64_ALL image. Each guest receives a fresh stack guard and a test stack, starts at EL1h with the MMU off and sets SCTLR_EL1.A. The test checks the loaded image and ADT, the stop location, the exception state and either the returned values and stack or untouched output sentinels.
+
+Both readers return on an aligned synthetic ADT. With the archived ADT loaded at 0x40600000, the original fragment reaches the synchronous vector on `ldr x8, [x8]` with ESR_EL1 0x96000021 and FAR_EL1 equal to X8 at 0x40600274. The proposed reader returns the two recorded DRAM values and first page number. A four-byte `dram-size` reaches the explicit panic guard. These are function controls. At the archived full guest's arm_init, SecureDTInit and arm_vm_init stops SCTLR_EL1 was 0xfc54793d, with the MMU on and A clear. The stricter test uses a separate execution environment and gives no evidence of an alignment fault in that boot.

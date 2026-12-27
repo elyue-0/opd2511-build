@@ -12,10 +12,7 @@ from board_entry_memory.check import need, sealed
 from boot_contract import host
 from entry_board import checkpoint as frozen
 
-RECOVERY = {
-    "native19": ("test-mcuwef85", "a3bda775b7a74c96cedc77e0d6faebda44d4ae7bc80432e12eb83ff1be2eb881"),
-    "scaled24": ("test-ukjspwvx", "f4c89b146c4023e76b7c9a7df8c11f8f5bf7b5318ee55945c1c20bf0684d3d3d"),
-}
+RECOVERY = host.RECOVERY
 FIELDS = {22: 0x08, 23: 0x10, 24: 0x18, 26: 0x470}
 ARG_SIZE = memory.ARGS_BYTES
 VBASE = memory.LINK

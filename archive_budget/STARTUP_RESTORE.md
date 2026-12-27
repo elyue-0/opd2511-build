@@ -35,7 +35,7 @@ python3 -B -m archive_budget.startup_restore --delta-sums "$ws"
 ## 独立回放
 
 使用原 WSL Ubuntu Noble 的 Python 3.12、LLVM 工具、`dpkg-deb`、`gpgv`、
-Ubuntu 归档公钥和本地已签名的 Noble 索引。离线 APFS 读取器要求
+Ubuntu 归档公钥和已签名的 Noble 索引。可显式选择[归档的三份材料](NOBLE.md)，不依赖系统当前的索引与公钥。离线 APFS 读取器要求
 `universe/binary-amd64/Packages` 原始摘要
 `687ffc969e7700137677b9cfe2f614ee2d638052a91a7c9bf31f3f6a3040a99a`。
 它在临时目录展开四个包，原样保留签名和字节检查。工具不更新索引。
@@ -51,6 +51,9 @@ python3 -B -m archive_budget.startup_restore --restore "$base" \
   --old /mnt/e/OPD2511/evidence/checkpoint-20261227-2130 \
   --prior /mnt/e/OPD2511/evidence/checkpoint-20261227-2350
 python3 -B -m archive_budget.startup_restore --verify "$base"
+# 如果已归档 Noble 材料，可以改用以下回放命令。
+python3 -B -m archive_budget.startup_restore --verify "$base" \
+  --noble-index "$base/round4/a03/noble-20240425"
 python3 -B -m unittest -v archive_budget.test_startup_restore archive_budget.test_m3_replay
 ```
 

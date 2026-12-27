@@ -1,11 +1,13 @@
 """Pinned Ubuntu Noble utilities for the isolated empty-file test. No installation."""
 from hashlib import sha256
+import lzma
 import os
 from pathlib import Path
 import re
 import shlex
 import stat
 import subprocess
+import tempfile
 from urllib.parse import unquote
 
 WORK = Path(__file__).resolve().parents[3] / "m1-work"
@@ -24,15 +26,64 @@ def check(test, message):
         raise ValueError(message)
 
 
-def trusted_index():
-    prefix = "/var/lib/apt/lists/archive.ubuntu.com_ubuntu_dists_noble_"
-    release = Path(prefix+"InRelease")
+PREFIX = "/var/lib/apt/lists/archive.ubuntu.com_ubuntu_dists_noble_"
+KEYRING = Path("/usr/share/keyrings/ubuntu-archive-keyring.gpg")
+NOBLE_ENV = "OPD_NOBLE_INDEX"
+INDEX_SIZE = 73379142
+LOCAL_XZ = "Packages.local.xz"
+# A local transport encoding. Only the decompressed Packages bytes are
+# compared to the signed entry, never to the publisher's separate .xz file.
+NOBLE_PINS = {
+    "InRelease": (255850, "cdb2f31d809f589719a53c6ad15f255b27569c4059542ada282aaa21b8e164b0"),
+    KEYRING.name: (3607, "80a36b0a6de2f69f49d2df75ef473ccde121e9e190b9ea01d20a4f63778d5c31"),
+    LOCAL_XZ: (15037876, "ddd7713057113876bcf3a9c01b2d5130d6238574f69f5f7232dab66c38e084ee"),
+}
+
+
+def pinned_bytes(path, expected):
+    size, digest = expected
+    info = path.lstat()
+    check(path.is_absolute() and path.resolve(strict=True) == path and stat.S_ISREG(info.st_mode)
+          and info.st_nlink == 1 and info.st_size == size, "Noble file or size " + path.name)
+    with path.open("rb") as src:
+        check(os.path.samestat(info, os.fstat(src.fileno())), "changed Noble file")
+        raw = src.read(size+1)
+    check(len(raw) == size and sha256(raw).hexdigest() == digest, "Noble digest " + path.name)
+    return raw
+
+
+def signed_record(release, keyring):
     status = subprocess.check_output(["/usr/bin/gpgv", "--status-fd", "1", "--keyring",
-        "/usr/share/keyrings/ubuntu-archive-keyring.gpg", release], text=True)
+        keyring, release], text=True)
     check(re.findall(r"^\[GNUPG:\] VALIDSIG (\w+) ", status, re.M) == [SIGNER], "archive signer")
     record, = re.findall(r"^ ([a-f0-9]{64}) +(\d+) universe/binary-amd64/Packages$",
                          release.read_text(), re.M)
-    index = Path(prefix+"universe_binary-amd64_Packages").read_bytes()
+    return record
+
+
+def archived_index(folder):
+    # Compare the signed message and the entire public keyring to local pins,
+    # then give gpgv the same bytes in a private directory, with its real clock.
+    folder = Path(folder)
+    with tempfile.TemporaryDirectory(prefix="noble-signature-") as tmp:
+        release, keys = Path(tmp)/"InRelease", Path(tmp)/KEYRING.name
+        for path in (release, keys):
+            path.write_bytes(pinned_bytes(folder/path.name, NOBLE_PINS[path.name]))
+        record = signed_record(release, keys)
+    check(record == (INDEX_SHA, str(INDEX_SIZE)), "signed Noble index identity")
+    packed = pinned_bytes(folder/LOCAL_XZ, NOBLE_PINS[LOCAL_XZ])
+    codec = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=32 << 20)
+    index = codec.decompress(packed, max_length=INDEX_SIZE+1)
+    check(codec.eof and not codec.unused_data and len(index) == INDEX_SIZE, "Noble XZ framing")
+    return record, index
+
+
+def trusted_index(*, archive=None):
+    if archive is None:
+        record = signed_record(Path(PREFIX+"InRelease"), KEYRING)
+        index = Path(PREFIX+"universe_binary-amd64_Packages").read_bytes()
+    else:
+        record, index = archived_index(archive)
     check(record == (INDEX_SHA, str(len(index))) and sha256(index).hexdigest() == INDEX_SHA, "index")
     entries = {}
     for name, (version, digest) in PACKAGES.items():
@@ -47,7 +98,9 @@ def trusted_index():
 
 
 def unpack(work, offline):
-    entries = trusted_index()
+    archive = os.environ.get(NOBLE_ENV)
+    check(archive is None or (offline and Path(archive).is_absolute()), "offline absolute Noble path required")
+    entries = trusted_index(archive=archive)
     cache = WORK / "apfs-apt-noble-20240425"
     if not cache.exists():
         check(not offline, "pinned DEBs absent in offline mode")

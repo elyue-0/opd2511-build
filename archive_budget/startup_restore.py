@@ -151,6 +151,9 @@ def observe(event, data):
         name = os.path.realpath(os.fsdecode(data[0]))
         if name == old or name.startswith(old + "/"):
             raise RuntimeError("read from original workspace")
+        if os.environ.get("OPD_NOBLE_INDEX") and (name.startswith("/var/lib/apt/lists/")
+                or name == "/usr/share/keyrings/ubuntu-archive-keyring.gpg"):
+            raise RuntimeError("unexpected system Noble metadata read")
     if event == "subprocess.Popen" and old + "/" in str(data[1]):
         raise RuntimeError("original path passed to subprocess")
     if event == "socket.connect":
@@ -162,10 +165,13 @@ runpy.run_module(module, run_name="__main__")
 """
 
 
-def verify(root):
+def verify(root, *, noble_index=None):
     result = inventory(root)
     with tempfile.TemporaryDirectory(prefix="m3-check-") as tmp:
         env = dict(HOME=tmp, TMPDIR=tmp, PATH="/usr/bin:/bin", LC_ALL="C.UTF-8", UNIXNU_ROOT=str(root/m3.UNI))
+        if noble_index is not None:
+            need(noble_index.is_absolute(), "absolute Noble directory required")
+            env[packages.NOBLE_ENV] = str(noble_index)
         for module, expected in REPLAYS.items():
             command = [sys.executable, "-I", "-B", "-c", _RUN, m3.OLD, module]
             if module == "pid1_trace.trace_pair":
@@ -185,7 +191,10 @@ def main():
     cli.add_argument("root", type=Path)
     cli.add_argument("--old", type=Path, help="21:30 checkpoint folder")
     cli.add_argument("--prior", type=Path, help="23:50 checkpoint folder")
+    cli.add_argument("--noble-index", type=Path, help="explicit offline Noble snapshot for --verify")
     args = cli.parse_args()
+    if args.noble_index is not None and not args.verify:
+        cli.error("--noble-index requires --verify")
     if args.delta_sums:
         for name, digest in EXTRA.items():
             m3.pinned(args.root.absolute(), name, digest)
@@ -198,7 +207,7 @@ def main():
         need(root.stat().st_uid == os.getuid() and not root.stat().st_mode & 0o077, "private directory required")
         result = restore(root, args.old.absolute(), args.prior.absolute())
     else:
-        result = verify(root)
+        result = verify(root, noble_index=args.noble_index)
     print(json.dumps(result, indent=2))
 
 

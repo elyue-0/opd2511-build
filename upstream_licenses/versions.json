@@ -1,0 +1,142 @@
+{
+  "as_of_utc": "2026-12-27",
+  "apple": {
+    "26.4": {
+      "tag": "macos-264",
+      "distribution_commit": "9c3c91eadd7417bc51c2d6c7bdaf8ce7dd902101",
+      "gitlinks": {
+        "AvailabilityVersions": "149b1777f3e8c2133042d8e188f72e3adf6a7110",
+        "IOGraphics": "76285384ff0ce63965a21b8023bf6d7e447fcc19",
+        "IOHIDFamily": "777ccd9698845aadf711e32d843c8c9b777431d9",
+        "IOStorageFamily": "7edb88fbae296fb7c8ce2f64e115e116e566d51c",
+        "libdispatch": "701f4d1a24ae9c6863901bbbb22624b7d1b87321",
+        "libplatform": "2512ffd8bb5c6caff3c8ea83331ab8a0adc820c3",
+        "libpthread": "1f4f5265b319111142f1bf3a27d4484ef5a98314",
+        "xnu": "5c306bec31e314fa4d8bbdafb2f6f5a6b7e7b291"
+      },
+      "xnu_tag": "xnu-12377.101.15",
+      "hid_tag": "IOHIDFamily-2238.100.59",
+      "xnu_iokit_tree": "79c72b769b6a752615574f4888f20fdf0c9d0ff0",
+      "driverkit_tree": "6d64e6bde0936e8021fb60ff342348f2e45af1df",
+      "hid_driverkit_tree": "e1b4a5e8d6a0c99bd072031704b3f293824f6767",
+      "iopm_header": "4bf61ce0e2ad2a0b5d0900c1a6a9239401c02004",
+      "hid_build": "cdc569f36a8088a9ea125956c95e7a21032503e8"
+    },
+    "26.5": {
+      "tag": "macos-265",
+      "distribution_commit": "83390100289cedfe669c31a96c94326d31afa1ed",
+      "gitlinks": {
+        "AvailabilityVersions": "149b1777f3e8c2133042d8e188f72e3adf6a7110",
+        "IOGraphics": "76285384ff0ce63965a21b8023bf6d7e447fcc19",
+        "IOHIDFamily": "e31e90a24c27ad6cbe981650d12a1a4124065b03",
+        "IOStorageFamily": "7edb88fbae296fb7c8ce2f64e115e116e566d51c",
+        "libdispatch": "701f4d1a24ae9c6863901bbbb22624b7d1b87321",
+        "libplatform": "b7ed7cf5cf7dd12b98672435db2225a860f199d8",
+        "libpthread": "1f4f5265b319111142f1bf3a27d4484ef5a98314",
+        "xnu": "ac9718fb1af618d5ce8678d0dc6e8a58f252216f"
+      },
+      "xnu_tag": "xnu-12377.121.6",
+      "hid_tag": "IOHIDFamily-2238.120.5",
+      "xnu_iokit_tree": "0483f65786165fc228299eb25dd0fcc74f115d91",
+      "driverkit_tree": "6d64e6bde0936e8021fb60ff342348f2e45af1df",
+      "hid_driverkit_tree": "e1b4a5e8d6a0c99bd072031704b3f293824f6767",
+      "iopm_header": "50bf6886194644b62972ae3704af0a11772d5812",
+      "hid_build": "cdc569f36a8088a9ea125956c95e7a21032503e8"
+    }
+  },
+  "unixnu": {
+    "base": {
+      "commit": "0531d414fd04dcf60a3019e6e247547c8b33a326",
+      "profile_blob": "9fd2f063654170dd4654e814e6c825e373941175",
+      "arch_series": "dd574df013bbd6767fc9844b012eaea3b85bc586",
+      "arch_entries": 90,
+      "os_series": "34ae56a3ff3670cb50cb38fd2da9d537984f392e",
+      "os_entries": 81,
+      "armcpu": "13a27d44b1693cfe9073af6ab6264f8a307eccf7"
+    },
+    "now": {
+      "commit": "fed8ee0afac76b60b02ef549c244bc39ec4dc63c",
+      "profile_blob": "9fd2f063654170dd4654e814e6c825e373941175",
+      "arch_series": "4e2a70b14facab54badab080492fead68d9f4b1c",
+      "arch_entries": 100,
+      "os_series": "5427a9199590807bc830ad7b5aa5047bade769be",
+      "os_entries": 77,
+      "armcpu": "3c8744fc103254033712706f8c45d31d4e386a72"
+    }
+  },
+  "board_lock_blob": "cc2efb634343368a8132f79504c640cb75501e2b",
+  "sheng_hid_input": "57ad33add7ec79c129c0c657307e009c2f09ff3a",
+  "headers": {
+    "xnu_iokit": {
+      "h": 164,
+      "iig": 19,
+      "changed": [
+        "IOKit/pwr_mgt/IOPM.h"
+      ]
+    },
+    "IOHIDFamily": {
+      "h": 189,
+      "iig": 3,
+      "changed": []
+    }
+  },
+  "touch_blobs": {
+    "IOKit/hid/IOHIDDevice.h": "3da2c05433058ed56c6024c54f31f361c2f5df73",
+    "IOKit/hid/IOHIDDeviceKeys.h": "40d68c024718aaa8ac74bddcec97075809423038",
+    "IOKit/hid/IOHIDDeviceTypes.h": "614af0528c3ae6a82def2bc2a6c7e50babd87cf2",
+    "IOKit/hid/IOHIDEventServiceKeys.h": "2376bb7901368ae5a3e9c88e1e75307a7da5f8cf",
+    "IOKit/hid/IOHIDEventServiceKeys_Private.h": "cf4790567e4c464bc9b60553aa57d316a0837352",
+    "IOKit/hid/IOHIDKeys.h": "e964b6ce5806fce3b3d776bee555ea96212cfabf",
+    "IOKit/hid/IOHIDPrivateKeys.h": "d411d309066167b0b7740c46c3e72b8638d00d1d",
+    "IOKit/hid/IOHIDProperties.h": "a673a32b8900114ab1026f3aaaf130855a8aa5cd",
+    "IOKit/hid/IOHIDTimeSyncKeys.h": "e308bc6b5b20af707508b64a220dea0ff5d70e80",
+    "IOKit/hid/IOHIDUsageTables.h": "995d8e7d1ff0b164f6a36c0f31c5c5b77c4c1d4c",
+    "IOKit/hidsystem/IOHIDDescriptorParser.h": "c569d67965f67387d153676df9c882edfb0dd98e",
+    "IOKit/hidsystem/IOHIDParameter.h": "6bec8a1462e5a2d4a9eec4d1707f98fa17f2b09e",
+    "IOKit/hidsystem/IOHIDTypes.h": "c665f9b32eaf1eba053bfe8dfcd9b0f095f0315c",
+    "IOKit/hidsystem/IOLLEvent.h": "0a72a4e100be5aa297bc04d698e46e3abbdfde85",
+    "IOKit/graphics/IOGraphicsTypes.h": "6a4e9b3b3674cd43e05eba48d853741307bc05d3"
+  },
+  "driverkit_root": {
+    "IOBufferMemoryDescriptor.iig": "9975a16e5b1d6974e1477939c88b87b4be231b15",
+    "IODMACommand.iig": "8874befcc5fb26dc03d3e8615e59b893486b86f3",
+    "IODataQueueDispatchSource.iig": "03474b84af2d7529f80a3fb32ce54bc1ea46164a",
+    "IODispatchQueue.iig": "dd639dc0e371b7a31d8f771d7bc165efad954f96",
+    "IODispatchSource.iig": "46cea7446d645765243d7ea75ff6f4a866c0e567",
+    "IOEventLink.iig": "d781b69aa0ab58abc22f91c9f2346ec05d472d37",
+    "IOExtensiblePaniclog.iig": "5ba9b4ae049a9ab7aacbaa19a313b2aed269f56c",
+    "IOInterruptDispatchSource.iig": "8e860beb7b288fcfe879768245bdeac6d9d1aa77",
+    "IOKernelReportStructs.h": "71c98a84650a7da3c66618d4306852d3df1c4d60",
+    "IOKitKeys.h": "a304bd533485861dc79a8af0999366fce0238348",
+    "IOMemoryDescriptor.iig": "7c3f2c8463170a2370fb8d19d5974b47cc26cb6b",
+    "IOMemoryMap.iig": "4e49f8de115c04135ac759dbed69fbf355506939",
+    "IORPC.h": "7ffc6b73e32ba98616e35c999945d367d2b8751d",
+    "IOReportTypes.h": "dd81759a416ba5cc3b5f6b79f843554765053c22",
+    "IOReturn.h": "e36d37b374d1443c7721ade372a92ccc60d1d129",
+    "IOService.iig": "4180871282feb0da245d596f442f97557c73d2da",
+    "IOServiceNotificationDispatchSource.iig": "babc74c6c9e4978c7413e89c8a4c892594bb6eb8",
+    "IOServiceStateNotificationDispatchSource.iig": "ab46d923987a64b691240486ad3bf98a9e7096c2",
+    "IOTypes.h": "9605ab33376ac1b0bc805829a6ddf614d0738c18",
+    "IOUserClient.iig": "815546df4151a8061ee7c3e360367b7ef896b3be",
+    "IOUserServer.iig": "67e9944ba2b014f66df4b09fece9d216f90b4ca4",
+    "IOWorkGroup.iig": "29c98a38ae9fe3b5ffcbd93076156bbd38abd922",
+    "OSAction.iig": "8c4ae673b3944ecfabd6fe74af7b6bccf2adb49a",
+    "OSBoundedArray.h": "e413229b982880b91350e82520e4aaa6dfd18124",
+    "OSBoundedArrayRef.h": "4467f6b6ff2ff3e50f495bcfce751adb82bd72a4",
+    "OSBoundedPtr.h": "6ea9b1340603fbb5edf7072a276650aed2223f58",
+    "OSBoundedPtrFwd.h": "04c4df48c508f6c9c1a3f53fbb613130ede06b2f",
+    "OSObject.iig": "cb6b015eb63e9d64fa0e122d21472739deb8fbe6",
+    "bounded_array.h": "57e102743d6f6039a27a6ff8310e9ce63d878d0e",
+    "bounded_array_ref.h": "fe060a6d72a9f6930071a701caf162d9bf275fff",
+    "bounded_ptr.h": "4c7de13f1a5bfe6d130413bde4c9c3de444a93ad",
+    "bounded_ptr_fwd.h": "9613279e9841fef46f10398d4d5ac0d2c44a589a",
+    "macro_help.h": "02fff0602846c259670822c9766424c106ea6a2b",
+    "queue_implementation.h": "e92c2c54c77e1db1ce56502872a38a73bd4c2a8f",
+    "safe_allocation.h": "1d4759b1ab36d76e7604adce3939ef5b6a56d12f"
+  },
+  "hid_driverkit": {
+    "IOHIDDevice.iig": "587925751cf51da96f9b0c76ff4e88d62bf3130e",
+    "IOHIDEventService.iig": "40851f8c982b23ed69ddb57de7ad46660af2b53e",
+    "IOHIDInterface.iig": "6648324e76c39a0d412d0d3b742a28002ec687a4"
+  }
+}

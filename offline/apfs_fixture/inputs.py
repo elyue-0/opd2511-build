@@ -5,6 +5,7 @@ installation, target disks, encrypted images or changes to boot policies.
 """
 import argparse
 import ctypes
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
@@ -90,7 +91,8 @@ def inspect(path, origin):
                      checkpoint=disk, host_mounted=False, user_space_proven=False)
 
 
-def listing(fd, tools, metadata):
+@contextmanager
+def opened_root(fd, tools, metadata):
     lib = tools/"lib"
     for name in ("libbfio","libfsapfs"):
         ctypes.CDLL(str(lib/"x86_64-linux-gnu"/(name+".so.1.0.0")),mode=ctypes.RTLD_GLOBAL)
@@ -106,15 +108,23 @@ def listing(fd, tools, metadata):
           "unexpected or locked volume")
     root = vol.root_directory
     check(root.identifier==2,"unexpected root inode")
-    entries = {e.name:e for e in root.sub_file_entries}
-    result = dict(locked=False,root_inode=root.identifier,root_count=len(entries),
-                  dev_directory="dev" in entries, launchd=False, reader_version=reader.get_version())
-    if metadata["origin"]=="macos":
-        check(not entries, "CI sample not empty")
-    elif "sbin" in entries:
-        result["launchd"] = any(e.name=="launchd" for e in entries["sbin"].sub_file_entries)
-    del entries,root,vol
-    store.close()
+    try:
+        yield root, reader.get_version()
+    finally:
+        del root,vol
+        store.close()
+
+
+def listing(fd, tools, metadata):
+    with opened_root(fd, tools, metadata) as (root, version):
+        entries = {e.name:e for e in root.sub_file_entries}
+        result = dict(locked=False,root_inode=root.identifier,root_count=len(entries),
+                      dev_directory="dev" in entries, launchd=False, reader_version=version)
+        if metadata["origin"]=="macos":
+            check(not entries, "CI sample not empty")
+        elif "sbin" in entries:
+            result["launchd"] = any(e.name=="launchd" for e in entries["sbin"].sub_file_entries)
+        del entries,root
     return result
 
 

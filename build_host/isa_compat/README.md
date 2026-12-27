@@ -46,3 +46,5 @@ python3 -B -Werror -m build_host.isa_compat.verify_samples
 冻结 XNU 中的 commpage.c 按寄存器字段决定若干特性。B8 样本直接提供 AdvSIMD、DIT、ECV 和 AT 的原始字段值，分别为 1、1、2、1，其中 AT 对应 LSE2。B8 未记录 ISAR0、ISAR1、ISAR2 与 PFR1。该源码的 PAuth 条件读取 ISAR1.API。Android 的 `paca` 无法补齐此字段，也不能代表 XNU 已发布某个用户态能力位。JSON 分别给出字段、源码条件和未知项。
 
 较早的 [dyld-1378 公开实现](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/dyld/DyldProcessConfig.cpp#L224-L277)区分进程、系统和处理器特性，并据此选择函数变体。[恢复卷记录](../../pid1_trace/DYLD_BINDING.md)中的 dyld 为 27200.1。旧实现可以说明为什么应单列可选特性，不能证明本次样本一定有特定的回退路径。后续需要来自正常、已授权执行的能力披露与入口记录，方能裁定真实选择情况。
+
+另见 [arm64e 编译与解码边界](TOOLS.md)，其中区分了 B31、B32、系统 LLVM 及 Apple 回执的证据范围。

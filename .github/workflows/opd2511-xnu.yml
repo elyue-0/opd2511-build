@@ -66,13 +66,24 @@ jobs:
           llvm-objcopy --version
           df -h "$RUNNER_TEMP"
       - name: Fetch exact public orchestration commit
+        id: inputs
+        env:
+          BEFORE: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
           git init -q "$RUNNER_TEMP/b40-intel-orchestration"
-          git -C "$RUNNER_TEMP/b40-intel-orchestration" fetch --no-tags --depth=1 https://github.com/elyue-0/opd2511-build.git "$GITHUB_SHA"
+          git -C "$RUNNER_TEMP/b40-intel-orchestration" fetch --no-tags --depth=2 https://github.com/elyue-0/opd2511-build.git "$GITHUB_SHA"
           test "$(git -C "$RUNNER_TEMP/b40-intel-orchestration" rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
           git -C "$RUNNER_TEMP/b40-intel-orchestration" checkout --detach "$GITHUB_SHA"
+          repo="$RUNNER_TEMP/b40-intel-orchestration"
+          link=true
+          # Only omit the kernel for a verified single-commit, peripheral-only push.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" == "$(git -C "$repo" rev-parse HEAD^)" ]] &&
+             git -C "$repo" diff --quiet "$BEFORE" HEAD -- . ':(exclude)peripherals/**'; then
+            link=false
+          fi
+          echo "link=$link" >> "$GITHUB_OUTPUT"
           shasum -a 256 "$RUNNER_TEMP/b40-intel-orchestration/b35/"{locks.json,bootstrap.py} "$RUNNER_TEMP/b40-intel-orchestration/b36/"{providers.json,providers.py} "$RUNNER_TEMP/b40-intel-orchestration/b37/"{pins.json,audit.py} "$RUNNER_TEMP/b40-intel-orchestration/b39/"{native.py,storage.py,ar_member.py} "$RUNNER_TEMP/b40-intel-orchestration/b40/"{native.py,matrix.py,matrix.json,readv.h,readv.cpp,readv_test.cpp}
       - name: Prove host and arm64e target with the pinned Apple toolchain
         shell: bash
@@ -136,14 +147,34 @@ jobs:
           path: |
             ${{ runner.temp }}/b40-intel-work
             ${{ runner.temp }}/b40-intel-work.json
-      - name: Build and seal verified base on a cache miss
+      - name: Isolate partial restores before retrying the exact same key
         if: steps.cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          for path in "$RUNNER_TEMP/b40-intel-work" "$RUNNER_TEMP/b40-intel-work.json"; do
+            if [[ -e "$path" || -L "$path" ]]; then mv "$path" "$path.partial1"; fi
+          done
+          sleep 5
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: retry
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          key: ${{ steps.base.outputs.key }}
+          path: |
+            ${{ runner.temp }}/b40-intel-work
+            ${{ runner.temp }}/b40-intel-work.json
+      - name: Build and seal verified base on a cache miss
+        if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/b40-intel-derivative"
           rd="$RUNNER_TEMP/b40-intel-work"
           src="$RUNNER_TEMP/b40-intel-orchestration/m1"
+          for path in "$rd" "$rd.json"; do
+            if [[ -e "$path" || -L "$path" ]]; then mv "$path" "$path.partial2"; fi
+          done
           summary="$RUNNER_TEMP/bootstrap-summary.log"
           python3 -u b35/bootstrap.py "$rd" 2>&1 | tee "$summary"
           PYTHONPATH=b42 python3 -c 'import native; native.derive_provider()'
@@ -152,7 +183,7 @@ jobs:
           python3 "$src/provider.py" "$rd" detach
           python3 "$src/cache.py" seal "$rd" "${{ steps.base.outputs.key }}"
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
-        if: steps.cache.outputs.cache-hit != 'true'
+        if: steps.cache.outputs.cache-hit != 'true' && steps.retry.outputs.cache-hit != 'true'
         with:
           key: ${{ steps.base.outputs.key }}
           path: |
@@ -165,7 +196,8 @@ jobs:
           cd "$RUNNER_TEMP/b40-intel-orchestration/m1"
           rd="$RUNNER_TEMP/b40-intel-work"
           python3 cache.py verify "$rd" "${{ steps.base.outputs.key }}"
-          if [[ "${{ steps.cache.outputs.cache-hit }}" == true ]]; then
+          if [[ "${{ steps.inputs.outputs.link }}" != true ]]; then exit 0; fi
+          if [[ "${{ steps.cache.outputs.cache-hit == 'true' || steps.retry.outputs.cache-hit == 'true' }}" == true ]]; then
             python3 provider.py "$rd" rebuild
           else
             python3 provider.py "$rd" attach
@@ -179,6 +211,7 @@ jobs:
           cd "$RUNNER_TEMP/b40-intel-orchestration"
           python3 -Bu peripherals/apple_objects.py "$RUNNER_TEMP/b40-intel-work" "$RUNNER_TEMP/board-checks"
       - name: Link and audit diskless XNU
+        if: steps.inputs.outputs.link == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -198,6 +231,9 @@ jobs:
                   path = root / name / "result.json"
                   data = json.loads(path.read_text()) if path.is_file() else {}
                   if name == "m1-evidence":
+                      if "${{ steps.inputs.outputs.link }}" == "false":
+                          print("* Kernel link skipped for a peripheral-only change.", file=f)
+                          continue
                       for link in ("collection", "standalone"):
                           row = data.get("links", {}).get(link, {})
                           print("*", link, row.get("status","HOLD"), row.get("static", {}).get("sha256", ""), file=f)
@@ -206,7 +242,7 @@ jobs:
               print("* Hardware handoff and boot remain unverified.", file=f)
           PYCODE
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
-        if: always()
+        if: always() && steps.inputs.outputs.link == 'true'
         with:
           name: opd2511-link-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
@@ -225,3 +261,8 @@ jobs:
             ${{ runner.temp }}/board-checks/result.json
           if-no-files-found: warn
           retention-days: 7
+      - name: Require four successful board compilations after preserving all results
+        if: always() && steps.peripherals.outcome == 'failure'
+        run: |
+          echo "::error::One or more peripheral checks failed. Inspect the independent kernel result."
+          exit 1

@@ -6,8 +6,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
+import tempfile
 
 from prepare import LOCK, prepare, require
 
@@ -51,7 +53,25 @@ def command(compiler, recipe, stage, rel, dst, uni):
     cmd = compiler.compile_command(recipe, src, dst, [arg for d in dirs for arg in ("-I", str(d))], flags)
     require(cmd.count("-o") == 1 and cmd[cmd.index("-o") + 1] == str(dst) and "-c" in cmd,
             "unexpected output in driver command")
+    # The recorded kernel invocation deliberately uses only XNU-exported headers.
+    require("-nostdlibinc" in cmd and "-mkernel" in cmd and "-fapple-kext" in cmd and
+            [a for a in cmd if a.startswith("--target=")] in
+            (["--target=arm64e-apple-ios27.0.0"], ["--target=arm64e-apple-ios27.0"]) and
+            not any("macosx" in a.lower() or "sysroot" in a.lower() for a in cmd),
+            "unexpected kernel target or host SDK in driver command")
     return cmd
+
+
+def prepare_host(package, work):
+    # prepare() accepts one executable. Scope the host SDK to its test process.
+    sdk = Path(matrix.check(["xcrun", "--sdk", "macosx", "--show-sdk-path"], text=True).strip())
+    require(sdk.is_absolute() and (sdk / "usr/include/assert.h").is_file(), "macOS SDK headers unavailable")
+    with tempfile.TemporaryDirectory(dir=work.parent) as tmp:
+        wrapper = Path(tmp) / "host-cxx"
+        args = ["xcrun", "--sdk", "macosx", "clang++", "-isysroot", str(sdk)]
+        wrapper.write_text('#!/bin/sh\nexec ' + shlex.join(args) + ' "$@"\n')
+        wrapper.chmod(0o700)
+        return prepare(package, work, False, str(wrapper))
 
 
 def run(rd, output, result):
@@ -76,8 +96,7 @@ def run(rd, output, result):
         ["xcrun", "--sdk", "iphoneos", "--find", "clang"], text=True).strip()).resolve(), "Apple Clang drift")
     target.check_object((obj / "IOPlatformExpert.cpo").read_bytes(), "IOPlatformExpert")
     result.update(recipe_sha256=sha, target=target.TRIPLE, pins_sha256=b35.sha(HERE / "pins.json"))
-    cxx = matrix.check(["xcrun", "--find", "clang++"], text=True).strip()
-    stage, host = prepare(board / "board/opd2511/package", rd.parent / "peripheral-work", False, cxx)
+    stage, host = prepare_host(board / "board/opd2511/package", rd.parent / "peripheral-work")
     result.update(host_abi=host["host_abi"], wifi_patch_sha256=b35.sha(HERE / "wifi.patch"),
                   wifi_abi_sha256=b35.sha(HERE / "Opd2511WifiAbi.h"))
 

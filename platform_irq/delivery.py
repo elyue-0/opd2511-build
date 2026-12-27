@@ -53,8 +53,8 @@ def build(work, source, *, linked_idle=False, linked_deadline=False, dispatch=Fa
     return symbols, sha256(raw).hexdigest()
 
 
-def call(work, symbols, gd, rd, size, valid, *, before_irq=None, check_idle=None, files=()):
-    with guest(work, "delivery", files=files, gic=True) as g:
+def call(work, symbols, gd, rd, size, valid, *, before_irq=None, check_idle=None, files=(), icount=False):
+    with guest(work, "delivery", files=files, gic=True, icount=icount) as g:
         vector = symbols["_vectors"]
         for offset in range(0, 2048, 128):
             if offset != 0x280 or not valid:

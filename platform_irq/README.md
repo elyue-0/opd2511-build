@@ -95,7 +95,11 @@ The test then follows the M1 calls through `setPop`, `ml_set_decrementer`, `ml_g
 
 A third request targets a point 100 ms ahead. Zero idle latency preserves the programmed deadline. A test latency of 10 ms advances the idle target while preserving the original target. The virtual timer wakes WFI with IRQ masked. The linked clear path must remove the idle marker without rearming a pending timer. On unmask, the test vector receives INTID 27 exactly once and the normal delivery checks apply.
 
-The two periods are synthetic inputs. Trace times include debugger operations. This check establishes neither physical latency nor a complete interrupt dispatcher. It uses a private stack, a test vector and a single virtual CPU. No XNU scheduler, kernel boot, firmware sleep, physical MMIO or device change occurs. Physical handoff remains **HOLD**.
+The two periods are synthetic inputs. Only the deadline and dispatch tests opt in to QEMU `-icount shift=3,align=off,sleep=on` on one CPU. This counts instructions while running and allows the guest to sleep in WFI. Host scheduling between the counter sample and a relative TVAL write would otherwise alter the programmed CVAL. The instructions between sample and write still consume virtual time. All exact clipping, rounding, strictly earlier idle CVAL, pending state and IRQ checks remain in force. The harness also checks that each of the first three inferred write times precedes or equals the next counter sample.
+
+The original T5 traceback contained no individual samples. A separate reproduction on QEMU 8.2.2 with the original clock held the host vCPU thread for 20 ms just before the fourth M1 TVAL write via a test-only QEMU instruction callback. The M1 bytes and guest registers were unchanged. The resulting [rejected recording](tval_host_delay.json) shows a 7,653-tick gap from sampling to the regular write and a 397,110-tick gap for the idle write. The extra 389,457 ticks exceeded the intended 192,000-tick advance, leaving the idle CVAL 197,457 ticks late. The regression test still rejects this sample. This reproduces one cause of the assertion without attributing the original failure to a particular host event.
+
+No physical latency is measured. The test uses a private stack, a test vector and a single virtual CPU. No XNU scheduler, kernel boot, firmware sleep, physical MMIO or device change occurs. Physical handoff remains **HOLD**.
 
 ## Linked ArmCpu and XNU timer dispatch
 

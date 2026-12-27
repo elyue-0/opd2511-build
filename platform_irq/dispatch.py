@@ -166,7 +166,7 @@ def run():
             for mode in ("native19", "scaled24"):
                 blob = deadline.arguments(work, mode)
                 inputs = (("m1.bin", deadline.BASE), ("args.bin", deadline.ARGS))
-                with guest(work, "delivery", gic=True, files=inputs) as g:
+                with guest(work, "delivery", gic=True, files=inputs, icount=True) as g:
                     guards = [syms["_vectors"] + i for i in range(0, 2048, 128) if i != 0x280]
                     for pos in [*guards, syms["_panic"]]:
                         need(g.request(f"Z1,{pos:x},4") == "OK", "fault guard")
@@ -181,7 +181,7 @@ def run():
                 cases[mode] = row
             outputs.append(dict(kernel_sha256=digest, caller_sha256=caller, cases=cases,
                                 text_exec_sha256=sha256(raw[span[0]:span[1]]).hexdigest()))
-        return dict(virt_dtb_sha256=fdt, irq_prefix_sha256=PROLOGUE, images=outputs,
+        return dict(virt_dtb_sha256=fdt, irq_prefix_sha256=PROLOGUE, images=outputs, clock="icount",
                     physical_handoff="HOLD", scope="Linked M1 ArmCpu and timer dispatch on a single virtual CPU. "
                     "Private EL1h vector, partial saved state and empty queue. No sleh_irq, IOService, task, "
                     "firmware sleep or physical hardware.")

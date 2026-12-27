@@ -112,10 +112,18 @@ def verify(record):
              write["decrementer"] == delay, "absolute deadline or clipping")
         need(write["tval"] == ticks and write["cval"] >= write["sample"] + ticks and
              write["cval"] * num // den + BIAS >= now + delay, "early deadline or TVAL rounding")
+    # TVAL is relative to the counter at the MSR, not the earlier MRS. The
+    # first three programming instants must precede the next sampled time.
+    programmed = [w["cval"] - w["tval"] for w in schedule]
+    need(programmed[0] <= samples[1] and programmed[1] <= record["start"]
+         and programmed[2] <= samples[3], "decrementer write order")
     need(log[:2] == [10, MAX] and log[3] == deadline and log[4] == schedule[2]["decrementer"] and
          log[5] == log[7] == schedule[2]["cval"] and log[6] == log[8] == 1, "setPop or zero latency")
     need(log[9] == schedule[3]["cval"] < log[5] and log[10] == deadline - latency and
-         log[11] == log[18] == deadline, "idle deadline")
+         log[11] == log[18] == deadline,
+         f"idle deadline, CVAL lead {log[5]-log[9]} ticks, sample-to-write ticks "
+         f"{programmed[2]-samples[2]}/{programmed[3]-samples[3]}, "
+         f"stored idle {log[10]} expected {deadline-latency}, targets {log[11]}/{log[18]} expected {deadline}")
     before, after = record["reads"]
     need(0 < before <= MAX and log[2] == min(MAX, before * num // den) and
          MAX < after < 1 << 32 and log[14] == after, "decrementer readback")
@@ -224,7 +232,7 @@ def run():
             cases = {}
             for mode in ("native19", "scaled24"):
                 blob = arguments(work, mode)
-                result = delivery.call(work, syms, gd, rd, rs, True,
+                result = delivery.call(work, syms, gd, rd, rs, True, icount=True,
                                        before_irq=lambda g, s: observe(g, s, kernel, raw, text_span, blob, mode),
                                        check_idle=lambda t: delivery.verify_trace(t, True),
                                        files=(("m1.bin", BASE), ("args.bin", ARGS)))
@@ -234,7 +242,7 @@ def run():
             outputs.append(dict(kernel_sha256=digest, prefix_sha256=sha256(raw).hexdigest(),
                                 text_exec_bytes=len(code), text_exec_sha256=sha256(code).hexdigest(),
                                 prefix_bytes=len(raw), caller_sha256=caller, cases=cases))
-        return dict(virt_dtb_sha256=fdt, images=outputs, physical_handoff="HOLD",
+        return dict(virt_dtb_sha256=fdt, images=outputs, physical_handoff="HOLD", clock="icount",
                     scope="TCG, linked M1 PE and decrementer calls. Test thread and CPU fields, synthetic idle "
                           "cost, no XNU scheduling, PSCI, physical MMIO, storage or board boot.")
 

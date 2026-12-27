@@ -67,9 +67,14 @@ class CheckedGuest(RSP):
 
 
 @contextmanager
-def guest(work, stem, *, files=(), cpus=1, gic=False):
+def guest(work, stem, *, files=(), cpus=1, gic=False, icount=False):
     (work / "end.bin").write_bytes(bytes.fromhex("00000014"))
     cmd = machine(cpus=cpus, gic=gic)
+    if icount:
+        # Only deadline fixtures opt in. Keep wall time, including any host
+        # descheduling, out of relative TVAL writes. Allow sleeping in WFI.
+        need(cpus == 1, "icount fixture requires one CPU")
+        cmd += ["-icount", "shift=3,align=off,sleep=on"]
     cmd += ["-gdb", "unix:g,server=on,wait=off", "-qmp", "unix:q,server=on,wait=off"]
     if gic:
         cmd += ["-trace", "events=events,file=trace"]

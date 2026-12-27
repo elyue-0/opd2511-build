@@ -6,7 +6,7 @@ register writes or boot modes. A passing comparison always retains HOLD.
 import json
 from struct import pack
 
-from board_timing import guest, host
+from board_timing import host
 from board_timing.host import audit
 from board_entry_memory import check as mem
 from physical import check as old
@@ -131,6 +131,7 @@ def board(dt, pe, exe):
 
 
 def compare():
+    from board_timing import guest  # Only the archived comparison needs adt/out.
     with host.readers() as (dt, pe, exe):
         observed = board(dt, pe, exe)
         checks = []

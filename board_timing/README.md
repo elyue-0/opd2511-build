@@ -14,3 +14,18 @@ python3 -B -m board_timing.linked
 * The boot CPU has a clock provider reference without a fixed rate. Leave both CPU and bus clocks absent from the board projection. Host UBSan correctly flags the division by zero at pe_identify_machine.c line 198. The pinned ARM64 build executes UDIV with a zero divisor and returns with a zero bus_to_dec denominator. A timebase-hz override changes the reported timebase and scale while leaving this problem unresolved.
 
 A passing comparison means the differences were reproduced. Physical handoff stays on **HOLD**. The evidence establishes no board MMIO ownership, observed GICR affinity, interrupt delivery, kernel entry or system boot. Temporary host and guest files stay in a private directory within this folder and are removed when each test finishes.
+
+## Optional CPU and bus rates on OPD2511
+
+The [UniXNU ADT contract](https://unixnu.com/porting/device-tree) describes a running CPU with a timebase. The [SM8850 reference DTSI](https://github.com/qqraise/OPPO-Pad-5-Pro-macOS/blob/1c42c75a3682133055f0293b48e55ff4772922c9/board/sm8850/dts/sm8850.dtsi) assigns the timer 19.2 MHz. In the archived tablet FDT, boot CPU clock specifier `<5 0>` points to [SCMI protocol 0x13](https://github.com/torvalds/linux/blob/master/Documentation/devicetree/bindings/firmware/arm%2Cscmi.yaml) domain 0. It supplies no static CPU or bus rate.
+
+`optional-clocks.patch` is an opt-in change for a future OPD2511-only build. It is outside the linked M1 source manifest, entry logger and CI. Apply only to the four verified source revisions from `optional.py` in a separate tree. The following probes apply it to temporary copies automatically.
+
+```sh
+python3 -B -m board_timing.optional
+python3 -B -m unittest -v board_timing.test_optional
+```
+
+The host probe replays the actual SecureDT and PE clock code, then compiles the affected publication blocks against test observers under AddressSanitizer and UBSan. It uses the two original ArmVirt ADT files as known-rate controls. The board projection omits both optional properties. An absent rate leaves its frequency at zero internally and unavailable ratios at 0/1. The IOKit code skips that property and the tested sysctl handlers return ENOENT. A malformed width, explicit zero, missing timebase or ambiguous running CPU fails. The 5/4 scale affects the exposed counter only.
+
+The pinned XNU source has no downstream ARM read of the two bus ratios. Its timer path uses `timebase_frequency_hz`. Out-of-tree consumers of the exported clock structure remain unverified. Full XNU compilation, actual service registration, MMIO ownership, per-CPU DVFS and physical interrupt delivery are outside the host test. Preserve **HOLD** for a post-bootstrap handoff.

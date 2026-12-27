@@ -1,0 +1,66 @@
+{
+  "Ap,BaseSystemTrustCache": {
+    "crc32": 3669634363,
+    "offset": 25417760570,
+    "path": "Firmware/022-22253-021.dmg.aea.trustcache",
+    "sha256": "763570f2da9182101c0da6e9a449ee0b5cf50f8a1f6823142e015f5fc8b5ab3d",
+    "sha384": "8987aff25d352cc996b26edc18b5da5ee5ea1f45d9fe5ce08a7d646bf2dc7664329ff6a442ffec7c05b5e37f370ce2ec",
+    "size": 26639
+  },
+  "Cryptex1,AppTrustCache": {
+    "crc32": 3690573000,
+    "offset": 25417830042,
+    "path": "Firmware/141-22106-021.dmg.trustcache",
+    "sha256": "ec5028bf90a6341a267f37356573a007fdbb9b5a2574eb9eae019715b589523c",
+    "sha384": "2bcfe6d33277f567ada4532ab2132b761770fcd552b81c94e23f94a9cf0517ffe43e03125e77fc25017c87b53521e1e8",
+    "size": 2135
+  },
+  "Cryptex1,SystemTrustCache": {
+    "crc32": 2194476269,
+    "offset": 25417832249,
+    "path": "Firmware/141-22145-021.dmg.aea.trustcache",
+    "sha256": "613d7972025f35c9b22993032fb4643fc7d9df9253778d6cd0734af9a19dff99",
+    "sha384": "0eaa773b5114afc53c42b9e64546cdceac38e558936145fd151473bbbccf304ab9f0bc25e52c3acaa5ed56e94ebef670",
+    "size": 3503
+  },
+  "StaticTrustCache": {
+    "crc32": 2415660359,
+    "offset": 25496993591,
+    "path": "Firmware/141-22233-021.dmg.aea.trustcache",
+    "sha256": "6bc49e0dffade1c61401fd3e087636627f1ae7eca26df9b8890b1cb78ffb2963",
+    "sha384": "16bbff2f074a3c7e7e83389a39f7d0929b810a54a3931c5d5283f5055eee834d81ec6568e45c03655e7b44ea50d53738",
+    "size": 445681
+  },
+  "cryptex1.im4m": {
+    "crc32": 1774176554,
+    "offset": 25543148420,
+    "path": "Firmware/Manifests/restore/cryptex1/macOS Customer/apticket.k114cap.im4m",
+    "sha256": "6ee8bbefcd324cef22dc6ff11f3dbba56e8e08cdb40b0eaeae4b179451b53a09",
+    "sha384": "cbeac870ecf367abe973d30227bc80c44204a53d008f862c4ed655d51f4d13189a1fcadc30f220b8a9d1787687c18207",
+    "size": 3471
+  },
+  "macOS.im4m": {
+    "crc32": 84393209,
+    "offset": 25543426923,
+    "path": "Firmware/Manifests/restore/macOS Customer/apticket.k114cap.im4m",
+    "sha256": "7b7455593e90d029dff3c4ea25533cc58adc693b3a3f1e07f74cfac32c883928",
+    "sha384": "6700c1025701e311dd94efb4771bcfc79a115a4e3ba18a1d27e574707a071172a8a236e4333364a4bc291e4423e6e201",
+    "size": 8204
+  },
+  "vm-cryptex1.im4m": {
+    "crc32": 929933966,
+    "offset": 25543160704,
+    "path": "Firmware/Manifests/restore/cryptex1/macOS Customer/apticket.vma2macosap.im4m",
+    "sha256": "e6c92d71bfd1569aba87cb4680e0530f96fcd8d442ef8228bc0a09583fa24ecb",
+    "sha384": "dac1bf5f9f3aa7fabb8239cdc33afa4437cab518e486b718707394c43e09c3a9c37d05463c7f3f036abf93c406c42002",
+    "size": 3472
+  },
+  "vm-macOS.im4m": {
+    "crc32": 475392810,
+    "offset": 25543447027,
+    "path": "Firmware/Manifests/restore/macOS Customer/apticket.vma2macosap.im4m",
+    "sha256": "d55c9d2b503051cd30df2402735b8b1df09c41ac4dba4913edf76e1217300db5",
+    "sha384": "814c22d249c652a1a6f77d68594fdea338aa57b36a07d59f8f362d9d2097cf03d6a6e1c817a8d10c01c6377c5abb119f",
+    "size": 4271
+  }
+}

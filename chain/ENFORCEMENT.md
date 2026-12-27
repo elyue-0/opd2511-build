@@ -30,6 +30,10 @@ write guest memory or run a second machine.
 
 The offline verifier reconstructs the load with the selected kernel and checks
 the EFI chain, both target PCs, both views and all three names and initial values.
+It checks the exact seven-stop C sequence, EL1t, enabled MMU and caches, and stable
+TCR and TTBR values at each stop. Each four-byte sample must be a regular file with
+one link. A required observation missing from the report fails before any host
+decoder runs.
 Use the explicit verification flag when this evidence is required. A legacy
 capture containing no samples can otherwise be replayed at its original scope.
 

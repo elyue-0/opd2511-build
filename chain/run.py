@@ -321,6 +321,7 @@ def test(opt):
                         if opt.enforced_defaults:
                             boot_defaults.capture(out, "arm_vm_init", policy_words, g, q)
                             proof["early_enforcement"] = boot_defaults.observation(out, policy_words)
+                            proof["early_enforcement"]["translation"] = boot_defaults.sequence(out, proof["c_stages"])
                         check(proof["status"]=="QEMU_XNU_ARM_VM_INIT_ENTRY_PASS","incomplete C evidence")
                         import json
                         trace=json.loads((out/"arm_vm_init-ramlog.json").read_text())

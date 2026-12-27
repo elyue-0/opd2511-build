@@ -1,6 +1,7 @@
 """Offline controls and an opt-in audit of the old standalone kernel."""
 from pathlib import Path
 import os
+import json
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -22,6 +23,36 @@ class Captures(unittest.TestCase):
             for index in range(3):
                 for transport in ('virtual', 'physical'):
                     (self.folder / bg.filename(stop, index, transport)).write_bytes(bg.WORD)
+
+    def stages(self):
+        stages = list(bg.C_STAGES)
+        for name in (bg.STAGES[0], *(s[1:] for s in stages)):
+            row = dict(SCTLR='0x1005', TTBR0_EL1='0x4000', TTBR1_EL1='0x5000', TCR_EL1='0x80022a5192519',
+                       cpsr='0x600003c4')
+            (self.folder / (name+'.json')).write_text(json.dumps(row))
+            (self.folder / (name+'.txt')).write_text('PSTATE=600003c4 -ZC- EL1t')
+        return stages
+
+    def test_translation_changes_and_stage_loss(self):
+        stages = self.stages()
+        self.assertEqual(bg.sequence(self.folder, stages)['pstate_mode'], 'EL1t')
+        for wrong in (stages[1:], stages + stages[-1:], stages[:-2]+stages[-2:][::-1]):
+            with self.assertRaisesRegex(ValueError, 'stop sequence'):
+                bg.sequence(self.folder, wrong)
+        p = self.folder / 'arm_vm_init.json'
+        row = json.loads(p.read_bytes())
+        for key in bg.REGISTERS:
+            p.write_text(json.dumps(row | {key: '0x0'}))
+            with self.assertRaises(ValueError):
+                bg.sequence(self.folder, stages)
+
+    def test_hardlink_is_not_another_read(self):
+        self.write()
+        a, b = [self.folder / bg.filename(bg.STAGES[0], 0, t) for t in ('physical', 'virtual')]
+        b.unlink()
+        b.hardlink_to(a)
+        with self.assertRaisesRegex(ValueError, 'drift'):
+            bg.observation(self.folder, WORDS)
 
     def test_bounded_observation(self):
         self.write()
@@ -68,8 +99,10 @@ class Captures(unittest.TestCase):
     def test_replay_no_boolean_substitution(self):
         self.write()
         obj = bg.observation(self.folder, WORDS)
+        stages = self.stages()
+        obj['translation'] = bg.sequence(self.folder, stages)
         scope = dict(fileset=False, adt_supplied=True, synthetic_fixture=False,
-                     status='QEMU_EBS_XNU_ARM_VM_INIT_ENTRY', c_stages=['_arm_vm_init'], early_enforcement=obj)
+                     status='QEMU_EBS_XNU_ARM_VM_INIT_ENTRY', c_stages=stages, early_enforcement=obj)
         with (patch.object(bg, 'inputs', return_value=WORDS), patch.object(bg, 'review'),
               patch.object(bg.fi, '_read', return_value=b'')):
             bg.verify(self.folder, scope, None, None, None, None, None)

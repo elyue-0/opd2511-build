@@ -26,6 +26,11 @@ def verify(folder, kernel, expected, *, require_defaults=False):
         return values
 
     report=read("result")
+    defaults = require_defaults or "early_enforcement" in report or any(
+        p.name.startswith("enforcement-") for p in folder.iterdir())
+    if defaults:
+        from chain import boot_defaults
+        boot_defaults.check_scope(folder, report, required=require_defaults)
     from platform_lab import replay
     from platform_lab import vfs, ram
     with_ram = ram.enabled(report)
@@ -214,8 +219,7 @@ def verify(folder, kernel, expected, *, require_defaults=False):
         events=ramlog.decode_kd(raw,trace["state"]["_kd_early_index"])
         check(events==trace["events"]==report["trace_events"] and
               events[0]["text"]=="kernel_startup_bootstrap","Kdebug")
-    if require_defaults or "early_enforcement" in report or any(n.startswith("enforcement-") for n in names):
-        from chain import boot_defaults
+    if defaults:
         boot_defaults.verify(folder,report,kernel,expected,base,pa,buf,required=require_defaults)
     if "advance" in report:
         # The continuation independently reloads and validates its own payload.

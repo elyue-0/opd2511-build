@@ -6,12 +6,17 @@ cache nor an exec decision can be inferred from the three initial integers.
 from dataclasses import dataclass
 from hashlib import sha256
 import json
+import re
+import stat
 import struct
 
 from policy_restore import final_image as fi
 from policy_restore.native import FLAGS
 
 STAGES = ('arm_init_target', 'arm_vm_init')
+C_STAGES = ('_cpu_data_init', '_PE_init_platform', '_SecureDTInit', '_pe_identify_machine',
+            '_ml_parse_cpu_topology', '_kernel_startup_bootstrap', '_arm_vm_init')
+REGISTERS = ('cpsr', 'SCTLR', 'TTBR0_EL1', 'TTBR1_EL1', 'TCR_EL1')
 WORD = struct.pack('<I', 1)
 PREFIX = 'enforcement-'
 
@@ -82,12 +87,36 @@ def capture(out, stage, words, g, q):
     need(q.call('query-status')['running'] is False, 'unexpected resume')
 
 
+def sequence(folder, stages):
+    """Check that the two VA samples refer to the same bootstrap translation."""
+    # These are the seven non-panic stops requested by adt.run.follow_c.
+    need(tuple(stages) == C_STAGES, 'unexpected C stop sequence')
+    snapshots = []
+    for name in (STAGES[0], *(n[1:] for n in C_STAGES)):
+        data = json.loads((folder / (name + '.json')).read_bytes())
+        row = {k: int(data[k], 16) for k in REGISTERS}
+        hmp = (folder / (name + '.txt')).read_text()
+        seen = re.findall(r'\bPSTATE=([0-9a-fA-F]+)\b', hmp)
+        need(len(seen) == 1 and int(seen[0], 16) == row['cpsr'] and row['cpsr'] & 0xf == 4,
+             'unexpected PSTATE at ' + name)
+        need(row['SCTLR'] & 0x1005 == 0x1005, 'disabled MMU or caches at ' + name)
+        snapshots.append(row)
+    first = snapshots[0]
+    need(first['TTBR0_EL1'] and first['TCR_EL1'] and
+         first['TTBR1_EL1'] == first['TTBR0_EL1'] + 4096, 'unexpected bootstrap roots')
+    need(all(s[k] == first[k] for s in snapshots[1:] for k in
+             ('TTBR0_EL1', 'TTBR1_EL1', 'TCR_EL1')), 'early translation changed')
+    return dict(stages=list(stages), pstate_mode='EL1t', ttbr0=hex(first['TTBR0_EL1']),
+                ttbr1=hex(first['TTBR1_EL1']), tcr=hex(first['TCR_EL1']))
+
+
 def observation(out, words):
     files = {filename(s, i, t) for s in STAGES for i in range(3) for t in ('virtual', 'physical')}
     need({p.name for p in out.iterdir() if p.name.startswith(PREFIX)} == files, 'incomplete enforcement evidence')
     for n in files:
         p = out/n
-        need(not p.is_symlink() and p.is_file() and p.stat().st_size == 4 and
+        info = p.lstat()
+        need(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_size == 4 and
              p.read_bytes() == WORD, 'enforcement evidence drift')
     return dict(stops=list(STAGES), words=[
         dict(name=w.name, file_offset=w.file_offset, physical=hex(w.physical),
@@ -97,17 +126,24 @@ def observation(out, words):
         effective_policy_observed=False, pid1='HOLD', physical_handoff='HOLD')
 
 
-def verify(out, report, kernel, expected, base, pa, payload, *, required=False):
+def check_scope(out, report, *, required=False):
     declared = 'early_enforcement' in report
     need(declared or not required, 'missing required early enforcement observation')
     if not declared:
         need(not any(p.name.startswith(PREFIX) for p in out.iterdir()), 'unreported enforcement evidence')
-        return
+        return False
     need(report['fileset'] is False and report['adt_supplied'] is True and
          report['synthetic_fixture'] is False and 'advance' not in report and
          report['status'] == 'QEMU_EBS_XNU_ARM_VM_INIT_ENTRY' and
-         report['c_stages'][-1] == '_arm_vm_init', 'unexpected enforcement profile')
+         tuple(report['c_stages']) == C_STAGES, 'unexpected enforcement profile')
+    return True
+
+
+def verify(out, report, kernel, expected, base, pa, payload, *, required=False):
+    if not check_scope(out, report, required=required):
+        return
     review(kernel, expected)
     current = observation(out, inputs(fi._read(kernel), expected, base, pa, payload))
+    current['translation'] = sequence(out, report['c_stages'])
     need(json.dumps(current, sort_keys=True) == json.dumps(report['early_enforcement'], sort_keys=True),
          'enforcement summary changed')

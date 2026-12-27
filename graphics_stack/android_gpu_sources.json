@@ -1,0 +1,80 @@
+{
+  "base": {
+    "repository": "oppo-source/android_kernel_modules_and_devicetree_oppo_sm8850",
+    "commit": "9c00d76025550b3e60b25ea1e210cf3160540f6c",
+    "files": {
+      "kernel_platform/qcom/opensource/devicetree/qcom/canoe.dtsi": {
+        "git_blob": "4e2ab5c607e6d6b8daae8d5fd58cc06d4661cf96",
+        "sha256": "3e1641373eb062ccb362f9957d3758f9c711d39fc934199874f03c94a831687a"
+      },
+      "kernel_platform/qcom/opensource/devicetree/qcom/canoe-v2.dtsi": {
+        "git_blob": "3e64c683e5709648b07d5f14c0927c2ef734018f",
+        "sha256": "58b498b939b55e23053af865126335adfae7537e9e7b81030bbf99b78adf84be"
+      },
+      "kernel_platform/qcom/opensource/devicetree/qcom/canoep-v2.dtsi": {
+        "git_blob": "0270e466a95d14740cf692bff91255c5b83c572f",
+        "sha256": "0bf653e070f2fd919cb64aba7730aa92b17f0ca789a6f558c8496f07e3a9f515"
+      }
+    }
+  },
+  "graphics": {
+    "repository": "oppo-source/android_kernel_modules_and_devicetree_oppo_sm8850",
+    "commit": "9c00d76025550b3e60b25ea1e210cf3160540f6c",
+    "files": {
+      "vendor/qcom/opensource/graphics-devicetree/gpu/canoe-gpu.dtsi": {
+        "git_blob": "59fe7475ae5a6bce5e9a7a3338390fb1caec4c86",
+        "sha256": "bcd4da11cdc60047fa832b4a8031d52efc353a6689dbf1b9aa30739d424988e7"
+      },
+      "vendor/qcom/opensource/graphics-devicetree/gpu/canoe-v2-gpu-pwrlevels.dtsi": {
+        "git_blob": "7073f6837e86d3d8584aa1d89d4a97da2fb31a99",
+        "sha256": "cbbb531f7a92e3bac05d0c647ee250367321a6e64a42cd667c78d13bf705bfaf"
+      },
+      "vendor/qcom/opensource/graphics-devicetree/gpu/canoe-v2-gpu.dts": {
+        "git_blob": "9562bf401e7bdf8cdf2a6bfc0ef3cf974259f900",
+        "sha256": "ffee8a06b74b517cc2919af3c84549f859e638e6d20afab2ac89e1d158454465"
+      },
+      "vendor/qcom/opensource/graphics-devicetree/gpu/canoe-v2-gpu.dtsi": {
+        "git_blob": "b4f2b2bb36f4f2665e1082d390ad2a3af2addf88",
+        "sha256": "ceeb54341f9b8127c9dffbf4b29d496ab5e141d3e351fff6aec7b5c21008fccc"
+      },
+      "vendor/qcom/opensource/graphics-devicetree/gpu/canoep-sg-v2-gpu.dts": {
+        "git_blob": "d69f7773987716aed2b0d9d7858a300ac0a459f6",
+        "sha256": "e12ae8518797726ce44b1ca64a7063acb8320d11bd49d92701af4607e7a9ec02"
+      },
+      "vendor/qcom/opensource/graphics-kernel/adreno-gpulist.h": {
+        "git_blob": "49de7ac0cedafdc2afca647528c3812f8776a6dc",
+        "sha256": "fc41e1aa0e773c8348556baf1f8b01d82f01c7677b3ff248b743aadacc3987cf"
+      },
+      "vendor/qcom/opensource/graphics-kernel/adreno.c": {
+        "git_blob": "e054379d2d7a6719093b9aa3af025c55bbc9f4b9",
+        "sha256": "b73289077faf67981e8a4c93af98e9e106a56eb07d901c168e329835d24878f2"
+      },
+      "vendor/qcom/opensource/graphics-kernel/adreno.h": {
+        "git_blob": "7f8538de203ce4d225154d4ff5b9f3ba90d5a52b",
+        "sha256": "ecd5788afdd46da3f87c245b28748e405d49e300953882c4a934b5aae3a171fb"
+      },
+      "vendor/qcom/opensource/graphics-kernel/adreno_gen8.c": {
+        "git_blob": "0ec3ce67450369e2c04c7bcf702f95a853eeedd9",
+        "sha256": "83614ad4f3a08498566340383664d5fe7e646ce43b2f00eb839c85684aabc613"
+      },
+      "vendor/qcom/opensource/graphics-kernel/adreno_gen8.h": {
+        "git_blob": "3477e5ce4ba70f07d6bf757c699b298baf71c5f6",
+        "sha256": "63092f4c6bbd4c6932b435f55c57e1172ff9727e63986d2bc3ffb534b086741a"
+      },
+      "vendor/qcom/opensource/graphics-kernel/include/uapi/linux/msm_kgsl.h": {
+        "git_blob": "036be5ab25a9b647c4003bf0f30458d5d27329a3",
+        "sha256": "9cde64b25857a10f26372f83e18ffcf2da951e1e9d7d519740e2eddc6991e002"
+      }
+    }
+  },
+  "vendor": {
+    "repository": "oppo-source/android_kernel_oppo_sm8850",
+    "commit": "6e9dd7c9bc953b000eca61447debd4ac1350fae1",
+    "files": {
+      "include/soc/qcom/of_common.h": {
+        "git_blob": "6b12843508522f376d30f0593f5311d68346fd43",
+        "sha256": "b2e77faae24101509a524f0eb92abbc6d504f77f86d4fc8b5cd519d4093c3ec7"
+      }
+    }
+  }
+}

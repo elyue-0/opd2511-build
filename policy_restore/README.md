@@ -1,0 +1,38 @@
+# Optional strict user-space kernel profile
+
+**HOLD for linking, boot and user-space qualification.** This offline derivation repairs a specific set of inherited policy changes in the [frozen review](../trust_inputs/POLICY.md). It produces an isolated source tree and a reproducible compiler report. The historical M1, the entry candidate, CI and all boot media are unchanged.
+
+Run from a WSL checkout with the existing sibling source and tool caches. Use a separate scratch directory with about 130 MiB available.
+
+~~~sh
+mkdir -p ../round4/a06/policy_restore
+python3 -B -m unittest -v policy_restore.test_restore
+python3 -B -m policy_restore.check --work ../round4/a06/policy_restore
+~~~
+
+The last command prints a fresh private directory. A completed observation writes review.json and exits 2 with HOLD. A missing report or an unexpected diagnostic invalidates that observation. The tests require the known compiler rejection. An upgraded compiler requires a fresh review.
+
+## What changes
+
+The pinned [Apple XNU revision](https://github.com/apple-oss-distributions/xnu/tree/ac9718fb1af618d5ce8678d0dc6e8a58f252216f), B35 lock, M1 differential and 6,124 source digests must match. Only the listed reviewed spans are restored in memory. Each uses a unique exact postimage or a unique exact changed span when surrounding context drifted. Both the 14 resulting file digests and the entire derived tree must match [restored.json](restored.json) before any source is emitted. There is no fuzzy matching or in-place mode.
+
+| B35 records | Derived behavior |
+| --- | --- |
+| 15, 51, 52 | Native MACF privilege denial precedes any credential grant. Both IOKit service and client open checks keep their rejection paths. |
+| 53 | Launch constraint hooks and their returned errors remain active. Darwin 26 launch context fields remain available. |
+| 57, 136, 151–153 | Remove executable text transformations and associated VM and timebase paths. Retain original block verification, authenticated 4 KiB hash derivation, and final page hash comparison. |
+| 118 | Restore the first four exec hunks and the UBC hunk. Preserve additional exec refusals and the M1 exit-source decision. |
+| 167, 172 | Remove the reviewed environment, response substitution and owner materialization changes. Existing storage restrictions remain. |
+| 98 plus local hardening | Require global process signing and library validation in addition to system enforcement. Lock the startup floor, keep error panic and logging controls. |
+
+The privilege implementation, MAC base implementation and decmpfs file match the locked Apple blobs byte for byte. Other files retain port-specific changes. This targeted review cannot certify the rest of the port, loaded policies, private drivers or the legality of any particular system image.
+
+The [Apple macOS template](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/config/MASTER.arm64.MacOSX) and [code-signing defaults](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/kern/kern_cs.c#L88-L134) allow per-process opt-in. **This research profile deliberately enforces stronger global defaults.** Restoring the machine template alone leaves a missing config/MASTER mapping for process signing. The derived profile supplies that mapping, rejects missing MACF or either mandatory option, excludes DEBUG, and panics at startup if any of the three initial values differs from 1. These choices can reject otherwise valid macOS workflows. Compatibility remains untested.
+
+## Offline results and cache boundary
+
+* All eight doconf groups pass. The normalized configuration apart from the two mandatory options retains SHA-256 e8b57f4b780052bf5315c085968369ced45acf59b500a2b96425eb51acd6054f. MACF reaches BSD and security via meta_features.h and the other groups via compiler defines. The generated device table remains byte-identical.
+* Invalidate all **1,086** prior object actions. Only previously pinned inputs and host tools are reused. The 6,124-file derived inventory has SHA-256 e5765414a5a3b5f22339fd45ba25007e816ab86f8b564901e76fde791fff56d8. The separately restored [public TrustCache headers](https://github.com/apple-oss-distributions/xnu/tree/aca3beaa3dfbd42498b42c5e5ce20a938e6554e5/EXTERNAL_HEADERS/TrustCache) and B32 MIG outputs are recorded separately.
+* All 11 changed translation units preprocess under B31 with the reviewed configuration and the project-specific UBC flag. Their complete syntax checks stop on 17 occurrences of Apple's four-argument pointer-authentication qualifier. The locations are ucred.h, ipc_port.h and task.h. The tool accepts only the recorded errors and preserves all warning logs. No PAC declaration or operation is rewritten.
+* Three arm64e Mach-O objects compile. One is the complete generated BSD device table. The other two are exact excerpts of preprocessed native definitions with external dependencies left unresolved. The privilege object calls MACF before checking the UID or grants. The startup object contains three values of 1 in its constant data section and imports panic. Object and normalized preprocessor digests are pinned in the compiler report check.
+* A compatible Apple toolchain, fresh complete link, final binary inspection, signed inputs, authenticated trust loading and real negative and positive launch tests are still required. The recorded PID 1 failure predates the signed-page preparation call. Restoring enforcement supplies no missing authorization and makes no claim of PID 1 progress at runtime.

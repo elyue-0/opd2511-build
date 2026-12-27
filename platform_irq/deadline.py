@@ -29,10 +29,10 @@ DATA = {"_gPEClockFrequencyInfo", "_ml_timebase_scale_num", "_ml_timebase_scale_
         "_ml_timebase_scale_den_shift", "_ml_timebase_scale_num_inverse"}
 
 
-def stage(work, path, digest, *, extra_calls=None, functions=(), data=()):
+def stage(work, path, digest, *, extra_calls=None, functions=(), data=(), constants=()):
     calls = CALLS | (extra_calls or {})
     funcs = FUNCTIONS | set(calls.values()) | set(functions)
-    fields = DATA | set(data)
+    fields = DATA | set(data) | set(constants)
     segs = mem.inspect_kernel(path, digest)["segment_copy"]
     original = mem.sealed(path, digest)
     # The two sealed M1 layouts use a contiguous prefix through the data segment.
@@ -51,7 +51,8 @@ def stage(work, path, digest, *, extra_calls=None, functions=(), data=()):
         if len(cols) != 3 or cols[2] not in funcs | fields:
             continue
         name, off = cols[2], int(cols[0], 16) - mem.LINK
-        region = segs["__TEXT_EXEC" if name in funcs else "__DATA"]
+        section = "__DATA_CONST" if name in constants else "__DATA"
+        region = segs["__TEXT_EXEC" if name in funcs else section]
         need(name not in symbols and region["offset"] <= off < region["offset"] + region["copy"] + region["zero"],
              "M1 symbol " + name)
         symbols[name] = BASE + off

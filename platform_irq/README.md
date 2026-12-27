@@ -114,3 +114,18 @@ The linked `timer_call_queue_init` initializes an empty queue. The scheduler's r
 * The virtual timer line drops before M1 writes EOIR1 with INTID 27. A final IAR1 read returns 1023. ARM CPU, per-core and XNU counters each show one timer interrupt. CNTV_CTL remains enabled and no interrupt is pending. The observer checks all 47 GIC events, stack and register preservation, the new timer deadline and the final executable bytes.
 
 A trial without the preemption increment had entered preemption statistics after ticket unlock and taken an FP/SIMD exception. Matching the pinned entry bookkeeping addresses that fixture error. The test does not change any XNU instruction or authentication setting. Its private vector uses the interrupted stack and a partial context. It cannot establish full `fleh_irq` or `sleh_irq` behavior, handler registration, a timed callback, a scheduler wakeup, task execution or physical interrupt ownership. Physical handoff remains **HOLD**.
+
+## First PE call before clock discovery
+
+Run `python3 -B -m platform_irq.pe_alignment` to check the ordinary and entry-logging M1 binaries and the two archived APFS ADTs. The script inspects the linked `common_start` register setup in both sealed M1 images. It independently checks the archived PE, SecureDT and identify-machine snapshots. All six snapshots have SCTLR_EL1 equal to 0xfc54793d with its alignment-check bit clear. The observed PE argument is a 16-byte-aligned virtual pointer. In the pinned `osfmk/arm/arm_init.c` the PE receives the copy at `const_boot_args`. Moving the original loader buffer alone would leave this copy's alignment unchanged.
+
+Each 32 MiB MMU-off guest invokes the linked `PE_init_platform(false, args)` with its own argument copy. The ADT address is constant across the four controls. The caller supplies only its test stack and the register state needed for the experiment.
+
+| Test input | Observed result before or at PE return |
+| --- | --- |
+| SIMD available, alignment checks at guest reset default | SecureDT and clock identification reached, PE returns |
+| SIMD available, strict alignment | +0x88 LDUR Q0 reads args + 0x38, ESR 0x96000021 |
+| Strict alignment and an artificial 8-byte displacement of the copy | +0x8c STR Q0 writes PE_state + 0x10, ESR 0x96000061 |
+| SIMD unavailable at guest reset | +0x88 LDUR Q0 traps with ESR 0x1fe00000 |
+
+All three expected faults precede SecureDTInit. They separate these two vector accesses from any later ADT property alignment issue. They do not reproduce the archived guest's operating state or identify a PID 1 fault. A passing property-reader test alone cannot establish a strict-alignment PE boot. The experiment changes no boot defaults. Physical handoff remains **HOLD**.

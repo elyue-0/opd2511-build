@@ -42,3 +42,24 @@ The locked B35 plan and apply log agree on 185 patches. The saved derive log con
 Apple's [macOS profile](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/config/MASTER.arm64.MacOSX), [iPhoneOS profile](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/config/MASTER.arm64.iPhoneOS) and [code signing implementation](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/kern/kern_cs.c#L88-L117) define the source-level comparison. No binary equivalence with a shipping Apple kernel is assumed.
 
 A future trusted-user-space build needs a separate source and object-cache identity, preserved native denials, no policy-response substitution, and validated provenance for every boot input. It must demonstrate normal refusal paths as well as a successful authorized launch. This audit supplies no activation recipe and issues no boot authorization.
+
+## Signed-page geometry and the recorded denial
+
+Run the integrated tree with the original APFS image, pinned source cache, WSL clang-22 and saved trace. The check uses the existing root_path reader and pid1_trace observers.
+
+~~~sh
+python3 -B -m trust_inputs.page_geometry
+~~~
+
+The checker compiles the common eager and lazy XNU input predicate from the pinned ubc_subr.c, the original CodeDirectory declaration and three constants from cs_blobs.h. The host harness supplies only the measured scalar geometry. It compiles no policy implementation and creates no loadable kernel, signature or cache. It rechecks each original 16 KiB signature slot with SHA-256 and matches the existing pinned CMS verification receipt. No guest code runs.
+
+| Original slice | Signed 16 KiB slots | 4 KiB pages intersecting signed bytes | Fully signed executable 4 KiB pages |
+|---|---:|---:|---:|
+| launchd 0x80000002 | 39 | 153 | 128 |
+| launchd 0x8000000c | 39 | 153 | 128 |
+| dyld 0x80000002 | 90 | 360 | 196 |
+| dyld 0x8000000c | 88 | 352 | 188 |
+
+All 640 executable pages lie wholly inside the signed range. Four partial pages and the six additional 4 KiB pages beyond codeLimit in the last signed blocks belong to read-only __LINKEDIT. The predicate rejects seven inconsistent scalar records per slice. These checks cover structural prerequisites. They do not exercise VM faults, assign permissions, or authenticate a boot.
+
+The third capture test-6_b7wuta records the first subtype for each file. Both MACF return values are EPERM. The replay binds the images to one exec attempt and checks the error-path bytes of the loaded project XNU. This path exits before the 4 KiB preparation call. The static, loadable and engineering cache counts are all zero at both fallback and panic. These observations establish the order of the failure. They cannot identify every policy reason or predict the outcome of a future authenticated boot.

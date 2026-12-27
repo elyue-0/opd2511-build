@@ -86,3 +86,32 @@ must leave the PC at the same vector with zero SP.
 These fixtures start with translation off. They issue no EFI service
 call, perform no screen update and run no kernel. Cache coherence and
 the board trapping policy remain unproven.
+
+## Compare the actual board CPU predicates
+
+```sh
+python3 -B -m entry_cpu.profile --records /mnt/e/OPD2511-rescue
+python3 -B -m unittest -v entry_cpu.test_profile
+```
+
+The sealed D68E303D observer, D9F319BC logger and D6681808 logger have
+identical 268-byte `Arch` functions at RVA 0x1668. The replay checks
+each PE and its embedded label, the call from the EFI entry, the
+failure return before `Run`, and the linked equality tests. B8 records
+`CurrentEL=4`, `MIDR_EL1=0x512f0021`, `SCTLR_EL1=0x30d0198d` and
+`TCR_EL1=0x480803514`. The compare against
+`ID_AA64MMFR3_EL1=0x1000000000000000` is present in all three images.
+Under normal execution the third observer needed to pass this test
+to reach its optical samples. Neither the B8 capture nor the optical
+payload records MMFR3 directly.
+
+The historical Android CPU list reports variant 2 on logical processors
+0–5 and variant 3 on 6–7. Only the former are consistent with the B8
+MIDR. The [Linux arm64 cpuinfo implementation](https://github.com/torvalds/linux/blob/master/arch/arm64/kernel/cpuinfo.c)
+prints a fixed architecture label 8 and common feature flags. Following
+[the MIDR field definitions](https://github.com/torvalds/linux/blob/master/arch/arm64/include/asm/cputype.h),
+the comparison masks out bits 19–16. It leaves the full firmware MIDR
+check intact. The shared [arm64 ELF capabilities](https://docs.kernel.org/arch/arm64/elf_hwcaps.html)
+include `paca`, `pacg` and `bti`. These describe the Android execution
+environment. Raw per-core ID registers, higher-EL trapping policy,
+firmware BTI enforcement and secondary CPU startup remain unverified.

@@ -11,7 +11,7 @@ from platform_irq.check import HERE, board, lab, opt
 from platform_irq.tcg import geometry
 
 
-def build(work, source):
+def build(work, source, *, linked_idle=False):
     part = opt.fragment
     pieces = [
         part(source, "static const uint32_t kVirtualTimerPpi", "static bool psciConduit"),
@@ -24,7 +24,8 @@ def build(work, source):
         part(source, "void ArmCpu::enableCPUTimeBase (bool enabled)", "void ArmCpu::quiesceCPU"),
     ]
     (work / "driver.inc").write_text("\n".join(pieces))
-    subprocess.run(["clang++-22", "-target", "arm64e-apple-macos13", "-ffreestanding",
+    args = ["-DOPD_LINKED_IDLE"] if linked_idle else []
+    subprocess.run(["clang++-22", *args, "-target", "arm64e-apple-macos13", "-ffreestanding",
                     "-mgeneral-regs-only", "-fno-rtti", "-fno-exceptions", "-O2", "-std=c++17",
                     "-Werror", "-I", work, "-c", HERE / "delivery_arm64e.cpp", "-o", work / "delivery.o"],
                    check=True, timeout=30)
@@ -46,7 +47,7 @@ def build(work, source):
     return symbols, sha256(raw).hexdigest()
 
 
-def call(work, symbols, gd, rd, size, valid):
+def call(work, symbols, gd, rd, size, valid, *, before_irq=None, check_idle=None):
     with guest(work, "delivery", gic=True) as g:
         vector = symbols["_vectors"]
         for offset in range(0, 2048, 128):
@@ -58,6 +59,7 @@ def call(work, symbols, gd, rd, size, valid):
             g.write64(reg, val)
         need(g.read("CNTFRQ_EL0") == 19_200_000 and
              g.memory(symbols["_opd_delivery"], 4) == bytes.fromhex("7f2303d5"), "frequency or PACIBSP")
+        idle = before_irq(g, symbols) if before_irq else None
         if valid:
             g.until(vector + 0x280)
             elr, saved = g.read("ELR_EL1"), g.read("SPSR_EL1")
@@ -90,6 +92,10 @@ def call(work, symbols, gd, rd, size, valid):
             need(details["rc"] == 2 and details["ready"] == 0 and not any(boot)
                  and fields == ((1 << 64) - 1,) + (0,) * 7, "unrejected or late failure")
     trace = (work / "trace").read_text().splitlines()
+    if before_irq:
+        need(valid and check_idle, "invalid idle trial")
+        check_idle(trace)
+        return dict(**details, trace=trace, idle=idle)
     verify_trace(trace, valid)
     return dict(**details, trace=trace)
 

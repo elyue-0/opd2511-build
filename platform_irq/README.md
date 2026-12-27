@@ -61,3 +61,16 @@ The reader follows phandles from each CPU in the archived live FDT. It validates
 The [pinned upstream ArmCpu header](https://github.com/UniXNU/ArmCpu/blob/13a27d44b1693cfe9073af6ab6264f8a307eccf7/ArmCpuPsciIdle.h) assigns 0x40000004 to SM8550 core power-down. That value is absent from this device tree. Keep the M1 WFI path. These declarations alone cannot establish firmware call availability, OS-initiated coordination, a working resume vector, a wake source or timer survival.
 
 The two [SCMI](https://github.com/torvalds/linux/blob/master/Documentation/devicetree/bindings/firmware/arm%2Cscmi.yaml) services in the capture each own a child called scmi-shmem@0 under a different SRAM parent. The CPU clock references select the PDP performance protocol's domains 0 and 1. They establish no CPU or bus rate. The two 128-byte PDP buffers are inside the 1 MiB no-map reservation starting at 0x81f00000. All four archived maps put the SRAM in one type 0 descriptor. The mailbox controller spans are absent from those descriptions. Keep the reservation out of normal RAM. The reader issues no firmware call, maps no hardware and provides no permission to transact with the mailbox.
+
+## Linked SGI and masked WFI
+
+~~~sh
+python3 -B -m platform_irq.idle
+python3 -B -m unittest -v platform_irq.test_idle
+~~~
+
+The probe checks the unmodified regular M1 and diagnostic M1 images separately, including segment bounds and symbol extents. Three self-contained functions have identical bytes at different virtual offsets. The probe extracts the full PSCI idle control query, SGI selfprobe and timer switch. Each function retains its original BTI and RET. The only part taken from cpu_idle is its unique DSB SY and WFI pair, followed by a local test return. The runner checks the copied bytes again in the temporary executable. No kernel bytes are stored in this repository.
+
+Inside the 32 MiB virtual guest, the idle query returns -1 with M1 idle hooks absent. The SGI selfprobe uses two guard words around its ten results. The caller temporarily enables SIMD for its output stores, then restores CPACR_EL1. The trace must show a single local SGI 0 generation, pending indication, IAR and EOI. This selfprobe polls under a mask. It does not establish delivery to another CPU.
+
+The timer is enabled before DSB SY and WFI with IRQ masked. At WFI return, CNTV_CTL must be 5 and DAIF must still be 0x3c0. The guest must read INTID 27 from HPPIR1 before unmasking, with no exception yet recorded. The same IRQ vector and ERET checks as in the delivery probe then apply. This is a function test with no PSCI firmware call, XNU idle thread or platform sleep. It makes no assertion about tablet wake behavior or power savings.

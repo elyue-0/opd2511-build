@@ -23,6 +23,17 @@ struct ArmCpu {
     void enableCPUTimeBase(bool);
 };
 #include "driver.inc"
+#ifdef OPD_LINKED_IDLE
+#include "linked.inc"
+extern "C" {
+int m1_control(int, int);
+void m1_probe(uint64_t *);
+void m1_timer(ArmCpu *, bool);
+void m1_idle();
+alignas(16) uint64_t sgi_samples[12] = {UINT64_MAX};
+volatile uint64_t resume_samples[4];
+}
+#endif
 
 // All unexpected exceptions stop in their own vector slot. Only the current EL
 // SPx IRQ handler acknowledges an interrupt. Preserve every GPR it uses.
@@ -53,13 +64,39 @@ extern "C" int opd_delivery(uintptr_t gd, uintptr_t rd, uint64_t size) {
     if (((read32(gd, 0xffe8) >> 4) & 15) != 3) return 1;
     if (!cpu.wakeRedistributor(true)) return 2;
     cpu.enableGic();
+#ifdef OPD_LINKED_IDLE
+    m1_timer(&cpu, false);
+    if (m1_control(0, 0) != -1) return 5;
+    // The linked selfprobe uses SIMD stores to initialize its ten output words.
+    uint64_t cpacr;
+    __asm__ volatile("mrs %0, cpacr_el1" : "=r"(cpacr));
+    __asm__ volatile("msr cpacr_el1, %0\n isb" :: "r"(cpacr | (3ULL << 20)) : "memory");
+    sgi_samples[11] = UINT64_MAX;
+    m1_probe(&sgi_samples[1]);
+    __asm__ volatile("msr cpacr_el1, %0\n isb" :: "r"(cpacr) : "memory");
+#else
     cpu.enableCPUTimeBase(false);
+#endif
     uint64_t hz;
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
     const uint64_t start = counter(), deadline = start + hz / 100;
     witness[6] = deadline;
     __asm__ volatile("msr cntv_cval_el0, %0\n isb" :: "r"(deadline) : "memory");
+#ifdef OPD_LINKED_IDLE
+    m1_timer(&cpu, true);
+    m1_idle();
+    resume_samples[0] = counter();
+    uint64_t pending, ctl, mask;
+    __asm__ volatile("mrs %0, icc_hppir1_el1\n mrs %1, cntv_ctl_el0\n mrs %2, daif"
+                     : "=r"(pending), "=r"(ctl), "=r"(mask));
+    resume_samples[1] = pending;
+    resume_samples[2] = ctl;
+    resume_samples[3] = mask;
+    __asm__ volatile(".globl _resume_done\n_resume_done:" ::: "memory");
+    if (witness[1] || pending != kVirtualTimerPpi || ctl != 5 || !(mask & 0x80)) return 6;
+#else
     cpu.enableCPUTimeBase(true);
+#endif
     __asm__ volatile("msr daifclr, #2\n isb" ::: "memory");
     while (witness[1] == 0) {
         if (counter() - start > hz) return 3;

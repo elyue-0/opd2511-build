@@ -67,3 +67,23 @@ The diagnostic result remains an EL1 denial. It supplies no evidence of
 userspace execution, physical-device execution or authorization to load a
 trust cache. An authenticated boot input accepted by the guest remains a
 separate dependency.
+
+## Independent EL0 observer test
+
+Run `python3 -B -m pid1_trace.test_el0` in WSL with GNU AArch64 binutils and
+qemu-system-aarch64. Optional `--work PATH` places the private temporary
+directory under an existing local folder. The test builds only [smoke.S](smoke.S)
+and runs a 64 MiB, single-CPU, diskless TCG guest with private Unix sockets.
+No firmware or Apple input is needed. A hardware breakpoint stops at a user
+VA of `0x123445678bf0`. The four-level TTBR0 walk maps it to `0x40081bf0`.
+The observer compares the 64 bytes fetched through the virtual and physical
+interfaces, checks the expected digest and steps a single `mov x0, sp`.
+It requires PC to advance by four, X0 to change to the previous SP and all
+other sampled registers to stay unchanged. The report retains the digests,
+first instruction word and translation path. It does not retain user buffers.
+Replay checks the record and rejects 28 in-memory mutations. The caller is
+responsible for sealing any saved capture and the original guest inputs.
+
+This confirms the observer on the small test program only. Every such report
+sets `pid1_observed` and `boot_demonstrated` to false. See the
+[recovery support review](RECOVERY.md) for the remaining trust dependency.

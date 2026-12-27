@@ -1,0 +1,76 @@
+{
+  "apfs_root": true,
+  "boot_demonstrated": false,
+  "bsd_stops": 60,
+  "cache_state": {
+    "num_engineering_trust_caches": 0,
+    "num_loadable_trust_caches": 0,
+    "num_static_trust_caches": 0,
+    "trust_cache_static_init": 1,
+    "trust_cache_static_loaded": 0
+  },
+  "devfs": true,
+  "el0_observed": false,
+  "exec_errno_observed": null,
+  "files": 730,
+  "guarded_entries_unseen": [
+    "_load_dylinker",
+    "_process_signature"
+  ],
+  "guest_ram_only": true,
+  "kernel_sha256": "0ab113383b32baa458a4d354d8d8b78f0da33b8449c51ab63daec4f1938447fc",
+  "launchd_cdhash": "b779f3aea3d6d43ec86b6df216b576a0af4d8f8c",
+  "loader_returns": {
+    "_load_code_signature": 4,
+    "_load_machfile": 4,
+    "_parse_machfile": 4
+  },
+  "mac_w0": 1,
+  "memory_map_lookup": 1,
+  "observed_signal": 9,
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "policy_samples": 28,
+  "policy_values": {
+    "cs_library_val_enable": 1,
+    "cs_process_enforcement_enable": 1,
+    "cs_system_enforcement_enable": 1
+  },
+  "policy_words": 84,
+  "reason": {
+    "code": 1,
+    "code_name": "EXEC_EXIT_REASON_BAD_MACHO",
+    "cs_killed_marker": false,
+    "description_present": false,
+    "evidence": "EL1_stack_and_os_reason",
+    "namespace": 9,
+    "namespace_name": "OS_REASON_EXEC"
+  },
+  "result_sha256": "25256dc0b7ccf5d1d979309978c2a23cd1a3876109327ce7c6730ce1b9f7a5c9",
+  "reviewed_static_holds": [
+    "declared_kpi_incomplete",
+    "omitted_personalities",
+    "stack_import_difference",
+    "unowned_stock_executable_bytes"
+  ],
+  "root_stops": 71,
+  "run_id": 52161155235,
+  "scope": "RECORDED_ARMVIRT_OBSERVATION_ONLY",
+  "status": "HOLD",
+  "trust_cache_property_signed_result": -1,
+  "trust_queries": [
+    {
+      "kind": 1,
+      "w0": 56
+    },
+    {
+      "kind": 2,
+      "w0": 56
+    },
+    {
+      "kind": 3,
+      "w0": 56
+    }
+  ],
+  "volume_sha256": "bf50583775b5617c9e9c18760625f01b0a0410a424cd9dd72e5453ec3f5e21f7"
+}

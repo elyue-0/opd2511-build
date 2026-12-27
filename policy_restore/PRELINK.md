@@ -11,7 +11,7 @@ python3 -B -O -m unittest -v policy_restore.test_prelink
 python3 -B -m policy_restore.prelink --historical
 ~~~
 
-The historical command exits 2 with a HOLD report. Exit 1 indicates invalid evidence. The optional input-only check can return 0 with STATIC_MATCH_ONLY when all static conditions hold. Every result leaves runtime trust and boot unqualified. No fresh cold-build plaintext was available for a positive end-to-end check.
+The historical command exits 2 with a HOLD report. Exit 1 indicates invalid evidence. The optional input-only check can return 0 with STATIC_MATCH_ONLY when all static conditions hold. Every result leaves runtime trust and boot unqualified. The [later delayed-stack review](DELAYED_RECOVERY.md) covers the separately imported plaintext, both measured layouts and an ArmVirt recovery run. Add --cold-stacks for that profile.
 
 ## Intake contract
 
@@ -72,4 +72,4 @@ Reviewed against the frozen tree and integrated branch through 5ed60ad.
 | [platform_lab/vfs.py](../platform_lab/vfs.py), [root_follow.py](../platform_lab/root_follow.py), [ram.py](../platform_lab/ram.py) | REVIEWED, MOUNTABLE and COMPRESSION gate tracing, root storage and decompression observations. |
 | [chain/run.py](../chain/run.py) | Requires the exact kernel digest, fileset audit and scoped trace inputs. The integrated trust observation also binds the compressed restore digest. |
 
-None of these legacy paths or allowlists are modified. No previous launch result transfers to the strict profile.
+This table describes the original historical controls. The strict profiles now have independent digest checks for their own ArmVirt measurements. No previous launch result transfers to another build.

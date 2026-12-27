@@ -4,6 +4,8 @@ The [second strict Apple build](https://github.com/elyue-0/opd2511-build/actions
 
 These are **virtual observations only**. The physical [fourth experiment](../trial4/README.md) used a separate diagnostic which stops before translation. The [strict recovery fileset](../policy_restore/MEASURED.md) supplies AppleImage4 through a different path. Neither new standalone run included a fileset, APFS or launchd.
 
+The [subsequent fileset run](../policy_restore/DELAYED_RECOVERY.md) measured the same source profile with AppleImage4, AMFI and APFS.
+
 ## Reproduced observations
 
 * The normalized 1,052-byte startup sequence in all three links matches the [source experiment](COLD_STACKS.md). Each has a new linked-range digest of 26c5f59b762e7966ec817d5623bdb52a1a6ce18393b1c16e905ce07e4a3f96d8. A fresh WSL object resolved at the Apple standalone symbols matches byte for byte. The actual standalone digest is 25823ff329c2b112811f044e6c437ed876562373fc3d4cfaeb82449391726c78.

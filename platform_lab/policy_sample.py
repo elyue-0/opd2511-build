@@ -1,11 +1,11 @@
-"""Additional passive observations for the single measured ArmVirt specimen.
+"""Additional passive observations for the measured ArmVirt specimens.
 
 Only the normal XNU startup callback, its return and selected EL1 stops are
 sampled. All scalar reads go through the existing checked translation walk.
 """
 from hashlib import sha256
 
-from policy_restore.measured import APFS
+from policy_restore.measured import APFS, COLD_APFS, select
 from policy_restore.native import FLAGS
 from .trust_trace import require
 
@@ -25,13 +25,33 @@ PRE_BSD = ('_atm_init', *SITES, '_machine_init', '_amfi_interface_register',
            '_trust_cache_runtime_init', 'static_ret', '_arm_vm_prot_finalize', '_bsd_init')
 
 
+COLD_FUNCTIONS = {
+    '_kdebug_init': '677fab578dd0aaaf56b563ce63ef93b35be4cb24d7c843b2c36019169a594130',
+    '_kdebug_trace_start': 'c52ae052dd752f058c278b51878b3934fe7b31bf6f0e37dbdd63eb98a41ffd3b',
+    '_trust_cache_runtime_init': 'aabb87739b6c6a3431daaa0b1625fa825496e1defe0b59f297d027921b9a0325',
+    '_load_static_trust_cache': 'd196ec8f197c3c130b9e438abe15ca8fb951946f2b0b97035afd7fa93e6d5932',
+    '_cs_init': FUNCTIONS['_cs_init'],
+}
+COLD_CALLBACK = 0xfffffff00c20e298
+
+
+def profile(meta):
+    layout = select(meta['sha256'])
+    info = meta['strict_measurement']
+    require(info['run_id'] == layout.build.run and info['review_sha256'] == layout.proofs['review.json']
+            and info['map_sha256'] == layout.mapping and info['physical_handoff'] == 'HOLD'
+            and info['user_space_authorized'] is False, 'mixed strict observation')
+    if layout.apfs == COLD_APFS:
+        return layout.apfs, COLD_FUNCTIONS, COLD_CALLBACK
+    return layout.apfs, FUNCTIONS, CALLBACK
+
+
 def initial(data, meta, symbols):
     base = int(meta['image_base'], 16)
-    require(meta['sha256'] == sha256(data).hexdigest() == APFS and
-            meta['strict_measurement']['physical_handoff'] == 'HOLD',
-            'unreviewed collection for policy measurements')
-    require(symbols[CALLER] + 0xc4 == CALLBACK and
-            data[CALLBACK-base:CALLBACK-base+4] == BRANCH, 'unexpected dispatch')
+    pin, _, callback = profile(meta)
+    require(sha256(data).hexdigest() == pin, 'unreviewed collection for policy measurements')
+    require(symbols[CALLER] + 0xc4 == callback and
+            data[callback-base:callback-base+4] == BRANCH, 'unexpected dispatch')
     positions = [symbols[k] for k in FLAGS]
     require(positions == [0xfffffff007e19260, 0xfffffff007e19264, 0xfffffff007e19268] and
             all(data[i-base:i-base+4] == b'\1\0\0\0' for i in positions), 'policy symbol drift')
@@ -53,7 +73,7 @@ def event(owner, stage, regs, mem, row):
         row['policy'] = sample(mem, owner.symbols)
     if stage == 'cs_begin':
         lr = regs['x30']
-        require(lr == CALLBACK + 4 and lr not in owner.sites.values() and
+        require(lr == owner.callback + 4 and lr not in owner.sites.values() and
                 mem.read(lr - 4, 4, 'policy.dispatch') == BRANCH, 'startup callback caller')
         owner.stacks['cs'] = regs['sp']
         owner.sites['cs_resume'] = lr

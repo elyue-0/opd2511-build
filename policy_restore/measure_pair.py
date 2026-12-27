@@ -6,6 +6,7 @@ Any successful output is still under static review. No pre-existing map or
 object cache is consulted, and no missing-symbol substitute is requested.
 """
 import argparse
+from dataclasses import dataclass
 from hashlib import file_digest
 import json
 import os
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 
+from build_replay.intake import delayed
 from . import prelink as p
 from .derive import canonical, need
 
@@ -33,16 +35,41 @@ EXPECT = {
 }
 
 
+@dataclass(frozen=True)
+class Build:
+    run: int
+    revision: str
+    receipt: str
+    metadata: str
+    noctf: str
+    intake: str
+    inputs: str
+
+
+ORIGINAL = Build(RUN, REVISION, RECEIPT, METADATA, NOCTF,
+                 '30ea13daa3e02098f04ebf13db0ae87aa35708690bbc5d2eb57cdedc0b031afb',
+                 '690c15a7dd330bf23206231f1c11ae89ae4e714d2b5acf9704f83af5d9e7663c')
+DELAYED = Build(delayed.RUN, delayed.REV, delayed.REPORT, delayed.META,
+                '4506b442c2db424474ba7348802d9cc4210a9fd3568c4e8dd81a5526814aaf43',
+                delayed.INTAKE, 'db7e1bf52b75aba6685e92e5166851bde55962ef6f7430689bbd52b6faf48c84')
+
+
+def check_profile(build):
+    need(build is ORIGINAL or build is DELAYED, 'unregistered strict build')
+
+
 def digest(path):
     need(path.is_file() and not path.is_symlink(), 'missing or redirected file')
     with path.open('rb') as f:
         return file_digest(f, 'sha256').hexdigest()
 
 
-def validate(row):
-    need(row['revision'] == REVISION and row['native_sha256'] == NOCTF and
-         row['report_sha256'] == RECEIPT and type(row['intake']['attempt']) is int and row['intake'] == {
-             'run_id': RUN, 'attempt': 1, 'metadata_sha256': METADATA}, 'unexpected build')
+def validate(row, build=ORIGINAL):
+    check_profile(build)
+    need(('cold_start' in row) == (build is DELAYED), 'wrong cold entry profile')
+    need(row['revision'] == build.revision and row['native_sha256'] == build.noctf and
+         row['report_sha256'] == build.receipt and type(row['intake']['attempt']) is int and row['intake'] == {
+             'run_id': build.run, 'attempt': 1, 'metadata_sha256': build.metadata}, 'unexpected build')
     need(row['scope'] == 'plaintext_static_review' and row['status'] == 'HOLD' and
          row['holds'] == ['declared_kpi_incomplete'] and row['native_failed'] == [] and
          row['filesets'] == {} and row['physical_handoff'] == row['pid1'] == 'HOLD' and
@@ -53,12 +80,16 @@ def validate(row):
         need(canonical(data) == DEPENDENCIES[role] and type(data['missing_strong']) is int and data['missing_strong'] == 0 and
              (data['strong_unique'], data['version_edges'], data['undeclared_kpi_unique'],
               data['undeclared_kpi_sha256']) == expected, 'unreviewed symbol or version dependency')
+    need(p.digest(rendered(row).encode()) == build.inputs, 'unreviewed input record')
+
+
+def rendered(obj):
+    return json.dumps(obj, sort_keys=True, indent=2, allow_nan=False)+'\n'
 
 
 def write(path, obj):
     with path.open('x') as f:
-        json.dump(obj, f, sort_keys=True, indent=2, allow_nan=False)
-        f.write('\n')
+        f.write(rendered(obj))
 
 
 def command(role, dest, address):
@@ -71,8 +102,9 @@ def command(role, dest, address):
     return [*args, '--output', dest/'kernel.macho']
 
 
-def summarize(folder, record, review, role, pair):
-    need(record['inputs'] == dict(native_sha256=NOCTF, kernelcache_sha256=p.sec.KC_SHA,
+def summarize(folder, record, review, role, pair, build=ORIGINAL):
+    check_profile(build)
+    need(record['inputs'] == dict(native_sha256=build.noctf, kernelcache_sha256=p.sec.KC_SHA,
                                  entry=p.cc.KERNEL), 'wrong emitter inputs')
     need(record['candidate_written'] is record['mapping_complete'] is True and
          record['runtime_qualified'] is record['loadable'] is record['allow_missing'] is False and
@@ -83,7 +115,7 @@ def summarize(folder, record, review, role, pair):
     need(value == record['candidate_sha256'] and count == record['candidate_bytes'] and
          record['closure'] == review['inputs'][role]['closure'] and record['page_size'] == 4096,
          'output identity or closure differs')
-    row = dict(status='MAPPED_ONLY', revision=REVISION, native_sha256=NOCTF, stock_sha256=p.sec.KC_SHA,
+    row = dict(status='MAPPED_ONLY', revision=build.revision, native_sha256=build.noctf, stock_sha256=p.sec.KC_SHA,
                kit=p.KIT, root_count=len(p.ROOTS[role]), rc=0, missing_sites=0, owners=0,
                mapping_complete=True, candidate_written=True, candidate_sha256=value, boot_demonstrated=False)
     if role == 'apfs':
@@ -94,13 +126,16 @@ def summarize(folder, record, review, role, pair):
     return row
 
 
-def evaluate(work, products, report, intake):
+def evaluate(work, products, report, intake, *, build=ORIGINAL):
+    check_profile(build)
     need(work.is_absolute() and work.resolve(strict=True) == work and work.is_dir() and
          work.stat().st_uid == os.getuid() and stat.S_IMODE(work.stat().st_mode) == 0o700 and
          not work.is_relative_to(p.ROOT), 'use a private, unredirected directory outside Git')
-    params = dict(intake=intake, revision=REVISION, report_sha256=RECEIPT)
+    need(digest(intake) == build.intake, 'unreviewed encrypted intake')
+    params = dict(intake=intake, revision=build.revision, report_sha256=build.receipt,
+                  cold_stacks=build is DELAYED)
     initial = p.review(products, report, **params)
-    validate(initial)
+    validate(initial, build)
     address = p._locks()
     root = Path(tempfile.mkdtemp(prefix='mapping-', dir=work))
     print(root, flush=True)
@@ -112,7 +147,7 @@ def evaluate(work, products, report, intake):
         native = stage/p.NATIVE
         with native.open('xb') as f:
             f.write(p.fi._read(products['noctf']))
-        need(digest(native) == NOCTF and digest(p.STOCK) == p.sec.KC_SHA and
+        need(digest(native) == build.noctf and digest(p.STOCK) == p.sec.KC_SHA and
              p._locks() == address, 'prelink input drift')
         env = dict(PATH='/usr/bin:/bin', HOME=str(stage), TMPDIR=str(stage), LC_ALL='C.UTF-8',
                    PYTHONDONTWRITEBYTECODE='1', PYTHONNOUSERSITE='1')
@@ -121,7 +156,7 @@ def evaluate(work, products, report, intake):
                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=600)
         need(proc.returncode == 0, role+' emitter failed')
         records[role] = p._json(stage/'kernel.json')
-        row = summarize(stage, records[role], initial, role, records['pair'])
+        row = summarize(stage, records[role], initial, role, records['pair'], build)
         write(stage/'summary.json', row)
         pin = digest(stage/'kernel.map.json')
         maps.add(pin)
@@ -129,7 +164,7 @@ def evaluate(work, products, report, intake):
         print(role, row['candidate_sha256'], pin, flush=True)
     need(len(maps) == 1 and p.OLD_MAP not in maps, 'different or stale mapping')
     pin = maps.pop()
-    write(root/'measurements.json', dict(revision=REVISION, map_sha256=pin, physical_handoff='HOLD',
+    write(root/'measurements.json', dict(revision=build.revision, map_sha256=pin, physical_handoff='HOLD',
           outputs={name: value for name, (_, value) in outputs.items()}))
     result = p.review(products, report, **params, outputs=outputs, map_sha256=pin)
     need(result['status'] == result['pid1'] == result['physical_handoff'] == 'HOLD' and
@@ -143,9 +178,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for key in ('work', 'intake', 'report', *p.fi.ROLES):
         parser.add_argument('--'+key, type=Path, required=True)
+    parser.add_argument('--cold-stacks', action='store_true', help='select the reviewed delayed-entry run')
     args = parser.parse_args()
     os.umask(0o077)
-    return evaluate(args.work, {k: getattr(args, k) for k in p.fi.ROLES}, args.report, args.intake)
+    return evaluate(args.work, {k: getattr(args, k) for k in p.fi.ROLES}, args.report, args.intake,
+                    build=DELAYED if args.cold_stacks else ORIGINAL)
 
 
 if __name__ == '__main__':

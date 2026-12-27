@@ -71,7 +71,8 @@ class Startup:
         pin, names, code, self.order = PIN, NAMES, CODE, ORDER
         if self.measured:
             from . import policy_sample as strict
-            pin, names, code, self.order = strict.APFS, NAMES + strict.NAMES, strict.FUNCTIONS, strict.order(ORDER)
+            pin, code, self.callback = strict.profile(meta)
+            names, self.order = NAMES + strict.NAMES, strict.order(ORDER)
         require(meta['sha256'] == pin and sha256(data).hexdigest() == pin and
                 all(k in symbols and self.base <= symbols[k] < self.limit-8 for k in names),
                 'expected unmodified recovery fileset and symbols')

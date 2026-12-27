@@ -102,8 +102,9 @@ def reservation(after,pa,n,*,window=WINDOW):
 def test(opt):
     from platform_lab import ram
     if opt.measured_collection:
-        from policy_restore.measured import APFS
-        check(opt.fileset and not opt.fixture and opt.sha256 == APFS and opt.cpu_trace and
+        from policy_restore.measured import select
+        select(opt.sha256)
+        check(opt.fileset and not opt.fixture and opt.cpu_trace and
               opt.timebase == "native19" and not opt.historic_pa and
               (not opt.ram_fixture and not opt.root_trace or
                opt.ram_fixture and opt.ram_origin == "restore" and opt.startup_trace),

@@ -14,6 +14,8 @@ The [kernel review](receipts/52137415235/review.json) binds the two measured lay
 
 The completed run records 60 continuation and 71 root stops. Three signing-policy words read 1 at 28 stops, including both sides of cs_init and the final panic. Forcing library validation for every process is a research configuration with possible compatibility consequences. The chosen memory map exists. Its TrustCache property lookup returned −1 and the three observed population counters stayed zero. The launchd CDHash was queried with types 1, 2 and 3. Each returned 56, then the MAC callback returned EPERM. The signature loader, parser and program loader each returned LOAD_FAILURE (4). The reason created at _exec_mach_imgact + 0xdbc was delivered with SIGKILL and found again in the panic arguments and reason object. OS_REASON_EXEC 9 / EXEC_EXIT_REASON_BAD_MACHO 1 does not establish a malformed image. No final exec errno or EL0 entry was observed. The historical diagnostic's two MAC rejections and six queries remain [separate](../platform_lab/STARTUP.md).
 
+The [separate delayed-stack recovery](DELAYED_RECOVERY.md) preserves these observations and independently checks both images.
+
 ## Local replay
 
 Use an existing authorized checkout with the saved evidence. The first two commands need no kernel, device or recipient key. The observation checker returns 2 for the expected hold and 1 for invalid evidence.

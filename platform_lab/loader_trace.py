@@ -1,4 +1,4 @@
-"""Observe one pinned XNU loader failure from original EL1 calls and returns.
+"""Observe pinned XNU loader failures from original EL1 calls and returns.
 
 Only used for the measured ArmVirt recovery image. No process-memory reads,
 stack layout guesses, signature data substitution or guest state changes.
@@ -101,7 +101,15 @@ class Loader:
         return None
 
 
-def verify(rows, stages):
+# Complete call PC sets, independently resolved from each fileset and
+# compared with the live BL reads. Never accept a mix of the two layouts.
+ORIGINAL_CALLERS = (0xfffffff00be9f8c0, 0xfffffff00bf4dbec, 0xfffffff00bf4ea6c,
+                    0xfffffff00bea0368, 0xfffffff00bea03d4)
+COLD_CALLERS = (0xfffffff00be9f8e0, 0xfffffff00bf4dc0c, 0xfffffff00bf4ea8c,
+                0xfffffff00bea0388, 0xfffffff00bea03f4)
+
+
+def verify(rows, stages, *, cold_stacks=False):
     """Only classify the observed strict rejection, never infer execution."""
     require(tuple(stages[stages.index('init_fallback'):]) == EXPECTED, 'strict activation route')
     def trusted(k):
@@ -110,8 +118,12 @@ def verify(rows, stages):
         return trusted(k)['loader']
     for label in ('tc_load_ret', 'tc_parse_ret', 'tc_signature_ret'):
         require(loader(label) == dict(same_sp=True,w0=4), 'expected LOAD_FAILURE')
-    require(loader('tc_reason')['caller'] == '0xfffffff00bea0368' and
-            loader('tc_reason')['namespace'] == 9 and loader('tc_reason')['code'] == 1 and
+    require(type(cold_stacks) is bool, 'unknown activation profile')
+    callers = COLD_CALLERS if cold_stacks else ORIGINAL_CALLERS
+    for (key, (function, _, _)), pc in zip(CALLS.items(), callers, strict=True):
+        require(loader(key)['function'] == function and loader(key)['caller'] == hex(pc),
+                'activation site drift '+key)
+    require(loader('tc_reason')['namespace'] == 9 and loader('tc_reason')['code'] == 1 and
             loader('tc_signal')['signal'] == 9 and trusted('_panic')['calls'] == {'mac':1,'query':3},
             'different reason, signal or check count')
     why = trusted('_panic')['reason']

@@ -236,6 +236,30 @@ def _entry(kc, embedded, native):
          'entry or bootstrap TCR changed')
 
 
+def _cold_entry(native, embedded, expected):
+    """Check the exact entry and all resolved cold targets after fileset relocation."""
+    from bootstrap_trace import linked_stacks as ls
+
+    def inspect(image, symbols):
+        va, size, start, length = image.segments['__TEXT_EXEC']
+
+        def read(key, n):
+            offset = symbols[key]-va
+            need(0 <= offset <= min(size, length)-n, 'cold entry outside file-backed text')
+            return image.data[start+offset:start+offset+n]
+
+        return ls.normalize(read('__start', 4)+read(ls.FIRST, 1048), symbols)
+
+    src, dst = (abi.named(image, ls.SYMBOLS) for image in (native, embedded))
+    need(dst == {k: cc.mapped(v, native, embedded) for k, v in src.items()},
+         'cold symbol differs from segment translation')
+    before, after = inspect(native, src), inspect(embedded, dst)
+    need(before == expected and before.keys() == after.keys() and
+         all(v == after[k] for k, v in before.items() if k != 'linked_sha256'),
+         'cold evidence changed on relocation')
+    return after
+
+
 def _embedded(embedded, output, origin):
     loc = cc.section_locations(embedded)[1:]
     sections = {key:(a,a+n) for key,(a,n,_) in zip(embedded.sections, loc, strict=True)}
@@ -326,6 +350,8 @@ def _output(role, folder, pin, map_pin, stock, meta, native, origin, chosen, rev
     records, output = cc.check_chains(kc,stock,native,members,mapping,stats)
     split = cc.check_split(native,embedded,records,output)
     policy = _embedded(embedded,output,origin)
+    if 'cold_start' in origin:
+        policy['cold_start'] = _cold_entry(native, embedded, origin['cold_start'])
     stack = _check_targets(stats['ordinary_map_differences'], members[AMFI], output, embedded)
     emitted = row['statistics']
     need(stats['native']['records'] == len(records) == emitted['native_chain_sites'] and
@@ -429,17 +455,19 @@ def _intake(info, report, revision, report_sha256):
     return dict(run_id=run, attempt=attempt, metadata_sha256=info['metadata_sha256'])
 
 
-def review(paths, report, *, intake, revision, report_sha256, outputs=None, map_sha256=None):
+def review(paths, report, *, intake, revision, report_sha256, outputs=None, map_sha256=None, cold_stacks=False):
     """Validate a fresh three-product receipt, then plaintext KC inputs and optional output pair."""
     _pin(report_sha256)
     provenance = _intake(_json(Path(intake)), _json(Path(report),report_sha256), revision, report_sha256)
-    bundle = fi.bundle(paths,report,revision,report_sha256=report_sha256)
+    bundle = fi.bundle(paths,report,revision,report_sha256=report_sha256,cold_stacks=cold_stacks)
     need(bundle['status'] == 'STATIC_EVIDENCE_MATCH' and revision != OLD_REV and
          bundle['products']['noctf']['sha256'] != fi.HISTORY['noctf'][1], 'strict native intake required')
     if outputs is not None:
         need(map_sha256 != OLD_MAP and all(pin not in {row[1] for row in HISTORY.values()}
                                            for _,pin in outputs.values()), 'historical pairing is not reusable')
     ret = _review(paths['noctf'],bundle['products']['noctf'],revision,outputs,map_sha256)
+    if cold_stacks:
+        ret['cold_start'] = bundle['products']['noctf']['cold_start']
     ret['intake'] = provenance
     ret['report_sha256'] = report_sha256
     ret['products'] = {k:v['sha256'] for k,v in bundle['products'].items()}
@@ -454,10 +482,12 @@ def main():
     for key in ('report','map',*ROOTS):
         parser.add_argument('--'+key+'-sha256')
     parser.add_argument('--revision')
+    parser.add_argument('--cold-stacks', action='store_true')
     args = vars(parser.parse_args())
+    cold = args.pop('cold_stacks')
     try:
         if args.pop('historical'):
-            need(all(v is None for v in args.values()), 'historical mode takes no inputs')
+            need(not cold and all(v is None for v in args.values()), 'historical mode takes no inputs')
             result = historical()
         else:
             need(all(args[k] for k in (*fi.ROLES,'report','intake','revision','report_sha256')), 'missing native intake')
@@ -468,7 +498,7 @@ def main():
             else:
                 need(all(values), 'incomplete output pair or missing independent pins')
             result = review({k:args[k] for k in fi.ROLES},args['report'],intake=args['intake'],
-                            revision=args['revision'],
+                            revision=args['revision'], cold_stacks=cold,
                             report_sha256=args['report_sha256'],outputs=stages,map_sha256=args['map_sha256'])
     except (ValueError, TypeError, KeyError, IndexError, OSError, struct.error, OverflowError) as exc:
         print(json.dumps(dict(status='INVALID_EVIDENCE', reason=str(exc), physical_handoff='HOLD')))

@@ -56,10 +56,11 @@ class Probe:
         self.site = reason.HISTORY
         if "strict_measurement" in meta:
             from . import policy_sample
-            require(meta["sha256"] == policy_sample.APFS and all(k in syms for k in policy_sample.FLAGS),
+            pin, _, _ = policy_sample.profile(meta)
+            require(all(k in syms for k in policy_sample.FLAGS),
                     "unsupported measured trace")
             from .loader_trace import Loader
-            self.site = reason.STRICT
+            self.site = reason.DELAYED if pin == policy_sample.COLD_APFS else reason.STRICT
             self.loader = Loader(data,self.base,syms)
             site = self.site
             i = site.resume - self.base
@@ -85,7 +86,7 @@ class Probe:
             return {}
         check_abi(hmp, regs)
         observed = {}
-        if self.site is reason.STRICT:
+        if self.loader is not None:
             from .policy_sample import sample
             observed["policy"] = sample(mem,self.syms)
         require(not self.finished and path_sp and regs["sp"] <= path_sp and

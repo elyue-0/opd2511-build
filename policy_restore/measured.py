@@ -1,8 +1,9 @@
-"""Bind the two measured layouts to one strict intake. No guest or device access.
+"""Bind the two measured layouts to their respective strict intakes. No guest or device access.
 
-The only eligible ArmVirt specimen is the exact five-root output. A match is
+Only the exact five-root output of each profile is eligible in ArmVirt. A match is
 an inventory assertion. It conveys no signing, trust or hardware approval.
 """
+from dataclasses import dataclass
 from hashlib import sha256
 from pathlib import Path
 import stat
@@ -36,37 +37,82 @@ HOLDS = ['declared_kpi_incomplete', 'omitted_personalities', 'stack_import_diffe
          'unowned_stock_executable_bytes']
 
 
-def scope(x):
-    need(x['scope'] == 'plaintext_static_review' and x['revision'] == m.REVISION and
-         x['report_sha256'] == m.RECEIPT and x['native_sha256'] == x['products']['noctf'] == m.NOCTF and
+@dataclass(frozen=True)
+class Profile:
+    build: m.Build
+    apfs: str
+    pair: str
+    proofs: dict
+    records: dict
+
+    @property
+    def mapping(self):
+        return self.proofs['apfs/kernel.map.json']
+
+
+ORIGINAL = Profile(m.ORIGINAL, APFS, PAIR, PROOFS, RECORDS)
+COLD_APFS = '0ab113383b32baa458a4d354d8d8b78f0da33b8449c51ab63daec4f1938447fc'
+COLD_PAIR = 'fd0e0defea45eb5c861f60776e2542f4d0973d8240c78602abbf30798f1297a9'
+COLD_MAP = 'a0aef7f6be82d48d66d1211bcc5508b8a1ebd0aaaaa99010607eb1e30ca8ba4d'
+COLD_PROOFS = {
+    'input.json': m.DELAYED.inputs,
+    'measurements.json': 'cad2374449375ca940cf430229054340da456133dc16978f50a4f1734aecb9d9',
+    'review.json': 'd31a29c62fa46fdd08fb90b406a78c0724b16937f142efc5fbad89bb7808b140',
+    'apfs/summary.json': '91325242f3e21c0b5509734d7e82bac2512e429c31b37e814bd82516ca0b4399',
+    'apfs/kernel.json': 'b844293ba21da2eed5332cf49017b4067f88a19aff61175950af1f6bdea29e65',
+    'pair/summary.json': '5671b6ef810293d51f3a12c040c08fbb4a219173a1bc77c4769468c7173cf51f',
+    'pair/kernel.json': '1febbb198e7f95487fd589efe0ac6e0045a140013b98c7af767b216e8df3025c',
+    'apfs/kernel.map.json': COLD_MAP,
+    'pair/kernel.map.json': COLD_MAP,
+}
+DELAYED = Profile(m.DELAYED, COLD_APFS, COLD_PAIR, COLD_PROOFS, {
+    'apfs': '9cd630a52ef11046508b7a7175428201b86922eb196262223d30d35761e3a533',
+    'pair': 'a4446843d3f8ba199922ab212732c9173ccf57085a581488a47cfcdf79b970b2',
+})
+
+
+def select(pin):
+    need(pin in (APFS, COLD_APFS), 'unreviewed strict fileset digest')
+    return ORIGINAL if pin == APFS else DELAYED
+
+
+def scope(x, profile=ORIGINAL):
+    need(profile is ORIGINAL or profile is DELAYED, 'unregistered layout')
+    build = profile.build
+    need(x['scope'] == 'plaintext_static_review' and x['revision'] == build.revision and
+         x['report_sha256'] == build.receipt and x['native_sha256'] == x['products']['noctf'] == build.noctf and
          x['stock_sha256'] == m.p.sec.KC_SHA and x['native_failed'] == [] and
-         type(x['intake']['attempt']) is int and x['intake'] == dict(run_id=m.RUN, attempt=1, metadata_sha256=m.METADATA), 'unreviewed origin')
+         type(x['intake']['attempt']) is int and x['intake'] == dict(run_id=build.run, attempt=1,
+                                                                     metadata_sha256=build.metadata), 'unreviewed origin')
     need(x['holds'] == HOLDS and x['status'] == x['pid1'] == x['physical_handoff'] == 'HOLD' and
          x['boot_demonstrated'] is x['user_space_authorized'] is x['code_signature_qualified'] is False and
          x['runtime_abi'] == 'NOT_TESTED' and x['signature_validation'] == 'NOT_PERFORMED',
          'invalid scope or unreviewed hold')
     need(set(x['filesets']) == {'apfs', 'pair'}, 'unreviewed layouts')
-    for role, pin in [('apfs', APFS), ('pair', PAIR)]:
+    for role, pin in [('apfs', profile.apfs), ('pair', profile.pair)]:
         row = x['filesets'][role]
         policy = row['kernel_policy']
-        need((row['sha256'], row['mapping_sha256'], row['bytes']) == (pin, MAP, 142573568) and
+        need((row['sha256'], row['mapping_sha256'], row['bytes']) == (pin, profile.mapping, 142573568) and
              row['registered_closure_exact'] is True and policy['static_match'] is True and
              policy['startup_registered'] is True and policy['failed'] == [] and
              all(type(v) is int for v in policy['initial_values']) and policy['initial_values'] == [1, 1, 1],
              'unexpected layout or initial policy')
+    need(sha256(m.rendered(x).encode()).hexdigest() == profile.proofs['review.json'], 'static review drift')
 
 
-def provenance(path, data):
+def provenance(path, data, *, profile=ORIGINAL):
+    need(profile is ORIGINAL or profile is DELAYED, 'unregistered layout')
     path = Path(path).absolute()
     need(path.parts[-2:] == ('apfs', 'kernel.macho') and path.resolve(strict=True) == path and
-         path.is_file() and len(data) == 142573568 and sha256(data).hexdigest() == APFS,
+         path.is_file() and len(data) == 142573568 and
+         sha256(data).hexdigest() == profile.apfs == m.digest(path),
          'wrong laboratory specimen')
     root = path.parent.parent
     for folder in (root, path.parent, root/'pair'):
         need(folder.is_dir() and not folder.is_symlink() and stat.S_IMODE(folder.stat().st_mode) == 0o700,
              'redirected or public layout folder')
     rows = {}
-    for name, pin in PROOFS.items():
+    for name, pin in profile.proofs.items():
         src = root/name
         if name.endswith('/kernel.json') and m.digest(src) != pin:
             role = src.parent.name
@@ -74,16 +120,17 @@ def provenance(path, data):
             expected = dict(native=src.parent/m.p.NATIVE, output=src.parent/'kernel.macho',
                             map=src.parent/'kernel.map.json', kernelcache=m.p.STOCK)
             need(all(receipt.pop(k) == str(v) for k, v in expected.items()) and
-                 canonical(receipt) == RECORDS[role], 'unreviewed emitter receipt')
+                 canonical(receipt) == profile.records[role], 'unreviewed emitter receipt')
         else:
             rows[name] = m.p._json(src, pin)
-    m.validate(rows['input.json'])
-    scope(rows['review.json'])
-    need(rows['measurements.json']['outputs'] == dict(apfs=APFS, pair=PAIR) and
-         rows['measurements.json']['map_sha256'] == MAP and
-         m.digest(root/'pair/kernel.macho') == PAIR and
-         all(m.digest(root/name/m.p.NATIVE) == m.NOCTF for name in ('pair','apfs')),
+    m.validate(rows['input.json'], profile.build)
+    scope(rows['review.json'], profile)
+    need(rows['measurements.json']['outputs'] == dict(apfs=profile.apfs, pair=profile.pair) and
+         rows['measurements.json']['map_sha256'] == profile.mapping and
+         m.digest(root/'pair/kernel.macho') == profile.pair and
+         all(m.digest(root/name/m.p.NATIVE) == profile.build.noctf for name in ('pair','apfs')),
          'incomplete source or companion layout')
-    return dict(scope='ARMVIRT_STRICT_MEASUREMENT_ONLY', run_id=m.RUN, attempt=1,
-                review_sha256=REVIEW, map_sha256=MAP, static_holds=HOLDS.copy(),
+    return dict(scope='ARMVIRT_STRICT_MEASUREMENT_ONLY', run_id=profile.build.run, attempt=1,
+                review_sha256=profile.proofs['review.json'], map_sha256=profile.mapping,
+                static_holds=HOLDS.copy(),
                 physical_handoff='HOLD', user_space_authorized=False)

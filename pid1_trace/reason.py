@@ -41,6 +41,12 @@ STRICT = Site(0xfffffff00c200c6c, 0xfffffff00c26c65c, 0xfffffff0070f48a8,
               '1d1b0f8a0cae8f109b8b72e7183acd59a970432b6ff761cc72601cdbf229572f')
 
 
+# The cold build has separate code sites. Its literal addresses and final
+# 72 callsite bytes are identical to the first strict build.
+DELAYED = Site(0xfffffff00c200c8c, 0xfffffff00c26c67c, STRICT.fmt,
+               STRICT.killed, STRICT.empty, STRICT.none, STRICT.code)
+
+
 def require(ok, why):
     if not ok:
         raise ValueError("PID 1 panic: " + why)
@@ -77,7 +83,7 @@ def decode(regs, slots, site=HISTORY):
 
 
 def verify_code(code, fmt, site=HISTORY):
-    require(len(code) == CALLSITE_BYTES and site in (HISTORY, STRICT) and sha256(code).hexdigest() == site.code,
+    require(len(code) == CALLSITE_BYTES and site in (HISTORY, STRICT, DELAYED) and sha256(code).hexdigest() == site.code,
             "unreviewed vararg setup")
     require(fmt == FMT, "format drift")
 

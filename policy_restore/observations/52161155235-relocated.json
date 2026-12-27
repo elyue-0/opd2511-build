@@ -1,0 +1,121 @@
+{
+  "delayed": {
+    "arm_init": "0xfffffff00c23e0ac",
+    "arm_vm_init": "0xfffffff00bb572b8",
+    "callback": "0xfffffff00c20e298",
+    "callsite_sha256": "1d1b0f8a0cae8f109b8b72e7183acd59a970432b6ff761cc72601cdbf229572f",
+    "entry": "0xfffffff00bb61490",
+    "fileset": "0ab113383b32baa458a4d354d8d8b78f0da33b8449c51ab63daec4f1938447fc",
+    "mapping": "a0aef7f6be82d48d66d1211bcc5508b8a1ebd0aaaaa99010607eb1e30ca8ba4d",
+    "panic": "0xfffffff00c200c8c",
+    "run": 52161155235
+  },
+  "loader_direct_calls_per_image": 5,
+  "mapping": {
+    "data_unchanged": 287,
+    "deltas_sha256": "432bb37e4ac5be4901510971c1f2f880394cd15fd6c315c44667d406e7033669",
+    "functions": 3430,
+    "plus_32_bytes": 3083,
+    "same_address": 347,
+    "unselected_misses": 139
+  },
+  "observer_delta_bytes": {
+    "_SecureDTGetProperty": 32,
+    "_SecureDTLookupEntry": 32,
+    "__start": 0,
+    "_amfi_interface_register": 32,
+    "_arm_init": 32,
+    "_arm_vm_init": 0,
+    "_arm_vm_prot_finalize": 0,
+    "_atm_init": 0,
+    "_bsd_init": 32,
+    "_cs_init": 32,
+    "_cs_library_val_enable": 0,
+    "_cs_process_enforcement_enable": 0,
+    "_cs_system_enforcement_enable": 0,
+    "_exec_mach_imgact": 32,
+    "_kd_early_done": 0,
+    "_kd_early_index": 0,
+    "_kd_early_overflow": 0,
+    "_kdebug_init": 32,
+    "_kdebug_trace_start": 32,
+    "_kernel_startup_initialize_upto": 32,
+    "_load_code_signature": 32,
+    "_load_dylinker": 32,
+    "_load_machfile": 32,
+    "_load_static_trust_cache": 32,
+    "_mac_vnode_check_signature": 32,
+    "_machine_init": 32,
+    "_num_engineering_trust_caches": 0,
+    "_num_loadable_trust_caches": 0,
+    "_num_static_trust_caches": 0,
+    "_os_reason_create": 32,
+    "_panic": 32,
+    "_parse_machfile": 32,
+    "_process_signature": 32,
+    "_psignal_with_reason": 32,
+    "_query_trust_cache": 32,
+    "_start_first_cpu": 0,
+    "_trust_cache_rt": 0,
+    "_trust_cache_rt_storage": 0,
+    "_trust_cache_runtime_init": 32,
+    "_trust_cache_static_init": 0,
+    "_trust_cache_static_loaded": 0
+  },
+  "original": {
+    "arm_init": "0xfffffff00c23e08c",
+    "arm_vm_init": "0xfffffff00bb572b8",
+    "callback": "0xfffffff00c20e278",
+    "callsite_sha256": "1d1b0f8a0cae8f109b8b72e7183acd59a970432b6ff761cc72601cdbf229572f",
+    "entry": "0xfffffff00bb61490",
+    "fileset": "413d4610e93230d8d84853f4080f8498171bc68b013d1796f60d8adad45217af",
+    "mapping": "12398f31376190b761dff55af50ea7d4f89af8772fea2a49e1eb413476ddf855",
+    "panic": "0xfffffff00c200c6c",
+    "run": 52137415235
+  },
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "runtime_abi": "NOT_TESTED",
+  "scope": "STATIC_RELOCATION_ONLY",
+  "stages": {
+    "apfs": {
+      "chain_slots": 143515,
+      "cold": {
+        "bytes": 1052,
+        "linked_sha256": "f9156178846e7a83a188b137cfe6c62c743fbb7259327cdb52f82959b5d9f1ab",
+        "relocations": 20,
+        "runtime_checked": false,
+        "text_sha256": "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41"
+      },
+      "retargeted": 13947,
+      "split_records": [
+        444004,
+        444006
+      ]
+    },
+    "pair": {
+      "chain_slots": 130468,
+      "cold": {
+        "bytes": 1052,
+        "linked_sha256": "f9156178846e7a83a188b137cfe6c62c743fbb7259327cdb52f82959b5d9f1ab",
+        "relocations": 20,
+        "runtime_checked": false,
+        "text_sha256": "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41"
+      },
+      "retargeted": 5024,
+      "split_records": [
+        444004,
+        444006
+      ]
+    }
+  },
+  "static_holds": [
+    "declared_kpi_incomplete",
+    "omitted_personalities",
+    "stack_import_difference",
+    "unowned_stock_executable_bytes"
+  ],
+  "status": "HOLD",
+  "symbols": 41,
+  "user_space_authorized": false
+}

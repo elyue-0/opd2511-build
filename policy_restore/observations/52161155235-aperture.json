@@ -1,0 +1,31 @@
+{
+  "scope": "ArmVirt recorded translation paths only",
+  "physical_handoff": "HOLD",
+  "bsd_task": {
+    "ttbr0_at_el1": "0x1000128529000",
+    "user_pages_read": false,
+    "el0_observed": false,
+    "verified_el1t_stops": 23
+  },
+  "boot_demonstrated": false,
+  "kernel_sha256": "0ab113383b32baa458a4d354d8d8b78f0da33b8449c51ab63daec4f1938447fc",
+  "guest_ram_bytes": 4294967296,
+  "managed_pa": [
+    "0x108004000",
+    "0x138004000"
+  ],
+  "vm_roots": [
+    "0x127800000",
+    "0x127801000"
+  ],
+  "bootstrap_headroom": 276824064,
+  "snapshots": 131,
+  "read_chunks": 3591,
+  "ttbr1_table_pages": 21,
+  "highest_sampled_table_end": "0x128009000",
+  "image_blocks_2m": 7,
+  "dynamic_pages": 6,
+  "gop_samples": 2,
+  "ramfb_allocation_bytes": 3145728,
+  "gop_page_padding_unobserved": 1024
+}

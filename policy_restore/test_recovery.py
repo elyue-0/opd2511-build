@@ -28,26 +28,41 @@ class Sequence(unittest.TestCase):
                 reason.verify_code(bytes(72),reason.FMT,site)
 
 
-@unittest.skipUnless('OPD_MEASURED_CHAIN' in os.environ, 'provide the original capture root')
-class Recovery(unittest.TestCase):
+class RecoveryChecks:
+
     @classmethod
     def setUpClass(cls):
-        cls.folder = Path(os.environ['OPD_MEASURED_CHAIN'])/r.CAPTURE
-        cls.doc = r.f.m.p._json(cls.folder/'result.json', r.RESULT)
-        cls.samples = r.scope(cls.doc)
+        cls.folder = Path(os.environ[cls.variable])/cls.capture
+        cls.doc = r.f.m.p._json(cls.folder/'result.json', cls.pin)
+        cls.samples = r.scope(cls.doc, cls.profile)
 
     def test_original_records(self):
-        index = r.review(self.folder)
+        index = r.review(self.folder, self.profile)
+        self.assertEqual(index['result_sha256'], self.pin)
+        self.assertEqual(index['run_id'], self.profile.build.run)
+        self.assertEqual(index['kernel_sha256'], self.profile.apfs)
         self.assertEqual((index['policy_samples'],index['policy_words']),(28,84))
         self.assertEqual(index['reason']['code'],1)
         self.assertIsNone(index['exec_errno_observed'])
         self.assertEqual(index['loader_returns'],dict.fromkeys(
             ('_load_machfile','_parse_machfile','_load_code_signature'),4))
         self.assertEqual(index['pid1'],'HOLD')
-        published = r.ROOT/'policy_restore/observations'/f'{r.f.m.RUN}-recovery.json'
+        published = r.ROOT/'policy_restore/observations'/f'{self.profile.build.run}-recovery.json'
         self.assertTrue(r.same(index, r.f.m.p._json(published)))
         with self.assertRaises(ValueError):
             r.review(self.folder.parent/'test-vh31_rc_')
+
+    def test_cross_build_calls(self):
+        other = r.f.ORIGINAL if self.profile is r.f.DELAYED else r.f.DELAYED
+        with self.assertRaises(ValueError):
+            r.review(self.folder, other)
+        with self.assertRaises(ValueError):
+            r.scope(self.doc, other)
+        pcs = loader_trace.ORIGINAL_CALLERS if other is r.f.ORIGINAL else loader_trace.COLD_CALLERS
+        for stage, pc in zip(loader_trace.CALLS, pcs, strict=True):
+            self.reject(('root_follow/samples/'+stage+'/trust/loader/caller', hex(pc)))
+        self.reject(('strict_measurement/run_id', other.build.run), ('kernel_sha256', other.apfs),
+                    ('strict_measurement/review_sha256', other.proofs['review.json']))
 
     def test_recorded_task_route(self):
         from offline.vm_aperture import measured_task_stages
@@ -118,7 +133,7 @@ class Recovery(unittest.TestCase):
         fields = {k:v for k,v in items.items() if k.startswith('pid1.')}
         regs = {k:int(v,16) for k,v in json.loads(raw('_panic.json')).items()}
         symbols = {'_panic':int(json.loads(raw('symbols.json'))['_panic'],16)}
-        def observe(site=reason.STRICT,mutation=None):
+        def observe(site=self.site,mutation=None):
             mem = Reads(fields,mutation or {})
             why = reason.observe(mem,regs,symbols,site)
             self.assertFalse(mem.fields)
@@ -139,4 +154,17 @@ class Recovery(unittest.TestCase):
             stages = list(self.doc['root_follow']['stages'])
             stages = stages[:stages.index('init_fallback')]+list(case)
             with self.assertRaises(ValueError):
-                loader_trace.verify(self.doc['root_follow']['samples'],stages)
+                loader_trace.verify(self.doc['root_follow']['samples'], stages,
+                                    cold_stacks=self.profile is r.f.DELAYED)
+
+
+@unittest.skipUnless('OPD_MEASURED_CHAIN' in os.environ, 'provide the original capture root')
+class Recovery(RecoveryChecks, unittest.TestCase):
+    variable = 'OPD_MEASURED_CHAIN'
+    profile, capture, pin, site = r.f.ORIGINAL, r.CAPTURE, r.RESULT, reason.STRICT
+
+
+@unittest.skipUnless('OPD_DELAYED_CHAIN' in os.environ, 'provide the delayed capture root')
+class DelayedRecovery(RecoveryChecks, unittest.TestCase):
+    variable = 'OPD_DELAYED_CHAIN'
+    profile, capture, pin, site = r.f.DELAYED, r.COLD_CAPTURE, r.COLD_RESULT, reason.DELAYED

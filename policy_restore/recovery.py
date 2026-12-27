@@ -15,6 +15,8 @@ from platform_lab.startup_trace import ORDER, selected
 
 CAPTURE = 'test-nmw420yp'
 RESULT = 'b7cab2b432546e20ebc712a754d7b67356a3d5936124f9f13a0965719329608f'
+COLD_CAPTURE = 'test-l987301d'
+COLD_RESULT = '25256dc0b7ccf5d1d979309978c2a23cd1a3876109327ce7c6730ce1b9f7a5c9'
 VOLUME = 'bf50583775b5617c9e9c18760625f01b0a0410a424cd9dd72e5453ec3f5e21f7'
 STATE = dict(num_engineering_trust_caches=0, num_static_trust_caches=0,
              num_loadable_trust_caches=0, trust_cache_static_init=1, trust_cache_static_loaded=0)
@@ -25,10 +27,16 @@ def same(x,y):
     return canonical(x) == canonical(y)
 
 
-def scope(r):
-    need(r['kernel_sha256'] == f.APFS and r['strict_measurement'] == dict(
-        scope='ARMVIRT_STRICT_MEASUREMENT_ONLY', run_id=f.m.RUN, attempt=1,
-        review_sha256=f.REVIEW, map_sha256=f.MAP, static_holds=f.HOLDS,
+def scope(r, profile=None):
+    # The shared aperture verifier has already authenticated the kernel.
+    # review() supplies the independently pinned capture profile explicitly.
+    if profile is None:
+        profile = f.select(r['kernel_sha256'])
+    need(profile is f.ORIGINAL or profile is f.DELAYED, 'unregistered recovery')
+    cold = profile is f.DELAYED
+    need(r['kernel_sha256'] == profile.apfs and r['strict_measurement'] == dict(
+        scope='ARMVIRT_STRICT_MEASUREMENT_ONLY', run_id=profile.build.run, attempt=1,
+        review_sha256=profile.proofs['review.json'], map_sha256=profile.mapping, static_holds=f.HOLDS,
         physical_handoff='HOLD', user_space_authorized=False), 'wrong layout or disposition')
     need(r['status'] == r['advance']['status'] == 'QEMU_BSD_INIT_ENTRY' and
          r['advance']['stop'] == '_bsd_init' and r['physical_handoff'] == 'HOLD' and
@@ -43,7 +51,7 @@ def scope(r):
     selected(r['advance']['stages'],measured=True)
     obs = start['stops']
     need(set(obs) == set(policy.order(ORDER)) and obs['cs_resume']['same_sp'] is True and
-         obs['cs_begin']['caller'] == hex(policy.CALLBACK), 'incomplete callback coverage')
+         obs['cs_begin']['caller'] == hex(policy.COLD_CALLBACK if cold else policy.CALLBACK), 'incomplete callback coverage')
     for stage in policy.PRE_BSD:
         need(same(obs[stage]['policy'],POLICY),'unexpected startup observation')
     need(obs['static_begin']['trust_cache_static_init'] == 0 and
@@ -66,7 +74,7 @@ def scope(r):
          samples['init_devfs_ret']['init']['path'] == '/dev' and
          samples['init_path_ret']['init']['w0'] == 2 and
          samples['init_fallback']['init']['path'] == '/sbin/launchd', 'incomplete init prefix')
-    loader.verify(samples,tail['stages'])
+    loader.verify(samples, tail['stages'], cold_stacks=cold)
     for stage in loader.EXPECTED:
         need(same(samples[stage]['trust']['policy'],POLICY), 'unexpected activation observation')
     for stage in ('init_fallback','_panic'):
@@ -76,16 +84,18 @@ def scope(r):
             **{k:samples[k]['trust'] for k in loader.EXPECTED}}
 
 
-def review(folder):
+def review(folder, profile=f.ORIGINAL):
+    need(profile is f.ORIGINAL or profile is f.DELAYED, 'unregistered recovery')
+    pin = COLD_RESULT if profile is f.DELAYED else RESULT
     need(folder.is_dir() and not folder.is_symlink() and not (folder/'failure.json').exists(),
          'incomplete or redirected observation')
-    report = f.m.p._json(folder/'result.json', RESULT)
+    report = f.m.p._json(folder/'result.json', pin)
     files = report['files']
     need(len(files) == 730 and set(files) | {'result.json'} == {p.name for p in folder.iterdir()},
          'capture file set')
-    for name, pin in files.items():
-        need(f.m.digest(folder/name) == pin,'changed record ' + name)
-    samples = scope(report)
+    for name, file_pin in files.items():
+        need(f.m.digest(folder/name) == file_pin,'changed record ' + name)
+    samples = scope(report, profile)
     for stage, row in samples.items():
         name = stage+'-translations.json'
         fields = json.loads(checked(folder/name,files[name]))['reads']
@@ -99,8 +109,8 @@ def review(folder):
     tail = report['root_follow']
     def loader_row(stage):
         return samples[stage]['loader']
-    return dict(scope='RECORDED_ARMVIRT_OBSERVATION_ONLY', status='HOLD', run_id=f.m.RUN,
-                result_sha256=RESULT, kernel_sha256=f.APFS, reviewed_static_holds=f.HOLDS,
+    return dict(scope='RECORDED_ARMVIRT_OBSERVATION_ONLY', status='HOLD', run_id=profile.build.run,
+                result_sha256=pin, kernel_sha256=profile.apfs, reviewed_static_holds=f.HOLDS,
                 files=len(files), bsd_stops=len(report['advance']['stages']), root_stops=len(tail['stages']),
                 policy_samples=len(samples), policy_words=3*len(samples), policy_values=POLICY,
                 volume_sha256=VOLUME, guest_ram_only=True, apfs_root=True, devfs=True,
@@ -119,9 +129,11 @@ def review(folder):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--chain', type=Path, default=ROOT/'chain')
+    cli.add_argument('--cold-stacks', action='store_true')
     args = cli.parse_args()
     try:
-        result = review(args.chain / CAPTURE)
+        result = (review(args.chain / COLD_CAPTURE, f.DELAYED) if args.cold_stacks
+                  else review(args.chain / CAPTURE))
     except (ValueError,KeyError,TypeError,IndexError,OSError) as exc:
         print(json.dumps(dict(status='INVALID_EVIDENCE',reason=str(exc))))
         return 1

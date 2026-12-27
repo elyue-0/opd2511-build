@@ -306,10 +306,10 @@ def verify_init(report, stages, text):
     if compressed:
         check(data["init_devfs_ret"]["w0"]==0 and "devfs_kernel_mount: kernel_mount failed" not in text,
               "recovery devfs failed")
-        measured = report['kernel_sha256'] == vfs.MEASURED
+        measured = report['kernel_sha256'] in vfs.STRICT
         if measured:
             from . import loader_trace
-            loader_trace.verify(rows,follow["stages"])
+            loader_trace.verify(rows, follow["stages"], cold_stacks=report["kernel_sha256"] == vfs.DELAYED)
         verify_rejection(rows,text,measured=measured)
         return
     ret = data["init_fallback_ret"]["w0"]
@@ -331,8 +331,9 @@ def verify_init(report, stages, text):
 def verify_init_panic(detail,p,caller,regs,mem,symbols,buf,base,report):
     """Require the reviewed direct initproc SIGKILL site. Decode no varargs."""
     reason = "unexpected SIGKILL of %s %s with reason -- namespace %d code 0x%llx description %.800s"
-    from pid1_trace.reason import STRICT, HISTORY
-    site = STRICT if report["kernel_sha256"] == vfs.MEASURED else HISTORY
+    from pid1_trace.reason import STRICT, DELAYED, HISTORY
+    site = {vfs.MEASURED: STRICT, vfs.DELAYED: DELAYED,
+            vfs.COMPRESSION: HISTORY}[report["kernel_sha256"]]
     check(p=={"format":reason} and caller==site.resume-4 and regs["x0"]==site.fmt and
           regs["cpsr"]&0x1f in (4,5) and regs["sp"]%16==0, "unreviewed init SIGKILL site")
     raw=mem.read(regs["x0"],1024,"format")

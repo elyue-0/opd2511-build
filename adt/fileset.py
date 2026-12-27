@@ -82,9 +82,10 @@ def audit_collection(path, data, *, measured=False):
     five_roots = (COMPRESSION,)
     if measured:
         from policy_restore import measured as strict
-        measured_scope = strict.provenance(path, data)
-        profiles = {strict.APFS: (strict.m.NOCTF, strict.m.REVISION)}
-        five_roots = (strict.APFS,)
+        layout = strict.select(record["candidate_sha256"])
+        measured_scope = strict.provenance(path, data, profile=layout)
+        profiles = {layout.apfs: (layout.build.noctf, layout.build.revision)}
+        five_roots = (layout.apfs,)
     if record["candidate_sha256"] in profiles:
         extra = [ZLIB] if record["candidate_sha256"] in five_roots else []
         check(summary["roots"] == ["com.apple.security.AppleImage4", "com.apple.driver.AppleMobileFileIntegrity",

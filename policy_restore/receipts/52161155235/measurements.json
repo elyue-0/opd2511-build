@@ -1,0 +1,9 @@
+{
+  "map_sha256": "a0aef7f6be82d48d66d1211bcc5508b8a1ebd0aaaaa99010607eb1e30ca8ba4d",
+  "outputs": {
+    "apfs": "0ab113383b32baa458a4d354d8d8b78f0da33b8449c51ab63daec4f1938447fc",
+    "pair": "fd0e0defea45eb5c861f60776e2542f4d0973d8240c78602abbf30798f1297a9"
+  },
+  "physical_handoff": "HOLD",
+  "revision": "86ad2de0e0c33f1ba6623807ff0bdcbf68f4bf3a"
+}

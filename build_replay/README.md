@@ -35,3 +35,70 @@ The report adds `object_cache` only when the option is present. The current diag
 Apple entry import/export comparisons, GPU tables, strong/weak symbol tests and missing dependency
 analysis. The sanitizer-backed host touch tests, wrong-header and static-destructor controls always
 run directly. Hardware, kernel linking and Metal remain outside this check.
+
+## Frozen links and quick regression
+
+From the repository root run
+
+```sh
+bash build_replay/quick.sh
+bash build_replay/quick.sh --workspace
+python3 -B -m build_replay.catalog
+```
+
+The first command runs the M1, build and optical unit tests. The second adds the catalog,
+the frozen Board/Qemu label checks and recovery controls with local inputs. It also replays
+the two focused PID 1 checks when the [PID 1 trace](../pid1_trace/README.md) is present.
+That replay needs the post-checkpoint capture in addition to the two prior chains.
+A failed group sets a nonzero exit after independent groups finish. Inspect any unittest
+skips for missing optional material. There is no guest, device, CI dispatch or private-key use.
+
+The catalog checks the archived digests of the two CI link ZIPs and the separate prelink ZIP.
+It checks each log, encrypted payload, commit, result, build status, required symbols and local
+Mach-O against the receipts. It derives the full M1 source inventory from the 6,124-file B33
+patched-tree manifest and the validated Apple differential. The exact cached source checkout
+is `../m1-work/check-devices`. The older `check4` lacks the final VM and device changes.
+The 12-file ArmCpu inventory is distinct. The diagnostic source is generated in memory.
+
+| Input | Pinned local path under `../m1-work` | Intended use |
+| --- | --- | --- |
+| Ordinary standalone | `kernel/52076903323/mach.opd2511.standalone` | Threaded starts |
+| Collection | `kernel/52076903323/mach.opd2511.collection` | Chained fixup audit |
+| Pre-CTF | `stock/pair-1weyw4v7/mach.development.bcm2837.unstripped.noctf` | Matched fileset input |
+| Terminal logger | `kernel/52109868284/mach.opd2511.entrylog` | Pre-MMU diagnostic only |
+
+The unversioned kernels in the top-level `kernel/` directory are older. Collection and pre-CTF
+have identical lengths and different hashes. The catalog rejects cross-use. With only the
+artifact ZIPs and the four listed binaries, `--links-only` explicitly omits the source inventory.
+The report describes the frozen builds. Changes to the current checkout need their own review.
+
+## Apple job planning
+
+The command below models the [Apple workflow](../.github/workflows/opd2511-xnu.yml) for local
+commits without fetching, pushing, restoring a cache or dispatching a workflow.
+
+```sh
+python3 -B -m build_replay.plan --before 14ac1af --after HEAD
+python3 -B -m build_replay.plan --before 8ae7f35 --after 1505c6d --require-entrylog
+```
+
+Use the actual previous branch tip for a multi-commit push. The planner checks the recorded
+workflow and Python selection functions against the audited job. A changed selector needs
+review. The prediction assumes GitHub delivers the event and the runner provides the required
+tools. `--dispatch` models a manual run. `--require-entrylog` exits 2 if that event omits the
+logger. The logger is selected only for a push whose **last commit** changes
+`m1/diagnostic.py` or `m1/entry_log/`. A one-commit peripheral-only push omits the kernel.
+Changes solely to the B35–B42 base directories do not select this workflow.
+
+Both reports recorded Xcode 26.6 (17F113), SDK build 23F81a, Apple Clang 21.0.0,
+LLVM objcopy 20.1.8 and Python 3.14.7 on the Intel runner. The v2 key covers the B35, B36,
+B37, B39, B40, B40-intel, B41 and B42 trees, absolute runner/developer paths and version output.
+It uses historical identifiers for the format. Changes to `m1/cache.py` or `m1/provider.py`
+require an explicit compatibility review. A restored seal still needs the full input inventory
+check and separate provider handling. Local evidence establishes no live remote cache state.
+
+Across both original collection logs there are 929 CC, 129 C++ and 28 AS records **per job**,
+with matching object sets. The 23 explicitly invalidated objects all appear in those sets.
+Each standalone pass logged a relink with no object compilation. CI 52109868284 additionally
+assembled only `start.o` for entrylog. Base reuse therefore cannot be treated as a guarantee
+that the initial collection pass will compile only the 23 explicitly removed objects.

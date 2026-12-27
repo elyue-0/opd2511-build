@@ -55,7 +55,7 @@ def read_memory(g, addr, count):
     return b"".join(g.memory(addr+i,min(count-i,512)) for i in range(0,count,512))
 
 
-def follow_c(g,q,out,report,symbols,pa,base,args,buf,tree):
+def follow_c(g,q,out,report,symbols,pa,base,args,buf,tree,*,dram_size=0x40000000):
     addresses={symbols[name]:name for name in STOPS if name in symbols}
     stages=report["c_stages"]=[]
     check("_arm_vm_init" in symbols,"required symbol _arm_vm_init absent")
@@ -93,7 +93,7 @@ def follow_c(g,q,out,report,symbols,pa,base,args,buf,tree):
             check(report.get("secure_dt_input_match") and report.get("platform_args_match") and
                   "_kernel_startup_bootstrap" in stages and "_ml_parse_cpu_topology" in stages,
                   "incomplete early C evidence")
-            for key, expected in (("_gDramBase",0x40000000),("_gDramSize",0x40000000)):
+            for key, expected in (("_gDramBase",0x40000000),("_gDramSize",dram_size)):
                 if key in symbols:
                     actual=int.from_bytes(g.memory(symbols[key],8),"little")
                     check(actual==expected,"DRAM result mismatch")

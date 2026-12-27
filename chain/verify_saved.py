@@ -9,7 +9,8 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from chain.run import (check, sha, digest, validate_ebs, audit_kernel, validate_tables, load_image,
-                 ROOT, FIRMWARE, MACHINE, FW, FW_SHA256, LINK, PAGE, WINDOW, ADDR_MASK)
+                 ROOT, firmware_options, MACHINE, FW, FW_SHA256, LINK, PAGE, WINDOW, ADDR_MASK,
+                 LOW_DRAM, reservation, records)
 
 
 def verify(folder, kernel, expected):
@@ -52,10 +53,15 @@ def verify(folder, kernel, expected):
     check(image.is_relative_to((ROOT/"handoff").resolve()) and image.name=="BOOTAA64.EFI" and
           sha(image)==report["efi_sha256"],"EFI drift")
     cmd=read("args")
-    check(cmd[:len(FIRMWARE)+3]==["qemu-system-aarch64","-machine",MACHINE,*FIRMWARE] and
+    dram=report.get("guest_ram_bytes",LOW_DRAM)
+    options=firmware_options(dram)
+    display=report.get("scanout",False)
+    check(type(display) is bool and (not display or "advance" in report) and
+          (dram==LOW_DRAM or display), "unexpected scanout profile")
+    check(cmd[:len(options)+3]==["qemu-system-aarch64","-machine",MACHINE,*options] and
           cmd.count("-drive")==1 and cmd[cmd.index("-drive")+1].endswith(",id=e,readonly=on"),"VM configuration")
     base=int(meta["image_base"],16)
-    pa,args,buf=load_image(kernel.read_bytes(),meta,None,False,False)
+    pa,args,buf=load_image(kernel.read_bytes(),meta,None,False,False,dram_size=dram)
     entry=pa+int(meta["entry_va"],16)-base
     check(args==int(report["args_pa"],16) and entry==int(report["entry_pa"],16),"handoff addresses")
     blob=(folder/"boot_args.bin").read_bytes()
@@ -68,18 +74,29 @@ def verify(folder, kernel, expected):
         check(struct.unpack_from("<QI",blob,0x60)==(base+args+PAGE-pa,len(tree)) and
               digest(tree)==report["adt_va_sha256"]==read("layout")["adt_sha256"],"virtual ADT")
         platform=read("platform")
-        options=FIRMWARE.copy()
+        check(platform["ram"]==[0x40000000,dram],"guest memory mismatch")
         if "advance" in report:
             import advance
             options=advance.options(options)
-            check(blob[0x6c:0x46c]==b"-noprogress".ljust(1024,bytes(1)), "headless boot arguments")
+            if display:
+                from chain import scanout
+                scanout.verify_input(folder,blob,read("layout"),(folder/"serial.log").read_text(errors="replace"))
+            else:
+                check(blob[0x6c:0x46c]==advance.CMDLINE.ljust(1024,bytes(1)), "headless boot arguments")
         check(cmd[3:3+len(options)]==options,"clock options mismatch")
         check(platform["machine"]==MACHINE and platform["options"]==options and
               sha(folder/"virt.dtb")==platform["fdt_sha256"],"FDT")
-        host=subprocess.check_output([OUT/"host/check",folder/"boot_args.bin",folder/"qemu.adt","62500000"],text=True)
+        host=subprocess.check_output([OUT/"host/check",folder/"boot_args.bin",folder/"qemu.adt","62500000",
+                                      *([str(dram)] if dram!=LOW_DRAM else [])],text=True)
         check(host==(folder/"host-check.txt").read_text(),"XNU SecureDT test")
         buf[args-pa:args-pa+len(blob)]=blob
         buf[args+PAGE-pa:args+PAGE-pa+len(tree)]=tree
+    tail=cmd[3+len(options):]
+    check(len(tail)==8 and tail[::2]==["-drive","-device","-qmp","-gdb"] and
+          tail[3]=="virtio-blk-device,drive=e" and
+          re.fullmatch(r"if=none,format=raw,file=fat:/[^,]+/esp,id=e,readonly=on",tail[1]) and
+          all(re.fullmatch(r"unix:/[^,]+/"+s+",server=on,wait=off",opt) for s,opt in zip("qg",tail[5::2])),
+          "unexpected virtual I/O")
     check(digest(buf)==report["payload_sha256"] and buf[args-pa:args-pa+0x480]==blob,"payload")
     s=snapshot("entry")
     before=(folder/"before.bin").read_bytes()
@@ -87,6 +104,11 @@ def verify(folder, kernel, expected):
     nonce=int((image.parents[3]/"nonce").read_text())
     serial=(folder/"serial.log").read_text(errors="replace")
     values=(before,after,int(report["marker_pa"],16),nonce,entry,serial,s)
+    if any(records(after)[14:16]) or "reservation" in report or "guest_ram_bytes" in report:
+        check(report.get("reservation")==reservation(after,pa,len(buf)) and
+              report.get("guest_ram_bytes")==dram,"initial reservation drift")
+    else:
+        check(dram==LOW_DRAM, "legacy allocation cannot use high memory")
     proof=validate_ebs(*values)
     check(all(report[k]==v for k,v in proof.items()),"EBS evidence")
     bad=bytearray(after)

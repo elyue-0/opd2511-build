@@ -55,7 +55,9 @@ static void read_exact(const char *path,void *buf,size_t n){
   fclose(fp);
 }
 int main(int argc,char **argv){
-  if(argc!=4)return 1;
+  if(argc!=4 && argc!=5)return 1;
+  const uint64_t dram_size=argc==5 ? strtoull(argv[4],NULL,0) : 0x40000000ULL;
+  if(dram_size!=0x40000000ULL && dram_size!=0x100000000ULL && dram_size!=(34ULL<<30))panic("unsupported RAM size");
   boot_args a;
   read_exact(argv[1],&a,sizeof(a));
   size_t length=a.deviceTreeLength;
@@ -69,8 +71,8 @@ int main(int argc,char **argv){
   SecureDTInit(tree,length);
   DTEntry chosen=lookup("/chosen");
   lookup("/chosen/memory-map");
-  if(num(chosen,"dram-base",8)!=0x40000000 || num(chosen,"dram-size",8)!=0x40000000 ||
-     a.physBase<0x40000000 || a.physBase>0x80000000-a.memSize)panic("DRAM");
+  if(num(chosen,"dram-base",8)!=0x40000000 || num(chosen,"dram-size",8)!=dram_size ||
+     a.physBase<0x40000000 || a.physBase>0x40000000ULL+dram_size-a.memSize)panic("DRAM");
   get(chosen,"random-seed",256);
   DTEntry cpus=lookup("/cpus"),cpu;
   OpaqueDTEntryIterator iter;

@@ -28,6 +28,13 @@ PA_MASK = (1 << 48) - 1
 PAGE = 4096
 
 
+def configure_ram(size):
+    # Each lab process handles exactly one guest, with a known contiguous bank.
+    global LIMIT
+    check(size in adt.WINDOWS, "unexpected guest RAM")
+    LIMIT=RAM+size
+
+
 def options(original):
     """Keep the measured CPU and platform. Permit QEMU idle sleep with icount."""
     result = list(original)
@@ -48,19 +55,20 @@ def load_symbols(data):
         runner.STOPS = saved
 
 
-def bind(data, meta, fixture, out, info, cntfrq):
-    """Pass XNU's headless boot argument before making any guest payload."""
+def bind(data, meta, fixture, out, info, cntfrq, *, command=CMDLINE):
+    """Prepare the command line before firmware or the direct loader reads the image."""
     check(not fixture and info["options"] == options(info["options"]), "expected icount standalone")
     pa, args, buf, tree = adt.bind(data, meta, False, out, info, cntfrq)
     offset = args - pa
     # pexpert/pexpert/arm64/boot.h: CommandLine[1024] follows deviceTreeLength.
     check(not any(buf[offset+0x28:offset+0x58]) and not any(buf[offset+0x6c:offset+0x46c]),
           "expected zero video and empty command line")
-    buf[offset+0x6c:offset+0x6c+len(CMDLINE)] = CMDLINE
+    check(0<len(command)<=1024 and command.endswith(bytes(1)), "invalid command length")
+    buf[offset+0x6c:offset+0x6c+len(command)] = command
     blob = buf[offset:offset+0x480]
     (out/"boot_args.bin").write_bytes(blob)
     layout = json.loads((out/"layout.json").read_text())
-    layout.update(boot_args_sha256=digest(blob), command_line=CMDLINE[:-1].decode())
+    layout.update(boot_args_sha256=digest(blob), command_line=command[:-1].decode())
     emit(out/"layout.json", layout)
     adt.verify(out, cntfrq)
     return pa, args, buf, tree
@@ -163,7 +171,7 @@ def panic_args(regs, memory):
     return record
 
 
-def observe(g, q, out, symbols, buf, base, stage, late):
+def observe(g, q, out, symbols, buf, base, stage, late, monitor=None):
     regs = snapshot(g, q, out, stage)
     check(regs["SCTLR"] & 0x1005 == 0x1005, "MMU or caches off")
     memory = Walk(g, q, out, regs)
@@ -203,12 +211,14 @@ def observe(g, q, out, symbols, buf, base, stage, late):
         fault = {k: hex(g.read(k)) for k in ("ELR_EL1", "FAR_EL1", "ESR_EL1")}
         fault["instruction"] = memory.read(int(fault["ELR_EL1"], 16), 4, "fault").hex()
         late["fault"] = fault
+    if monitor is not None:
+        monitor.inspect(stage,memory)
     emit(out/(stage+"-translations.json"), dict(root=hex(memory.root), reads=memory.reads))
     late["stages"].append(stage)
     return regs
 
 
-def advance(g, q, out, report, symbols, pa, base, args, buf, tree):
+def advance(g, q, out, report, symbols, pa, base, args, buf, tree, *, command=CMDLINE, monitor=None):
     """Resume a stopped guest just after follow_c. Caller owns the VM and top-level status."""
     late = report["advance"] = dict(status="HOLD", stages=[], physical_handoff="HOLD",
                                     boot_demonstrated=False)
@@ -217,7 +227,7 @@ def advance(g, q, out, report, symbols, pa, base, args, buf, tree):
               report["secure_dt_input_match"] and report["platform_args_match"] and
               g.read("pc") == symbols["_arm_vm_init"], "incomplete arm_vm_init evidence")
         off = args - pa
-        check(buf[off+0x6c:off+0x46c] == CMDLINE.ljust(1024, b"\0") and
+        check(buf[off+0x6c:off+0x46c] == command.ljust(1024, b"\0") and
               buf[off+PAGE:off+PAGE+len(tree)] == tree, "wrong boot inputs")
         prior = g.read("TTBR1_EL1")
         ret = g.read("x30")
@@ -229,7 +239,7 @@ def advance(g, q, out, report, symbols, pa, base, args, buf, tree):
         while watch:
             stage = late["stop"] = runner.first_of(g, watch)
             del watch[g.read("pc")]
-            regs = observe(g, q, out, symbols, buf, base, stage, late)
+            regs = observe(g, q, out, symbols, buf, base, stage, late, monitor)
             # A handled translation fault can be part of normal VM demand paging.
             # Record the first vector and require a hardware stop after the
             # exact faulting store. No change to registers, memory or PC.
@@ -247,6 +257,8 @@ def advance(g, q, out, report, symbols, pa, base, args, buf, tree):
             if stage == "vm_return":
                 check(regs["pc"] == ret and regs["TTBR1_EL1"] != prior, "VM transition")
                 late["vm_return_verified"] = True
+                if monitor is not None:
+                    watch.update(monitor.stops)
                 watch.update({symbols[k]: k for k in EXTRA if k in symbols and
                               k not in ("_cpu_ttep", "_img4if", "_amfi")})
             if stage == "_bsd_init":

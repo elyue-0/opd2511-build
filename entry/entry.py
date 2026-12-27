@@ -19,6 +19,17 @@ from kernel_audit import audit_kernel, LINK, BLOCK, WINDOW
 from observe import QMP
 
 BASE_PA = 0x48000000
+HIGH_PA = 0x108000000
+LOW_DRAM, HIGH_DRAM, SPARSE_DRAM = 1 << 30, 4 << 30, 34 << 30
+# Test one historical address in a synthetic contiguous ArmVirt bank only.
+# This does not describe the tablet's memory topology or establish ownership.
+SPARSE_PA = 0x886000000
+WINDOWS = {LOW_DRAM: BASE_PA, HIGH_DRAM: HIGH_PA, SPARSE_DRAM: SPARSE_PA}
+
+
+def window_for(size):
+    check(size in WINDOWS,"unexpected virtual RAM size")
+    return WINDOWS[size]
 PAGE = 4096
 MASK = BLOCK - 1
 ADDR_MASK = 0x0000fffffffff000
@@ -46,9 +57,9 @@ def fixture_info(kernel):
                 status="EXTRACTED_STARTUP_FIXTURE_ONLY")
 
 
-def load_image(data, meta, out, synthetic, negative):
+def load_image(data, meta, out, synthetic, negative, *, dram_size=LOW_DRAM):
     base=int(meta["image_base"],16)
-    pa=BASE_PA + (base & MASK)
+    pa=window_for(dram_size) + (base & MASK)
     segments=[]
     p=32
     for _ in range(struct.unpack_from("<I",data,16)[0]):

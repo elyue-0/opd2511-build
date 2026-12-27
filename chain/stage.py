@@ -20,11 +20,12 @@ def replace(file, before, after):
 
 replace("probe.inc", '#include "Mode.h"', '#include "Mode.h"\n#include "load.inc"')
 replace("probe.inc", 'return Numbers("RAM_ARMED",', 'return LoadGuest(C)&&Numbers("RAM_ARMED",')
+replace("probe.inc", 'R[13]=C->FinalSp;', 'R[13]=C->FinalSp;R[14]=RESERVE_BASE;R[15]=RESERVE_BYTES;')
 replace("probe.inc", 'R[5]=(UINT64)(UINTN)RamProbe;', 'R[5]=K_ENTRY;')
 replace("probe.inc", 'DarwinEnter((UINT64)(UINTN)PROBE_ARGS(C),(UINT64)(UINTN)RamProbe,C->Allocation,B25_BYTES,0,0);',
         'DarwinEnter(K_ARGS,K_ENTRY,K_PA,K_BYTES,0,0);')
 replace("Common.c", "QEMU_RAM_PROBE_ONLY", "QEMU_GUEST_IMAGE_ONLY")
-replace("Common.c", "if(!ScreenImage(C))return;", "if(!ScreenImage(C)||!B22Cover(&C->Map,K_PA,K_WINDOW,2,FALSE))return;")
+replace("Common.c", "if(!ScreenImage(C))return;", "if(!ScreenImage(C)||!B22Cover(&C->Map,RESERVE_BASE,RESERVE_BYTES,2,FALSE))return;")
 # Pinned QEMU TCG max MIDR, observed with MRS MIDR_EL1. The board check is untouched.
 replace("../Library/Policy.c","return A->Midr==0x411fd070ULL;","return A->Midr==0x000f0510ULL;")
 replace("Common.c"," if(!Arch(&A))return EFI_UNSUPPORTED;",''' A.El=A.Midr=A.Mmfr3=A.Sctlr=A.Tcr=0;

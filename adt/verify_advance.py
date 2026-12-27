@@ -156,16 +156,28 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
               read("command")[:len(opts)+3] == ["qemu-system-aarch64", "-machine", adt.MACHINE, *opts],
               "direct VM configuration")
     # Firmware-specific EBS and EFI evidence is checked separately by chain/verify_saved.py.
-    pa, args, buf = adt.load_image(data, meta, None, False, False)
+    dram=report.get("guest_ram_bytes",adt.LOW_DRAM)
+    check(platform["ram"]==[0x40000000,dram] and
+          (firmware_verified or dram==adt.LOW_DRAM),"guest DRAM mismatch")
+    probe.configure_ram(dram)
+    pa, args, buf = adt.load_image(data, meta, None, False, False,dram_size=dram)
     base = int(meta["image_base"], 16)
     blob, tree = (folder/"boot_args.bin").read_bytes(), (folder/"qemu.adt").read_bytes()
-    check(len(blob) == 0x480 and not any(blob[0x28:0x58]) and
-          blob[0x6c:0x46c] == probe.CMDLINE.ljust(1024, b"\0") and
+    display=report.get("scanout",False)
+    if display:
+        check(firmware_verified,"display requires firmware evidence")
+        from chain import scanout
+        fb=scanout.verify_input(folder,blob,layout,(folder/"serial.log").read_text(errors="replace"))
+        vc=scanout.symbols_for(data,meta)
+    else:
+        check(not any(blob[0x28:0x58]),"unexpected video")
+    command=scanout.COMMAND if display else probe.CMDLINE
+    check(len(blob) == 0x480 and blob[0x6c:0x46c] == command.ljust(1024,bytes(1)) and
           struct.unpack_from("<QI", blob, 0x60) == (base+args+PAGE-pa, len(tree)), "boot arguments")
     check(digest(tree) == layout["adt_sha256"] == report["adt_va_sha256"] and
           digest(blob) == layout["boot_args_sha256"], "ADT or argument drift")
     host = subprocess.check_output([adt.OUT/"host/check", folder/"boot_args.bin", folder/"qemu.adt",
-                                    str(layout["cntfrq"])], text=True)
+                                    str(layout["cntfrq"]),*([str(dram)] if dram!=adt.LOW_DRAM else [])], text=True)
     check(host == (folder/"host-check.txt").read_text(), "SecureDT")
     buf[args-pa:args-pa+len(blob)] = blob
     buf[args+PAGE-pa:args+PAGE-pa+len(tree)] = tree
@@ -194,6 +206,8 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     check(len(stages)==len(set(stages)) and stages[0]=="vm_return" and
           not {"_amfi_interface_register","_bsd_init"}.intersection(stages),"stage sequence")
     stops=dict(symbols,vm_return=ret)
+    if display:
+        stops.update({k:vc[k] for k in scanout.VISIT})
     if fileset:
         check(stages[-2:]==["_img4_interface_register","_panic"] and
               "_trust_cache_runtime_init" not in stages,"unexpected KC stop")
@@ -247,6 +261,8 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
                 else:
                     check(value==0,"unexpected registration")
         if stage == "_panic":
+            if display:
+                scanout.verify_display(folder,fb,memory,vc,buf,base,stages,logs,fileset)
             negative_controls(read(stage+"-translations"), regs)
             panic = probe.panic_args(regs, memory)
             for label in (("format","kind") if fileset else ("format","file")):

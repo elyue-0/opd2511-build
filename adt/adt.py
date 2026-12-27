@@ -1,4 +1,5 @@
 """QEMU-only Apple device tree and DarwinBoot-compatible handoff layout."""
+import json
 import os
 from pathlib import Path
 import struct
@@ -11,7 +12,7 @@ ENTRY=HERE.parent/"entry"
 OUT=HERE/"out"
 OUT.mkdir(exist_ok=True)
 sys.path.insert(0,str(ENTRY))
-from entry import check, digest, emit, PAGE, WINDOW, BLOCK, LINK, load_image, fixture_info
+from entry import check, digest, emit, PAGE, WINDOW, BLOCK, LINK, load_image, fixture_info, LOW_DRAM, WINDOWS
 
 if "UNIXNU_ROOT" in os.environ:
     SCRIPTS=Path(os.environ["UNIXNU_ROOT"]).resolve()/"scripts"
@@ -48,7 +49,8 @@ def platform(out, options=OPTIONS):
     pclk=one(lambda n:n.name=="apb-pclk" and "fixed-clock" in n.strings("compatible"))
     (dram,)=registers(ram)
     dist,redist=registers(gic)
-    check(dram==(0x40000000,0x40000000) and registers(cpu)==[(0,0)],"unexpected QEMU memory or CPU")
+    expected=int(options[options.index("-m")+1])<<20
+    check(expected in WINDOWS and dram==(0x40000000,expected) and registers(cpu)==[(0,0)],"unexpected QEMU memory or CPU")
     check(dist==(0x08000000,0x10000) and redist==(0x080a0000,0xf60000),"unexpected GIC")
     check(root.strings("compatible")==["linux,dummy-virt"],"wrong platform")
     info={"qemu":subprocess.check_output([cmd[0],"-version"], text=True).splitlines()[0],
@@ -82,8 +84,8 @@ def make_tree(info, cntfrq):
 def bind(data,meta,fixture,out,info,cntfrq):
     tree=make_tree(info,cntfrq)
     base=int(meta["image_base"],16)
-    pa,args,mem=load_image(data,meta,None,fixture,False)
     dram,size=info["ram"]
+    pa,args,mem=load_image(data,meta,None,fixture,False,dram_size=size)
     check(dram<=pa and pa+WINDOW<=dram+size,"window outside QEMU RAM")
     tree_pa=args+PAGE
     end=((tree_pa+len(tree)+PAGE-1)&-PAGE)
@@ -106,6 +108,9 @@ def bind(data,meta,fixture,out,info,cntfrq):
 
 def verify(out,cntfrq):
     cmd=[OUT/"host/check",out/"boot_args.bin",out/"qemu.adt",str(cntfrq)]
+    platform_info=json.loads((out/"platform.json").read_text())
+    if platform_info["ram"][1]!=LOW_DRAM:
+        cmd.append(str(platform_info["ram"][1]))
     result=subprocess.run(cmd,capture_output=True,text=True,timeout=5)
     check(result.returncode==0 and result.stdout.startswith("XNU_SECURE_DT_HOST_PASS"),
           "SecureDT check failed: "+result.stderr)

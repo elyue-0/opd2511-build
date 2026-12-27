@@ -1,4 +1,4 @@
-"""Passive RAM observations for the local 1 GiB QEMU TCG entry lab.
+"""Passive RAM observations for the local QEMU TCG entry lab.
 
 capture() runs only while stopped. early_panic() may resume a VM stopped at
 _panic or _panic_trap_to_debugger. Clear other breakpoints first. No guest
@@ -52,7 +52,8 @@ class Memory:
         check(re.fullmatch('[a-zA-Z0-9_.-]{1,80}', stage), 'invalid stage')
         check((pa is None) == (base is None), 'supply both pa and base')
         if pa is not None:
-            check(0x40000000 <= pa <= 0x80000000 - WINDOW and base >= 0xFFFFFFE000000000,
+            check((0x40000000 <= pa <= 0x80000000 - WINDOW or
+                   0x108000000 <= pa < 0x108200000 or 0x886000000 <= pa < 0x886200000) and base >= 0xFFFFFFE000000000,
                   'unexpected QEMU RAM window')
         self.g, self.q, self.pa, self.base = g, q, pa, base
         self.out = Path(out).resolve()

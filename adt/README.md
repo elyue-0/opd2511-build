@@ -58,3 +58,34 @@ python3 -B chain/test_replay.py "$UEFI_RESULT" --kernel "$KERNEL" --sha256 "$SHA
 ```
 
 The loader copies only outer Mach-O segments. XNU performs the runtime fixups. The 16 KiB chain pages differ from the 4 KiB VM pages. During the observed run, a translation fault in IOKit resumed at the next instruction. AppleImage4 subsequently registered its interface and logged its policy. The final data abort in AppleImage4 read address zero before AMFI registration or BSD startup. The verifier checks the exception instruction, saved register arguments, page walks and RAM logs. Successful replay confirms this specific HOLD. It provides no evidence for physical EBS, panel continuity or a mounted root.
+
+## UEFI text console and high memory
+
+Use KERNEL and SHA256 from the [private matching build](../offline/README.md). Rebuild the host checker after changing the supported memory sizes. These are ArmVirt-only runs, with a read-only virtual ESP, no network or device passthrough. They stop with code 2 at the observed panic.
+
+```sh
+bash adt/build.sh "$XNU" "$UNI"
+python3 -B chain/run.py --fileset --scanout --high --kernel "$KERNEL" --sha256 "$SHA256"
+
+# A sparse virtual bank exercises one historical address with a 2 GiB host cgroup limit.
+systemd-run --user --pipe --wait --quiet -p MemoryMax=2G -p MemorySwapMax=0 \
+  --working-directory="$PWD" -- python3 -B chain/run.py --fileset --scanout \
+  --historic-pa --kernel "$KERNEL" --sha256 "$SHA256"
+```
+
+The virtual DRAM starts at 1 GiB. The default 1 GiB bank places XNU at 0x48004000. The 4 GiB and sparse 34 GiB banks use 0x108004000 and 0x886004000 respectively. Only the numerical placement of the last case comes from the intersection of four old maps. None of the three banks models the physical tablet's full memory layout.
+
+The firmware reserves both the 16 KiB prefix touched by the first bootstrap translation and the complete 256 MiB kernel window. The guest receives a GOP address and geometry from UEFI. The original ESP boot arguments have zero video fields. Stopped-guest reads verify the resulting payload before EBS and at XNU entry. The B28 tile must remain visible until XNU enables its console. The text check compares the PPM framebuffer with BGRX guest memory, kernel video metadata, the live kernel font, its text cells and message ring. The PNGs are QEMU's separate convenience captures.
+
+Set UEFI_RESULT to the directory printed by the selected run. The high memory negative controls need a capture above 4 GiB. The final two commands read local historic board data. The physical audit returns 2 for consistent evidence with hardware execution still on hold.
+
+```sh
+python3 -B chain/verify_saved.py "$UEFI_RESULT" --kernel "$KERNEL" --sha256 "$SHA256"
+python3 -B chain/test_scanout.py "$UEFI_RESULT" --kernel "$KERNEL" --sha256 "$SHA256"
+python3 -B offline/stack_abi.py "$KERNEL" --sha256 "$SHA256" --require-aligned \
+  --stock "$ORIG/kernelcache.decompressed" --evidence "$UEFI_RESULT"
+python3 -B physical/test_check.py --records "$RECORDS" --chain "$UEFI_RESULT"
+python3 -B physical/check.py --records "$RECORDS" --chain "$UEFI_RESULT"
+```
+
+The stack check matches the thread passed to machine_stack_attach and load_context. It verifies the first running stack pointer against the observed allocation and kernel globals. The old build had a 4 KiB displacement because the allocation aligned past just one of the two low guard pages. The corrected placement preserves both low guards and the high guard. The observed default stack is 16 KiB. Runtime validation covers that configuration and the first thread only. The Image4 stop persists after the alignment change.

@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT/"entry"))
-from entry import (RSP, check, digest, emit, snapshot, fixture_info, audit_kernel, load_image,
+from entry import (LOW_DRAM, HIGH_DRAM, SPARSE_DRAM, RSP, check, digest, emit, snapshot, fixture_info, audit_kernel, load_image,
                    validate_tables, BLOCK, PAGE, LINK, WINDOW, BOOTSTRAP_PAGES, ADDR_MASK)
 from observe import FW, FW_SHA256, MASK, QMP, records, sha
 
@@ -20,6 +20,16 @@ from observe import FW, FW_SHA256, MASK, QMP, records, sha
 MACHINE="virt,accel=tcg,secure=off,virtualization=off,gic-version=3"
 FIRMWARE=["-cpu","max,lpa2=off","-m","1024","-smp","1","-display","none","-monitor","none",
           "-serial","stdio","-nic","none","-no-reboot","-device","ramfb","-bios",str(FW)]
+
+
+def firmware_options(size):
+    check(size in (LOW_DRAM,HIGH_DRAM,SPARSE_DRAM),"invalid virtual bank")
+    opts=FIRMWARE.copy()
+    opts[opts.index("-m")+1]=str(size>>20)
+    if size==SPARSE_DRAM:
+        opts.extend(["-object","memory-backend-ram,id=dram,size=34G,reserve=off,prealloc=off",
+                     "-machine","memory-backend=dram"])
+    return opts
 
 
 def prepare(out, values):
@@ -48,8 +58,16 @@ def validate_ebs(pre, post, marker, nonce, entry, serial, s):
                 sctlr_entry=hex(s["SCTLR"]), tcr_entry=hex(s["TCR_EL1"]))
 
 
+def reservation(after,pa,n):
+    start,size=records(after)[14:16]
+    block_start=pa & -BLOCK
+    check(start==block_start and size==WINDOW+pa-start and
+          pa+n<=block_start+WINDOW and not size%PAGE, "reservation misses bootstrap bytes")
+    return dict(start=hex(start),size=size,initially_mapped=WINDOW,prefix=pa-start)
+
+
 def test(opt):
-    if opt.fileset:
+    if opt.fileset or opt.scanout:
         opt.advance=True
     if opt.advance:
         opt.early_log=True
@@ -69,7 +87,14 @@ def test(opt):
     out = Path(tempfile.mkdtemp(prefix="test-", dir=HERE))
     print(out,flush=True)
     emit(out/"audit.json",meta)
-    options = FIRMWARE.copy()
+    dram_size=SPARSE_DRAM if opt.historic_pa else HIGH_DRAM if opt.high else LOW_DRAM
+    if dram_size!=LOW_DRAM:
+        check(opt.scanout,"high RAM lab requires --scanout")
+    if dram_size==SPARSE_DRAM:
+        group=Path("/proc/self/cgroup").read_text().strip().split("::",1)[1]
+        cap=(Path("/sys/fs/cgroup")/group.lstrip("/")/"memory.max").read_text().strip()
+        check(cap.isdecimal() and int(cap)<=2<<30,"sparse guest requires a 2 GiB host cgroup cap")
+    options=firmware_options(dram_size)
     if opt.early_log:
         sys.path.insert(0,str(ROOT/"adt"))
         import adt
@@ -79,6 +104,7 @@ def test(opt):
         if opt.advance:
             import advance
             options=advance.options(options)
+            advance.configure_ram(dram_size)
             load_symbols=advance.load_symbols
             bind=advance.bind
         else:
@@ -89,13 +115,17 @@ def test(opt):
             symbols=load_symbols(raw)
         check(symbols.get("_arm_init")==int(meta["arm_init_va"],16),"C entry symbol")
         emit(out/"symbols.json",{k:hex(v) for k,v in symbols.items()})
-        pa,args,buf,tree=bind(raw,meta,False,out,info,62500000)
+        if opt.scanout:
+            import scanout
+            pa,args,buf,tree=bind(raw,meta,False,out,info,62500000,command=scanout.COMMAND)
+        else:
+            pa,args,buf,tree=bind(raw,meta,False,out,info,62500000)
     else:
         pa,args,buf = load_image(raw,meta,out,opt.fixture,False)
     base = int(meta["image_base"],16)
     entry,first,msr = (int(meta[k],16)-base+pa for k in ("entry_va","first_cpu_va","tcr_write_va"))
     target = int(meta["arm_init_va"],16)
-    work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=WINDOW,ARGS=args,ENTRY=entry,BYTES=len(buf)))
+    work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=WINDOW,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout)))
     nonce = int((work/"nonce").read_text())
     serial = out/"serial.log"
     with tempfile.TemporaryDirectory(dir=out) as temp:
@@ -130,11 +160,16 @@ def test(opt):
                 marker = int(address,16)
                 check(int(token,16)==nonce and "EBS_ATTEMPT_ONCE" not in log, "stale run")
                 before = q.dump(marker,out/"before.bin")
+                if opt.scanout:
+                    fb=scanout.expected(out,log,buf,args-pa)
+                    adt.verify(out,62500000)
                 loaded = temp/"loaded"
                 for stamp in ("pre-EBS","entry"):
                     if stamp=="entry": g.until(entry)
                     q.call("pmemsave",val=pa,size=len(buf),filename=str(loaded))
                     check(loaded.read_bytes()==buf,"guest payload mismatch at "+stamp)
+                    if opt.scanout:
+                        scanout.capture(q,out,fb,stamp)
                 s = snapshot(g,q,out,"entry")
                 after = q.dump(marker,out/"after.bin")
                 log = serial.read_text(errors="replace")
@@ -170,7 +205,7 @@ def test(opt):
                     proof.update(adt_va_sha256=digest(tree),uefi_used=True,boot_demonstrated=False,
                                  physical_handoff="HOLD",kernel_sha256=digest(raw))
                     try:
-                        follow_c(g,q,out,proof,symbols,pa,base,args,buf,tree)
+                        follow_c(g,q,out,proof,symbols,pa,base,args,buf,tree,dram_size=dram_size)
                         check(proof["status"]=="QEMU_XNU_ARM_VM_INIT_ENTRY_PASS","incomplete C evidence")
                         import json
                         trace=json.loads((out/"arm_vm_init-ramlog.json").read_text())
@@ -180,7 +215,14 @@ def test(opt):
                         proof["trace_events"]=events
                         proof["cntfrq_hz"]=g.read("CNTFRQ_EL0")
                         if opt.advance:
-                            late=advance.advance(g,q,out,proof,symbols,pa,base,args,buf,tree)
+                            if opt.scanout:
+                                scanout.capture(q,out,fb,"arm_vm_init")
+                            late=advance.advance(g,q,out,proof,symbols,pa,base,args,buf,tree,
+                                                 command=scanout.COMMAND if opt.scanout else advance.CMDLINE,
+                                                 monitor=scanout.Monitor(raw,meta,fb) if opt.scanout else None)
+                            if opt.scanout:
+                                scanout.capture(q,out,fb,"stop")
+                                proof["scanout"]=True
                             check(late==proof["advance"],"missing continuation report")
                     except Exception as exc:
                         proof.update(status="HOLD",reason=str(exc))
@@ -200,6 +242,8 @@ def test(opt):
                 proof["entry_status"]=proof["status"]
                 proof["status"]=late["status"]
             proof["fileset"]=opt.fileset
+            proof["guest_ram_bytes"]=dram_size
+            proof["reservation"]=reservation(after,pa,len(buf))
             proof["files"]={p.name:sha(p) for p in sorted(out.iterdir()) if p.is_file()}
             emit(out/"result.json",proof)
             print(proof.get("entry_status",proof["status"]),flush=True)
@@ -219,6 +263,10 @@ if __name__=="__main__":
     mode.add_argument("--kernel",type=Path)
     mode.add_argument("--fixture",action="store_true")
     cli.add_argument("--sha256")
+    bank=cli.add_mutually_exclusive_group()
+    bank.add_argument("--historic-pa",action="store_true",help="replay one historical address in capped sparse QEMU RAM")
+    bank.add_argument("--high",action="store_true",help="place the XNU payload above 4 GiB on ArmVirt")
+    cli.add_argument("--scanout",action="store_true",help="hand the virtual GOP to the XNU text console")
     cli.add_argument("--early-log",action="store_true",help="bind the QEMU ADT and follow standalone XNU to arm_vm_init")
     cli.add_argument("--advance",action="store_true",help="trace the headless guest past VM startup and return 2 on HOLD")
     cli.add_argument("--fileset",action="store_true",help="validate the paired KC and include --advance")

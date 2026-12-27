@@ -87,3 +87,33 @@ alone cannot establish [signed volume integrity](https://support.apple.com/guide
 These readers support only the pinned structures. Successful replay
 establishes consistency of the inspected bytes. It supplies no native
 Image4 acceptance, recovery ticket, UFS readiness, or authorization.
+
+## What the recovery traces omit
+
+All 30 App executables use decmpfs type 14. The 391-entry stock collection
+and the 18-entry recovery collection both advertise types 3, 4 and 7–12
+through the Zlib personality. Only stock also advertises type 5 through
+Dataless. Neither advertises 14. In [the XNU lookup](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/kern/decmpfs.c#L206-L259)
+an existing registration takes precedence over a personality query.
+Consequently an absent declaration leaves runtime registration unknown.
+
+Three recovery runs captured exactly indices 0–12 at five stages each.
+The checker scanned 325 pinned translation records comprising 8,889
+page spans. No read covers even part of slot 14 by virtual or physical
+address. The report retains a null for that observation. The type 4
+restore path remains independently demonstrated.
+
+```sh
+export OPD_ROOT_PATH_CAPTURES=../build-ci/chain
+python3 -B -m root_path.decoders --media "$OPD_DESKTOP_MEDIA" --chain "$OPD_ROOT_PATH_CAPTURES"
+python3 -B -m unittest -v root_path.test_decoders
+```
+
+For a later independent offline observation the function `decoders.slots`
+accepts the original `root.decompressors` record and an optional separate
+`root.decompressor14` field from the same snapshot. Each field uses the
+existing saved-translation format. The extra field must contain just
+slot 14 and share the virtual page, physical page and translation path
+of the prefix. There is no callback dereference or guest control. A
+nonzero observation could establish slot occupancy. An actual read of a
+known authenticated type 14 file would still be required to test decoding.

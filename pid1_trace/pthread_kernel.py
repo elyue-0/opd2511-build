@@ -1,4 +1,4 @@
-"""Measure dispatch metadata for syscall 366 in three original OPD2511 link products."""
+"""Measure dispatch metadata for syscall 366 in sealed OPD2511 link products."""
 import struct
 
 from . import historical as h
@@ -14,6 +14,9 @@ PRODUCTS = {
                  "08f716faee828e879e0ea7f797e2475310988c4dc8da132ffd8cd3a8a5e75f51", 26238800),
     "armvirt": (h.DEFAULT_KERNEL, *h.prelink.COMPRESSED),
 }
+# Opt-in only. Keep the three original inputs and their serialized report unchanged.
+ENFORCED = (ROOT.parent / "enforced/52137415235/mach.opd2511.standalone",
+            "cfdf60db7c5ddf056f651dfd85c1b7fff9ff85806ac883d7767d6b71b1ee7121", 26222360)
 STARTUP = "___startup_EARLY_BOOT_entry_source_pthread_bootstrap_23"
 BOOTSTRAP = "_source_pthread_bootstrap"
 TABLE = "_pthread_internal_functions"
@@ -27,7 +30,7 @@ SELECTOR = 366
 
 class Product:
     def __init__(self, role):
-        path, pin, size = PRODUCTS[role]
+        path, pin, size = ENFORCED if role == "enforced" else PRODUCTS[role]
         self.data = h.sealed(path, pin, size)
         kc = h.Mach(self.data, 0, 12) if role == "armvirt" else None
         self.member = h.Mach(self.data, kc.files[h.KERNEL][1] if kc else 0, 2)

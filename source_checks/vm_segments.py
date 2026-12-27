@@ -85,7 +85,7 @@ def geometry(data, base, limit, cd):
     return counts
 
 
-def recovery():
+def recovery(visit=None):
     from offline.root_contract.restore_code import FILES
     from root_path import graph, macho
     from root_path.volume import INIT, LOADER, open_tree
@@ -115,6 +115,8 @@ def recovery():
                      rounded(limit, LARGE) <= length, "unexpected signature geometry")
                 row = geometry(data, base, limit, cd)
                 need(row["signed_16k"] == measured["code_pages"], "slot count")
+                if visit:
+                    visit(path, sub, data.toreadonly(), limit)
                 entries.append(row)
             need(end == len(blob), "FAT trailer")
             return dict(imports=deps, slices=entries)

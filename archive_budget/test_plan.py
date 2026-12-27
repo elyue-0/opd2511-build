@@ -77,6 +77,15 @@ class PlanTests(unittest.TestCase):
         for path in ("SystemVolume", "BaseSystemVolume", "141-22106-021.dmg"):
             self.assertNotEqual(p.classify("round4/a07", path, meta()), "keep")
 
+    def test_only_fixed_public_marker_is_a_candidate(self):
+        info = meta()
+        info.st_size = 20
+        self.assertEqual(p.classify(p.M3, "nonce", info), "keep")
+        for root, name in ((p.M3, "other/nonce"), (p.ESP, "nonce"), (p.TRACE, "nonce"),
+                           (p.FIRST, "host-tests/nonce")):
+            self.assertNotEqual(p.classify(root, name, info), "keep")
+        self.assertNotEqual(p.classify(p.M3, "nonce", meta()), "keep")
+
     def test_caches_restricted_names(self):
         for path in ("__pycache__/x.pyc", ".git/HEAD", "cache/e", "a.TMP", "a.part",
                      "private/hello", "nonce", "key.p12", "image.img", "backup.apfs"):

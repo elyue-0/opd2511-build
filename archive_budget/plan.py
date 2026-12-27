@@ -24,7 +24,10 @@ VM = "vm-ywmdxtsu"
 # chain.entry_poc.locate resolves DarwinEnter against this precise OUTPUT link map.
 LINK_MAP = PE + "Opd2511B22Pkg/Application/Qemu/OUTPUT/QemuEntryLogger.map"
 TRACE = "build-ci/chain/test-6_b7wuta"
-ESP = "build-ci/handoff/run-W3ZPE8/0/esp/EFI/BOOT"
+M3 = "build-ci/handoff/run-W3ZPE8/0"
+ESP = M3 + "/esp/EFI/BOOT"
+M3_APP = M3 + "/Opd2511B22Pkg/Application"
+M3_OUT = M3 + "/" + PE + "Opd2511B22Pkg/Application/Qemu/OUTPUT"
 TRUST = "trust-evidence-26C5035r.tar.gz"
 AUX = {
     "round4/main": {
@@ -40,6 +43,9 @@ AUX = {
                    "reason-controls.json", "historical.json", "replayed-historical.json",
                    "restore-entry-geometry.log"},
     ESP: {"BOOTAA64.EFI"},
+    M3: {"nonce"},
+    M3_APP: {"Entry.S"},
+    M3_OUT: {"QemuRamWitness.map"},
 }
 RUN = {"Board.i", "Qemu.i", "Board.pe.json", "Qemu.pe.json", "build.log", "ids.json",
        "input.json", PE + "BoardEntryLogger.efi", PE + "QemuEntryLogger.efi"}
@@ -138,6 +144,10 @@ def classify(root, path, info):
     lower = {name.lower() for name in parts}
     if lower & TEMP or path.lower().endswith(TEMP_ENDINGS):
         return "cache_or_temporary"
+    # One synthetic guest marker is already public in the pinned result.json.
+    # Verify its exact bytes with m3_replay before using the proposed list.
+    if root == M3 and path == "nonce" and info.st_size == 20:
+        return "keep"
     if lower & DENY or path.lower().endswith(SUFFIXES) or not all(map(SAFE.fullmatch, parts)):
         return "restricted_or_unrecognized"
     if root in AUX:

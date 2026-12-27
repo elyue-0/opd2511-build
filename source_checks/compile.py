@@ -116,8 +116,7 @@ def extract(src, work, native):
     return link, prelink, names
 
 
-def build(src, work, native):
-    link, prelink, names = extract(src, work, native)
+def compiler_options(src, work, native, link):
     target = "arm64e-apple-ios27.0" if native else "arm64e-apple-macos26.0"
     board = "BCM2837" if native else "VMAPPLE"
     common = ["clang-22", "--target="+target, "-ffreestanding", "-Werror", "-O2",
@@ -127,6 +126,12 @@ def build(src, work, native):
     common += ["-I", str(work)]
     for inc in ("osfmk", "pexpert", "EXTERNAL_HEADERS", "bsd", "libkern", "iokit"):
         common += ["-I", str(src/inc)]
+    return common
+
+
+def build(src, work, native):
+    link, prelink, names = extract(src, work, native)
+    common = compiler_options(src, work, native, link)
 
     def cc(name, source, flags):
         args = [*common, "-MD", "-MF", name+".d", *flags, "-c", source, "-o", name+".o"]

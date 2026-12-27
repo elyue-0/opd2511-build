@@ -310,3 +310,5 @@ The sorted JSON with final LF has SHA-256 d04e795cf74bfaeba144d6d6ab97e61dd2dff5
 systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
   --working-directory="$PWD" -- python3 -B -m bootstrap_trace.alias_probe "$D" "$NEW_FOLDER" --capture
 ~~~
+
+The [cold stack source experiment](COLD_STACKS.md) now checks the proposed order with an isolated 1,052-byte XNU assembly fragment. Its normal-path measurements are separate from both the original linked runs and the independent exception probe.

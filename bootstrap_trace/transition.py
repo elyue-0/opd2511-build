@@ -51,8 +51,8 @@ def stops(plan, pa, image):
                 before_ret=tcr+0x1a8, arm_init=plan["symbols"]["_arm_init"])
 
 
-def prepare(build, placement):
-    file, sha = KERNELS[build]
+def placed(file, sha, placement):
+    """Construct one unmodified standalone payload and its empty-tree arguments."""
     plan = early.plan(file, sha)
     info = mem.inspect_kernel(file, sha)
     data = mem.sealed(file, sha)
@@ -74,15 +74,20 @@ def prepare(build, placement):
     need(base+mem.SPAN <= faults.GUEST+sparse.profile(r).dram, "RAM window")
     areas = dict(low=(off["_LowExceptionVectorBase"], VECTOR_BYTES),
                  high=(plan["symbols"]["_ExceptionVectorsBase"]-mem.LINK, VECTOR_BYTES),
-                 args=(delta, mem.ARGS_BYTES), arm_init=(off["_arm_init"], 16),
-                 enable=(plan["tcr_write_offset"]+0x170, 0x3c))
+                 args=(delta, mem.ARGS_BYTES), arm_init=(off["_arm_init"], 16))
     for stack in ("_intstack", "_excepstack"):
         start, end = off[stack], off[stack+"_top"]
         need(end-start == 16384 and start % mem.PAGE == 0 and not any(image[start:end]), "stack area")
         areas[stack] = (start, end-start)
     need(all(struct.unpack_from("<I", image, areas["low"][0]+128*i)[0] == 0x14000000
              for i in range(16)), "physical vector entries")
-    return plan, r, image, areas, stops(plan, pa, image)
+    return plan, r, image, areas
+
+
+def prepare(build, placement):
+    plan, r, image, areas = placed(*KERNELS[build], placement)
+    areas["enable"] = (plan["tcr_write_offset"]+0x170, 0x3c)
+    return plan, r, image, areas, stops(plan, r["pa"], image)
 
 
 def command(r):

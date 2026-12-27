@@ -41,3 +41,29 @@ systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
 ~~~
 
 The source-only JSON digest is 3d51165b3ad0073c7fe5b290002fc6e91f526814cc0e11c16886f87ea21afdbf. The full sorted fragment report including the final LF has SHA-256 2b27b00ee0d37d245bd0e17a466677aabe15e6117d6d10406e81fad5632ab526. Both checks consume the original caches without any CI submission.
+
+## Full standalone checks
+
+The fragment evidence above stays tied to its original kernels. The [new Apple profile](../build_replay/enforced/README.md) has a separate receipt. Its intake and three-product static audit both require --cold-stacks in a full checkout. Use the independently pinned standalone digest, build receipt digest and commit. Keep all kernels and private outputs outside Git. The following two observers use only QEMU.
+
+First, [full_stacks.py](full_stacks.py) compares the linked bytes with the independent WSL object resolved using that same link. It loads all segments without modifying instructions. Each invocation tests one high placement with empty-tree arguments and a new output directory. Use placement high or carry. Retain the report on stdout. Omit --capture to replay it from the saved files.
+
+~~~sh
+systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
+  --working-directory="$PWD" -- python3 -B -m bootstrap_trace.full_stacks \
+  "$CAPTURE" --placement "$PLACEMENT" --capture --kernel "$STANDALONE" --sha256 "$SHA256" \
+  --report "$REPORT" --report-sha256 "$REPORT_SHA256" --revision "$REVISION"
+~~~
+
+Second, [stack_switch.py](../chain/stack_switch.py) observes the standard diskless low-PA firmware run. It samples both banked stack pointers and VBAR in the same chain that supplies the virtual ADT and enters C. The firmware path and direct TCG path start with different SCTLR values. The three shared stops must agree with the regular firmware snapshots. The running observer reads both aliases after the first translation ISB, after installing high VBAR and at the C target. The offline replay checks saved registers and linked bytes. It cannot independently replay every live debugger memory read.
+
+~~~sh
+python3 -B chain/run.py --kernel "$STANDALONE" --sha256 "$SHA256" \
+  --early-log --enforced-defaults --cold-stacks
+python3 -B chain/verify_saved.py "$CHAIN" --kernel "$STANDALONE" --sha256 "$SHA256" \
+  --require-enforced-defaults --require-cold-stacks
+OPD_STACK_CHAIN="$CHAIN" OPD_STACK_KERNEL="$STANDALONE" OPD_DEFAULTS_HISTORY=1 \
+  python3 -B -Werror -m unittest -v chain.test_stack_switch chain.test_boot_defaults
+~~~
+
+These observations do not exercise the warm trampoline, actual exception delivery or Android hardware. The direct observer stops before executing arm_init. The firmware observer stops at entry to arm_vm_init.

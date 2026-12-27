@@ -13,7 +13,7 @@ from chain.run import (check, sha, digest, validate_ebs, audit_kernel, validate_
                  LOW_DRAM, reservation, records, timebase, BOOTSTRAP_PAGES)
 
 
-def verify(folder, kernel, expected, *, require_defaults=False):
+def verify(folder, kernel, expected, *, require_defaults=False, require_cold_stacks=False):
     def read(label):
         return json.loads((folder/(label+".json")).read_text())
 
@@ -26,6 +26,12 @@ def verify(folder, kernel, expected, *, require_defaults=False):
         return values
 
     report=read("result")
+    cold = require_cold_stacks or "cold_switch" in report or (folder/"cold-switch.json").exists()
+    if cold:
+        check("cold_switch" in report and (folder/"cold-switch.json").is_file()
+              and "early_enforcement" in report and "advance" not in report and not report.get("fileset"),
+              "missing or incompatible cold stack observation")
+        require_defaults = True
     defaults = require_defaults or "early_enforcement" in report or any(
         p.name.startswith("enforcement-") for p in folder.iterdir())
     if defaults:
@@ -227,6 +233,9 @@ def verify(folder, kernel, expected, *, require_defaults=False):
         events=ramlog.decode_kd(raw,trace["state"]["_kd_early_index"])
         check(events==trace["events"]==report["trace_events"] and
               events[0]["text"]=="kernel_startup_bootstrap","Kdebug")
+    if cold:
+        from chain import stack_switch
+        stack_switch.verify(folder, report, kernel, meta, pa, args, dict(first=first, tcr=b, arm_init=d))
     if defaults:
         boot_defaults.verify(folder,report,kernel,expected,base,pa,buf,required=require_defaults)
     if "advance" in report:
@@ -244,5 +253,7 @@ if __name__=="__main__":
     p.add_argument("--kernel",type=Path,required=True)
     p.add_argument("--sha256",required=True)
     p.add_argument("--require-enforced-defaults",action="store_true")
+    p.add_argument("--require-cold-stacks",action="store_true")
     args=p.parse_args()
-    verify(args.folder,args.kernel,args.sha256,require_defaults=args.require_enforced_defaults)
+    verify(args.folder,args.kernel,args.sha256,require_defaults=args.require_enforced_defaults,
+           require_cold_stacks=args.require_cold_stacks)

@@ -73,7 +73,8 @@ def fixture(normal, staged, build, placement):
     return p, r, image, areas, pcs
 
 
-def validate(p, r, pcs, regs):
+def validate(p, r, pcs, regs, *, initial_sctlr=NO_MMU):
+    need(initial_sctlr & 0x1005 == 0, "initial MMU and caches")
     need(set(regs) == set(pcs), "stop set")
     order = list(pcs)
     off = p["offsets"]
@@ -88,7 +89,7 @@ def validate(p, r, pcs, regs):
         need(row["cpsr"] & 0x3cf == (0x3c5 if sp1_active else 0x3c4), "SP selection "+name)
         if since("low_synced"):
             need(row["VBAR"] == (high if since("high_synced") else low), "vector base "+name)
-        need(row["SCTLR"] == (t.SCTLR if since("mmu_synced") else NO_MMU), "translation "+name)
+        need(row["SCTLR"] == (t.SCTLR if since("mmu_synced") else initial_sctlr), "translation "+name)
         top1 = (mem.LINK if since("exception_kva") else r["pa"])+off["_excepstack_top"]
         top0 = (mem.LINK if since("stacks_kva") else r["pa"])+off["_intstack_top"]
         if since("exception_pa"):

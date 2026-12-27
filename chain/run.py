@@ -141,6 +141,8 @@ def test(opt):
         opt.advance=True
     if opt.advance:
         opt.early_log=True
+    if opt.cold_stacks:
+        check(opt.enforced_defaults and not (opt.high or opt.historic_pa), "cold stack observation needs early defaults")
     if opt.enforced_defaults:
         check(opt.early_log and not (opt.fixture or opt.advance or opt.fileset or opt.scanout),
               "early enforcement observation requires a standalone --early-log run")
@@ -161,6 +163,9 @@ def test(opt):
     if opt.enforced_defaults:
         from chain import boot_defaults
         boot_defaults.review(kernel, kernel_digest)
+    if opt.cold_stacks:
+        from chain import stack_switch
+        stack_switch.linked.audit(raw)
     out = Path(tempfile.mkdtemp(prefix="test-", dir=HERE))
     print(out,flush=True)
     emit(out/"audit.json",meta)
@@ -213,6 +218,9 @@ def test(opt):
     target = int(meta["arm_init_va"],16)
     if opt.enforced_defaults:
         policy_words = boot_defaults.inputs(raw, kernel_digest, base, pa, buf)
+    if opt.cold_stacks:
+        switch = stack_switch.inputs(raw, meta, pa, args)
+        switch_rows = {}
     work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=window,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout),TIMING=int(profile is not None),POC=int(opt.poc_entry)))
     nonce = int((work/"nonce").read_text())
     serial = out/"serial.log"
@@ -295,7 +303,12 @@ def test(opt):
                 g.until(first)
                 a = snapshot(g,q,out,"first_cpu")
                 check(a["x0"]==args and a["TCR_EL1"]==s["TCR_EL1"], "cold path")
-                g.until(msr)
+                if opt.cold_stacks:
+                    stack_switch.sample(g, q, switch_rows, switch[2], "first")
+                    stack_switch.advance(g, q, switch_rows, switch, "tcr", buf)
+                    stack_switch.sample(g, q, switch_rows, switch[2], "tcr")
+                else:
+                    g.until(msr)
                 b = snapshot(g,q,out,"before_tcr")
                 check(b["x1"]==int(meta["boot_tcr"],16) and b["x20"]==args and b["x21"]==b["x26"]==0 and
                       b["x22"]==LINK and b["x23"]==pa+LINK-base and b["x24"]==window-(LINK-base) and
@@ -309,8 +322,14 @@ def test(opt):
                 check(root%PAGE==0 and pa<=root<=args-size,"table range")
                 q.call("pmemsave",val=root,size=size,filename=str(out/"bootstrap.bin"))
                 proof.update(validate_tables((out/"bootstrap.bin").read_bytes(),root,b["x23"],b["x24"],window=window))
-                g.until(target)
+                if opt.cold_stacks:
+                    stack_switch.advance(g, q, switch_rows, switch, "arm_init", buf)
+                else:
+                    g.until(target)
                 d = snapshot(g,q,out,"arm_init_target")
+                if opt.cold_stacks:
+                    proof["cold_switch"] = stack_switch.finish(g, q, switch_rows, switch, buf, out,
+                                                              dict(first=a, tcr=b, arm_init=d))
                 kva=args+base-pa
                 check(d["x0"]==kva and d["SCTLR"]&0x1005==0x1005 and d["TCR_EL1"]==c["TCR_EL1"] and
                       d["TTBR0_EL1"]&ADDR_MASK==root and d["TTBR1_EL1"]&ADDR_MASK==root+PAGE and
@@ -451,6 +470,7 @@ if __name__=="__main__":
     cli.add_argument("--apfs-probe", action="store_true", help="request the existing DEVELOPMENT APFS registration probe")
     cli.add_argument("--root-trace", action="store_true", help="follow the diskless guest to root lookup")
     cli.add_argument("--cpu-trace", action="store_true", help="record ArmCpu service calls and first returns")
+    cli.add_argument("--cold-stacks", action="store_true", help="observe the reviewed delayed SP and VBAR path")
     cli.add_argument("--enforced-defaults", action="store_true",
                      help="read the three strict initializers at two early standalone C stops")
     cli.add_argument("--page-trace", action="store_true", help="sample XNU TEXT protections at VM finalization")

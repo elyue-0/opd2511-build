@@ -1,4 +1,5 @@
 """Offline controls with synthetic metadata only."""
+from dataclasses import replace
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -16,8 +17,9 @@ def digest(data):
     return sha256(data).hexdigest()
 
 
-def metadata():
-    tmp = replay.OLD + "/" + replay.TRACE + "/tmpjcqa69su"
+def metadata(*, startup=False):
+    run = replay.capture(startup)
+    tmp = f"{replay.OLD}/{run.trace}/{run.temporary}"
     fw = replay.OLD + "/" + replay.FW
     args = replay.encode(["qemu-system-aarch64", "-bios", fw, "-drive",
                           f"if=none,format=raw,file={tmp}/esp.raw,id=e,readonly=on",
@@ -26,8 +28,8 @@ def metadata():
     platform = replay.encode({"options": ["-bios", fw]})
     result = replay.encode({
         "files": {"args.json": digest(args), "platform.json": digest(platform)},
-        "efi_image": replay.OLD + "/" + replay.EFI,
-        "efi_sha256": replay.PINS[replay.EFI], "kernel_sha256": replay.PINS[replay.KERNEL],
+        "efi_image": replay.OLD + "/" + run.efi,
+        "efi_sha256": run.pins[run.efi], "kernel_sha256": replay.PINS[replay.KERNEL],
         "firmware_sha256": replay.PINS[replay.FW], "boot_demonstrated": False,
     })
     return result, args, platform
@@ -113,6 +115,88 @@ class RelocationTests(unittest.TestCase):
                 cmd = [sys.executable, "-I", "-B", "-c", replay._OBSERVE, str(old), str(local), str(script)]
                 proc = subprocess.run(cmd, cwd=root, capture_output=True)
                 self.assertEqual(proc.returncode == 0, success)
+
+
+class StartupTests(unittest.TestCase):
+    def test_independent_profiles_with_ten_shared_dependencies(self):
+        legacy, new = replay.capture(False), replay.capture(True)
+        self.assertEqual((legacy.trace_files, new.trace_files), (669, 716))
+        self.assertEqual((len(legacy.pins), len(new.pins)), (14, 14))
+        common = legacy.pins.keys() & new.pins.keys()
+        self.assertEqual(len(common), 10)
+        self.assertTrue(all(legacy.pins[k] == new.pins[k] for k in common))
+        self.assertEqual({k.removeprefix(new.handoff) for k in new.pins.keys()-common},
+                         {replay.EFI_SUFFIX, replay.SOURCE_SUFFIX, replay.MAP_SUFFIX, "/nonce"})
+        self.assertNotEqual(legacy.pins[legacy.efi], new.pins[new.efi])
+        self.assertNotEqual(legacy.report, new.report)
+
+    def test_only_selected_efi_and_scratch_are_rebound(self):
+        raw, argv, platform = metadata(startup=True)
+        root = Path("/var/tmp/startup")
+        run = replay.capture(True)
+        with patch.object(replay, "STARTUP_REPORT", digest(raw)):
+            moved = replay.project(raw, argv, platform, root, startup=True)
+            self.assertEqual(json.loads(moved["result.json"])["efi_image"], str(root/run.efi))
+            self.assertIn(str(root/run.trace/run.temporary).encode(), moved["args.json"])
+            self.assertNotIn(replay.OLD.encode(), b"".join(moved.values()))
+            with self.assertRaises(ValueError):
+                replay.project(raw, argv, platform, root)
+        legacy, old_args, _ = metadata()
+        for name in ("efi_image", "efi_sha256", "args.json"):
+            report = json.loads(raw)
+            args = argv
+            if name == "args.json":
+                args = old_args
+                report["files"][name] = digest(args)
+            else:
+                report[name] = json.loads(legacy)[name]
+            mixed = replay.encode(report)
+            with (self.subTest(name=name), patch.object(replay, "STARTUP_REPORT", digest(mixed)),
+                  self.assertRaises(ValueError)):
+                replay.project(mixed, args, platform, root, startup=True)
+
+    def test_small_inventory_no_fallback_or_glob(self):
+        run = replay.capture(True)
+        marker = 10**19 + 7
+        trace = {"files": {"stage.bin": digest(b"sample")}, "nonce": hex(marker),
+                 "startup_trace": {"stops": dict.fromkeys(range(15)), "device_tree_changed": False,
+                                   "supplied_cache": False}}
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            folder = root/run.trace
+            folder.mkdir(parents=True)
+            (folder/"stage.bin").write_bytes(b"sample")
+            data = replay.encode(trace)
+            (folder/"result.json").write_bytes(data)
+            pins = {}
+            for path in run.pins:
+                if path.startswith(run.handoff + "/"):
+                    content = str(marker).encode() if path.endswith("/nonce") else path.encode()
+                    (root/path).parent.mkdir(parents=True, exist_ok=True)
+                    (root/path).write_bytes(content)
+                    pins[path] = digest(content)
+            (root/run.handoff/"unrelated").write_bytes(b"excluded")
+            small = replace(run, trace_files=2, pins=pins, report=digest(data))
+            with patch.object(replay, "capture", return_value=small):
+                _, got = replay.checked_delta(root, startup=True)
+                self.assertEqual(set(got), set(pins) | {run.trace+"/stage.bin", run.trace+"/result.json"})
+                extra = folder/"unknown.bin"
+                extra.write_bytes(b"extra")
+                with self.assertRaisesRegex(ValueError, "inventory"):
+                    replay.checked_delta(root, startup=True)
+                extra.unlink()
+                (root/run.efi).write_bytes(b"wrong image")
+                with self.assertRaisesRegex(ValueError, "input drift"):
+                    replay.checked_delta(root, startup=True)
+                (root/run.efi).unlink()
+                with self.assertRaises(FileNotFoundError):
+                    replay.checked_delta(root, startup=True)
+            trace["startup_trace"]["device_tree_changed"] = True
+            changed = replay.encode(trace)
+            (folder/"result.json").write_bytes(changed)
+            with patch.object(replay, "capture", return_value=replace(small, report=digest(changed))):
+                with self.assertRaisesRegex(ValueError, "startup observation"):
+                    replay.checked_delta(root, startup=True)
 
 
 if __name__ == "__main__":

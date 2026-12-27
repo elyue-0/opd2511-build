@@ -1,0 +1,23 @@
+{
+  "IOHIDFamily": "e31e90a24c27ad6cbe981650d12a1a4124065b03",
+  "IOGraphics": "76285384ff0ce63965a21b8023bf6d7e447fcc19",
+  "ShengHidInput": "57ad33add7ec79c129c0c657307e009c2f09ff3a",
+  "blobs": {
+    "IOKit/graphics/IOGraphicsTypes.h": "6a4e9b3b3674cd43e05eba48d853741307bc05d3",
+    "IOKit/hid/IOHIDDevice.h": "3da2c05433058ed56c6024c54f31f361c2f5df73",
+    "IOKit/hid/IOHIDDeviceKeys.h": "40d68c024718aaa8ac74bddcec97075809423038",
+    "IOKit/hid/IOHIDDeviceTypes.h": "614af0528c3ae6a82def2bc2a6c7e50babd87cf2",
+    "IOKit/hid/IOHIDEventServiceKeys.h": "2376bb7901368ae5a3e9c88e1e75307a7da5f8cf",
+    "IOKit/hid/IOHIDEventServiceKeys_Private.h": "cf4790567e4c464bc9b60553aa57d316a0837352",
+    "IOKit/hid/IOHIDKeys.h": "e964b6ce5806fce3b3d776bee555ea96212cfabf",
+    "IOKit/hid/IOHIDPrivateKeys.h": "d411d309066167b0b7740c46c3e72b8638d00d1d",
+    "IOKit/hid/IOHIDProperties.h": "a673a32b8900114ab1026f3aaaf130855a8aa5cd",
+    "IOKit/hid/IOHIDTimeSyncKeys.h": "e308bc6b5b20af707508b64a220dea0ff5d70e80",
+    "IOKit/hid/IOHIDUsageTables.h": "995d8e7d1ff0b164f6a36c0f31c5c5b77c4c1d4c",
+    "IOKit/hidsystem/IOHIDDescriptorParser.h": "c569d67965f67387d153676df9c882edfb0dd98e",
+    "IOKit/hidsystem/IOHIDParameter.h": "6bec8a1462e5a2d4a9eec4d1707f98fa17f2b09e",
+    "IOKit/hidsystem/IOHIDTypes.h": "c665f9b32eaf1eba053bfe8dfcd9b0f095f0315c",
+    "IOKit/hidsystem/IOLLEvent.h": "0a72a4e100be5aa297bc04d698e46e3abbdfde85",
+    "NativeHidInput.cpp": "3fd7633bef5953c4d3e92f6c265c095529d12a13"
+  }
+}

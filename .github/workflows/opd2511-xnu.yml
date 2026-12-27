@@ -115,7 +115,8 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/b40-intel-orchestration"
           {
-            git ls-tree HEAD b35 b36 b37 b39 b40 b40-intel b41 b42 m1/cache.py
+            git ls-tree HEAD b35 b36 b37 b39 b40 b40-intel b41 b42
+            printf "100644 blob 0a8206793203a700e2e79c6c34978be8e987c17a\tm1/cache.py\n"
             echo "$RUNNER_TEMP $DEVELOPER_DIR"
             xcodebuild -version
             xcrun --sdk iphoneos --show-sdk-build-version
@@ -123,7 +124,9 @@ jobs:
             llvm-objcopy --version
             python3 --version
           } | tee "$RUNNER_TEMP/base-inputs"
-          echo "key=opd-base-v1-$(shasum -a 256 "$RUNNER_TEMP/base-inputs" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          hash=$(shasum -a 256 "$RUNNER_TEMP/base-inputs" | cut -d' ' -f1)
+          echo "old=opd-base-v1-$hash" >> "$GITHUB_OUTPUT"
+          echo "key=opd-base-v2-$hash-$(git rev-parse HEAD:m1/cache.py)-$(git rev-parse HEAD:m1/provider.py)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         id: cache
         with:
@@ -131,19 +134,34 @@ jobs:
           path: |
             ${{ runner.temp }}/b40-intel-work
             ${{ runner.temp }}/b40-intel-work.json
-      - name: Build and seal the pinned XNU objects, providers and UFS composite
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+        id: migrate
+        if: steps.cache.outputs.cache-hit != 'true'
+        with:
+          key: ${{ steps.base.outputs.old }}
+          path: |
+            ${{ runner.temp }}/b40-intel-work
+            ${{ runner.temp }}/b40-intel-work.json
+      - name: Build cold or migrate the verified base
         if: steps.cache.outputs.cache-hit != 'true'
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/b40-intel-derivative"
           rd="$RUNNER_TEMP/b40-intel-work"
-          summary="$RUNNER_TEMP/bootstrap-summary.log"
-          python3 -u b35/bootstrap.py "$rd" 2>&1 | tee "$summary"
-          PYTHONPATH=b42 python3 -c 'import native; native.derive_provider()'
-          python3 -u b36/providers-b42.py "$rd" "$summary"
-          python3 -u b39/storage.py "$rd"
-          python3 "$RUNNER_TEMP/b40-intel-orchestration/m1/cache.py" seal "$rd" "${{ steps.base.outputs.key }}"
+          src="$RUNNER_TEMP/b40-intel-orchestration/m1"
+          if [[ "${{ steps.migrate.outputs.cache-hit }}" == true ]]; then
+            python3 "$src/cache.py" verify "$rd" "${{ steps.base.outputs.old }}"
+            mv "$rd.json" "$RUNNER_TEMP/old.json"
+          else
+            summary="$RUNNER_TEMP/bootstrap-summary.log"
+            python3 -u b35/bootstrap.py "$rd" 2>&1 | tee "$summary"
+            PYTHONPATH=b42 python3 -c 'import native; native.derive_provider()'
+            python3 -u b36/providers-b42.py "$rd" "$summary"
+            python3 -u b39/storage.py "$rd"
+          fi
+          python3 "$src/provider.py" "$rd" detach
+          python3 "$src/cache.py" seal "$rd" "${{ steps.base.outputs.key }}"
       - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
         if: steps.cache.outputs.cache-hit != 'true'
         with:
@@ -151,9 +169,33 @@ jobs:
           path: |
             ${{ runner.temp }}/b40-intel-work
             ${{ runner.temp }}/b40-intel-work.json
-      - name: Check base integrity before relink
+      - name: Verify restored inputs and supply the local provider
         shell: bash
         run: |
           set -euo pipefail
-          python3 "$RUNNER_TEMP/b40-intel-orchestration/m1/cache.py" verify "$RUNNER_TEMP/b40-intel-work" "${{ steps.base.outputs.key }}"
-          echo "Base verified. Kernel link and physical handoff remain pending."
+          cd "$RUNNER_TEMP/b40-intel-orchestration/m1"
+          rd="$RUNNER_TEMP/b40-intel-work"
+          python3 cache.py verify "$rd" "${{ steps.base.outputs.key }}"
+          if [[ "${{ steps.cache.outputs.cache-hit }}" == true ]]; then
+            python3 provider.py "$rd" rebuild
+          else
+            python3 provider.py "$rd" attach
+          fi
+      - name: Link and audit diskless XNU
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/b40-intel-orchestration/m1"
+          python3 -B -m unittest -v
+          python3 -Bu link.py "$RUNNER_TEMP/b40-intel-work" "$RUNNER_TEMP/m1-evidence"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always()
+        with:
+          name: opd2511-link-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/m1-evidence/*.log
+            ${{ runner.temp }}/m1-evidence/*.json
+            ${{ runner.temp }}/m1-evidence/*.der
+            ${{ runner.temp }}/base-inputs
+          if-no-files-found: warn
+          retention-days: 7

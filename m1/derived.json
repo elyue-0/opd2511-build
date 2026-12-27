@@ -1,0 +1,18 @@
+{
+  "armcpu_blob": "66847fd06d4241d0292007c780f4c15f235e66be",
+  "source_changes": {
+    "bsd/kern/bsd_init.c": "d204162174eb22df967aef18177a13d92fdd0fa1b3f9b2bc0acdb142c70cadbe",
+    "bsd/kern/kern_exec.c": "205bbc24342f79e896447b75396e402b2bf821bf95f64187242ae5f5d48b5b01",
+    "bsd/kern/kern_exit.c": "8572420f1394ee915fb44f554aa18a7c80e85d79793dcb30e40db34fcc96a501",
+    "bsd/kern/kern_shutdown.c": "0059e8e03df1798c355385ec8afb850d030d4ceed0beb5cdc1a11c094df6c822",
+    "bsd/vfs/vfs_syscalls.c": "caef525c94055469d9341bfe14e8dcf508e70e4855a92842b9aafdf50f484612",
+    "iokit/Kernel/IOPMrootDomain.cpp": "91a54179f37e1ecb2c400fb6cc57e122cc6faf7908e7c5cda7377877ee99da12",
+    "osfmk/arm/pmap/pmap.c": "33dab402ad052edcfa5647b8c8c3401b875306048f0c93f250757eec6d3c2c39",
+    "osfmk/arm64/sleh.c": "7e7560b3d0e666847c1167b83fe83da686ab171e0f48df9574db97f81e569402",
+    "osfmk/arm64/start.s": "5cb1e85de4a7eede67a95141fff018917522b389ef223e5cee8b1084ec757032",
+    "osfmk/console/serial_console.c": "66c1d4c709836891be5fd6cc858cab400ad627a02591b45369024cdc43b45c36",
+    "osfmk/kern/debug.c": "fd749f59d773dac9cb95f8183ff9dece13f2ae2888f5da6f2efd9197acc9e5b0",
+    "osfmk/kern/startup.c": "c4f226c70e0ae819609e56837298f071c979a22fe8d71986c4c06f8de11bdcc2",
+    "pexpert/arm/pe_kprintf.c": "eeccc8a8d5052797656096dac59ae77f89adc270fc4e538c4bb9d57ff2bc4717"
+  }
+}

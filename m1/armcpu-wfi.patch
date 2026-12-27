@@ -1,0 +1,78 @@
+diff --git a/ArmCpu.cpp b/ArmCpu.cpp
+index 3f78b2d00191caee878df2af02e08b85b3d00cdc..66847fd06d4241d0292007c780f4c15f235e66be 100644
+--- a/ArmCpu.cpp
++++ b/ArmCpu.cpp
+@@ -70,6 +70,12 @@ volatile uint32_t armcpu_sleep_deep[ARMCPU_SLEEP_DEEP_SLOTS];
+ }
+ // The board XNU patch's hook in ml_arm_sleep (osfmk/arm64/cpu.c): called on each core on its way to sleep, the boot core last.
+ extern "C" void (*arm64_platform_sleep_hook) (boolean_t boot_cpu) __attribute__((weak_import));
++// OPD2511 uses the XNU WFI path. PSCI idle needs matching kernel idle
++// callbacks and board display/scheduler policy, separate from platform sleep.
++#ifndef ARMCPU_HAS_PSCI_IDLE_HOOKS
++#define ARMCPU_HAS_PSCI_IDLE_HOOKS 0
++#endif
++#if ARMCPU_HAS_PSCI_IDLE_HOOKS
+ extern "C" boolean_t (*arm64_platform_idle_enter_hook) (cpu_id_t cpu_id, boolean_t no_local_timer,
+                                                         boolean_t (*migrate_local_timers) (void)) __attribute__((weak_import));
+ extern "C" void (*arm64_platform_idle_resume_hook) (cpu_id_t cpu_id) __attribute__((weak_import));
+@@ -77,6 +83,7 @@ extern "C" volatile uint32_t native_legacy_panel_off __attribute__((weak_import)
+ extern "C" volatile uint32_t native_external_display_active __attribute__((weak_import));
+ extern "C" volatile uint32_t sheng_system_sleeping __attribute__((weak_import));
+ extern "C" bool sheng_sched_has_active_gpu_render (void) __attribute__((weak_import));
++#endif
+ extern "C" void ml_arm_sleep (void) __attribute__ ((noreturn));
+ extern "C" boolean_t ml_is_quiescing (void);
+ // osfmk/arm/model_dep.c: nonzero while a debugger rendezvous (DebuggerXCallEnter, every stackshot and panic) is open; set before
+@@ -143,7 +150,9 @@ static struct ArmcpuSleepDeepContext *gSleepDeep = nullptr;
+ static volatile uint32_t gSleepDeepPending = 0;
+ // Opt-in PSCI CPU_SUSPEND idle core power-down (boot-arg armcpu-psci-idle=1|2|3|4; ArmCpuPsciIdle.h).
+ static bool gPsciIdleInstalled = false;
++#if ARMCPU_HAS_PSCI_IDLE_HOOKS
+ static bool gPsciIdleHvc = false;
++#endif
+ static volatile uint32_t gPsciIdleMode = ARMCPU_PSCI_MODE_OFF;
+ static volatile uint32_t gPsciIdleReady = 0;
+ static volatile uint32_t gPsciParkedMask = 0;
+@@ -181,8 +190,10 @@ class ArmCpu : public IOCPU {
+   void interrupt (void);
+   static void dispatch (void *target, void *, void *, int);
+   static void idleNotify (cpu_id_t cpu, boolean_t enter, uint64_t *timeout);
++#if ARMCPU_HAS_PSCI_IDLE_HOOKS
+   static boolean_t psciIdleEnter (cpu_id_t cpu, boolean_t noLocalTimer, boolean_t (*migrateLocalTimers) (void));
+   static void psciIdleResume (cpu_id_t cpu);
++#endif
+   void restoreGicAfterPowerdown (uint64_t *rewakes);
+   void sleepDeepFinish (void);
+ public:
+@@ -741,6 +752,7 @@ bool ArmCpu::start (IOService *provider)
+         }
+       }
+     }
++#if ARMCPU_HAS_PSCI_IDLE_HOOKS
+     unsigned psciIdle = 0;
+     PE_parse_boot_argn ("armcpu-psci-idle", &psciIdle, sizeof (psciIdle));
+     if (psciIdle > ARMCPU_PSCI_MODE_MAX) { psciIdle = ARMCPU_PSCI_MODE_MAX; }
+@@ -759,6 +771,7 @@ bool ArmCpu::start (IOService *provider)
+         arm64_platform_idle_resume_hook = &ArmCpu::psciIdleResume;
+       }
+     }
++#endif
+   }
+   cpuName = OSSymbol::withCStringNoCopy ("ARM architectural boot CPU");
+   if (cpuName == nullptr) { return false; }
+@@ -1179,6 +1192,7 @@ static void psciDebugWake (uint32_t self)
+                                 gCounterHz * ARMCPU_PSCI_DEBUG_REKICK_US / 1000000ULL, &ops);
+ }
+ 
++#if ARMCPU_HAS_PSCI_IDLE_HOOKS
+ boolean_t ArmCpu::psciIdleEnter (cpu_id_t cpu, boolean_t noLocalTimer, boolean_t (*migrateLocalTimers) (void))
+ {
+   ArmCpu *self = static_cast<ArmCpu *> (cpu);
+@@ -1246,6 +1260,7 @@ void ArmCpu::psciIdleResume (cpu_id_t cpu)
+   self->restoreGicAfterPowerdown (&rewakes);
+   pc.gicr_rewakes = rewakes;
+ }
++#endif
+ 
+ // A core back through the reset vector after a PSCI power-down: its redistributor awake with SGIs and PPIs on, and its CPU interface on.
+ void ArmCpu::restoreGicAfterPowerdown (uint64_t *rewakes)

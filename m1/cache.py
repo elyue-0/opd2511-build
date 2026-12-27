@@ -24,7 +24,7 @@ def inventory(root):
                 raise ValueError(rel)
 
 
-def check(root):
+def check(root, legacy):
     report = json.loads((root / "b36-result.json").read_text())
     base = report["baseline"]
     if (base["link_objects"], base["link_missing"], base["macos_target"]) != (1086, 0, True):
@@ -35,7 +35,14 @@ def check(root):
         raise RuntimeError("incomplete link.filelist")
     if (obj / "mach.development.bcm2837.unstripped").exists():
         raise RuntimeError("stale kernel")
-    for key in ("ArmCpu", "ArmDTPlatform", "libpthread", "corecrypto-namespace"):
+    providers = ["ArmCpu", "ArmDTPlatform", "libpthread"]
+    if legacy:
+        providers.append("corecrypto-namespace")
+    else:
+        for folder in ("refer", "build"):
+            if (root / "unixnu" / folder / "corecrypto-2023").exists():
+                raise RuntimeError("provider must be detached")
+    for key in providers:
         item = report["providers"][key]
         if item["status"] != "PASS" or digest(root / "unixnu" / item["path"]) != item["sha256"]:
             raise RuntimeError(key)
@@ -46,7 +53,7 @@ def check(root):
 
 def main(command, root, key):
     root = Path(root).resolve()
-    check(root)
+    check(root, key.startswith("opd-base-v1-"))
     seal = root.with_suffix(".json")
     data = {"key": key, "root": str(root), "files": dict(inventory(root))}
     if command == "seal":

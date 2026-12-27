@@ -40,7 +40,7 @@ def census(tree):
                 files=sizes[stat.S_IFREG], dyld_shared_cache_names=matches)
 
 
-def segments(blob, starts, limit, tables):
+def page_starts(blob, starts, limit, tables):
     """Read only chained-start tables. Never load or interpret a fixup target."""
     check(28 <= starts <= limit - 4 <= len(blob) - 4, "starts extent")
     count, = struct.unpack_from("<I", blob, starts)
@@ -48,8 +48,8 @@ def segments(blob, starts, limit, tables):
     vm0, = [vm for name, vm, *_ in tables if name == b"__TEXT"]
     offsets = struct.unpack_from(f"<{count}I", blob, starts+4)
     last = starts + 4 + count*4
-    pages = active = spans = 0
-    for (_, vm, memsz, filesz), delta in zip(tables, offsets, strict=True):
+    pages = {}
+    for (name, vm, memsz, filesz, off), delta in zip(tables, offsets, strict=True):
         if delta == 0:
             continue
         begin = starts + delta
@@ -60,13 +60,20 @@ def segments(blob, starts, limit, tables):
               "chained segment geometry")
         check(vm0+seg == vm and seg % page == 0 and 0 < n*page <= min(memsz, filesz),
               "segment backing")
-        for location in struct.unpack_from(f"<{n}H", blob, begin+22):
+        locations = struct.unpack_from(f"<{n}H", blob, begin+22)
+        for location in locations:
             if location != 0xffff:
                 check(location <= page-8 and location % 8 == 0, "page start")
-                active += 1
-        pages += n
-        spans += 1
-    return dict(segments=spans, pages=pages, pages_with_starts=active)
+        check(name not in pages and off % page == 0, "segment identity or alignment")
+        pages[name] = (off, locations)
+    return pages
+
+
+def segments(blob, starts, limit, tables):
+    pages = page_starts(blob, starts, limit, tables)
+    all_starts = [v for _, locations in pages.values() for v in locations]
+    return dict(segments=len(pages), pages=len(all_starts),
+                pages_with_starts=sum(v != 0xffff for v in all_starts))
 
 
 def metadata(raw, path):
@@ -83,7 +90,7 @@ def metadata(raw, path):
         if cmd == 0x19:
             name, vm, memsz, off, filesz = struct.unpack_from("<16s4Q", data, pos+8)
             check(off + filesz <= len(data), "segment file size")
-            tables.append((name.rstrip(b"\0"), vm, memsz, filesz))
+            tables.append((name.rstrip(b"\0"), vm, memsz, filesz, off))
         elif cmd == 0x80000034:
             check(length == 16, "chained command")
             headers.append(struct.unpack_from("<II", data, pos+8))

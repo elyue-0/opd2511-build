@@ -1,5 +1,7 @@
 # PID 1 failure evidence on ArmVirt
 
+The [recovery fixup inventory](DYLD_PAGES.md) extends the import-name and page geometry checks with a read-only slot comparison.
+
 Run from this repository in WSL with the original or restored inputs.
 
 ```sh

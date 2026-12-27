@@ -147,7 +147,7 @@ def search(libs, target, name, seen=None):
     return None
 
 
-def libraries(tree, media):
+def libraries(tree, media, *, visit_required=None):
     raw = canonical.customer.trust.read(media/"review-full.json", 1 << 20, canonical.RESTORE)
     doc = json.loads(raw)
     check(doc["volume"]["sha256"] == volume.SHA and doc["build"] == "26C5035r", "receipt scope")
@@ -165,7 +165,10 @@ def libraries(tree, media):
             config.update(config_sha256=pins["config_sha256"], system_roots=settings["SystemRoots"],
                           boot_items=len(settings["Boot"]), active_configuration=None,
                           external={login.CONFIG: login.recovery_path(tree, login.CONFIG)})
-        return inspect(data, path, row)
+        lib = inspect(data, path, row)
+        if visit_required is not None and path in paths:
+            visit_required(path, data, lib)
+        return lib
 
     libs = {path: read(path, row) for path, row in paths.items()}
     outside = doc["images"][COMBINE]

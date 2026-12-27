@@ -45,6 +45,29 @@ that an interrupted update was never visible. Treat unclear or missing
 frames as incomplete evidence. The dark/blur and perspective tests use
 in-memory sampling functions on real guest frames.
 
+## Photographic limits
+
+A photo must resolve the blue locator and the whole border in one exposure.
+Each sampled payload module must be gray within a spread of 95 levels
+(exclusive). The reader requires at least 19 dark and 19 light modules.
+It uses the median per channel of each group as black and white references.
+All three channels need a separation of at least 75 levels on an 8-bit scale.
+Each border or locator sample must have at least 48 levels of chroma.
+Both the hue and the channels normalized to the same tile's black and white
+must match the same palette entry within 0.20 per channel. Clipping, heavy
+color casts, blur and uneven lighting may render a photo unreadable. The
+thresholds apply to the decoder. Physical camera performance is unmeasured.
+
+Both green and violet carry the same payload. Mixing 57% green with 43%
+violet gives a border near RGB (76,145,146) whose hue alone resembles cyan.
+The sampled reader now rejects that combination against the tile's own
+contrast. Regression tests sweep the archived frames at one-percent steps
+in code values, with a power-law blend and under a simulated color cast.
+A blend near an endpoint may still look like that endpoint. Treat mixed or
+uncertain frames as inconclusive even if a marker is readable. The reader
+cannot determine exposure time, prove a firmware return or distinguish a
+stopped display from a stopped CPU.
+
 The test archives default to run-FemzbjAV and run-w0aQkyIj under the local
 m1-work directory. Set LADDER_VM and LADDER_TWIN to other reviewed run
 directories for the same layouts. Tests validate capture hashes against

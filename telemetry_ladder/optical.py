@@ -65,13 +65,18 @@ def exact_grid(sample, left, top):
     return grid
 
 
-def chroma(rgb):
+def chroma(rgb, black=(0,0,0), white=(255,255,255)):
     floor = min(rgb)
     span = max(rgb) - floor
     require(span >= 48, "insufficient border chroma")
-    # Offset and exposure invariant. No nearest-color fallback in the gaps.
+    # Hue alone aliases a green/violet exposure blend to cyan. Also require
+    # each channel to match the palette on the tile's own black/white scale.
+    # Keep the original hue rejection, including the gaps between colors.
+    require(all(hi-lo >= 75 for lo,hi in zip(black,white)), "weak color reference")
+    relative = [(v-lo)/(hi-lo) for v,lo,hi in zip(rgb,black,white)]
     hits = [name for name, color in PALETTE.items()
-            if max(abs((v-floor)/span - c/255) for v,c in zip(rgb, color)) <= 0.20]
+            if max(abs((v-floor)/span - c/255) for v,c in zip(rgb, color)) <= 0.20
+            and max(abs(v-c/255) for v,c in zip(relative,color)) <= 0.20]
     require(len(hits) == 1, "uncertain border color")
     return hits[0]
 
@@ -82,7 +87,7 @@ def sampled_grid(w, h, sample, quad):
     require(x1-x0 > abs(y1-y0) and x2-x3 > abs(y2-y3) and
             y2-y1 > abs(x2-x1) and y3-y0 > abs(x3-x0), "rotated corners")
     grid = [[None]*16 for _ in range(16)]
-    levels = {}
+    levels, payload, border = {}, {}, {}
     for y in range(16):
         for x in range(16):
             pts = {pos((x+i)/16, (y+j)/16) for i in (.29,.50,.71) for j in (.29,.50,.71)}
@@ -95,12 +100,11 @@ def sampled_grid(w, h, sample, quad):
                 pts.add(pos((x+.5)/16,(y+(.14 if y == 0 else .86))/16))
             pixels = [tuple(sample(*p)) for p in pts]
             if x in (0,15) or y in (0,15):
-                labels = {chroma(p) for p in pixels}
-                require(len(labels) == 1, "mixed module color")
-                grid[y][x] = labels.pop()
+                border[x,y] = pixels
             else:
                 require(all(max(p)-min(p) < 95 for p in pixels), "non-gray payload")
                 levels[x,y] = [sum(p)/3 for p in pixels]
+                payload[x,y] = tuple(median(c) for c in zip(*pixels))
     ordered = sorted(median(values) for values in levels.values())
     low, high = ordered[18], ordered[-19]
     require(high-low >= 75, "low contrast")
@@ -110,6 +114,16 @@ def sampled_grid(w, h, sample, quad):
         bits = {int(v > threshold) for v in values}
         require(len(bits) == 1, "mixed payload module")
         grid[y][x] = bits.pop()
+    # Give every payload module the same weight, regardless of perspective.
+    refs = []
+    for bit in (0,1):
+        modules = [rgb for (x,y),rgb in payload.items() if grid[y][x] == bit]
+        require(len(modules) >= 19, "missing black/white reference")
+        refs.append(tuple(median(c) for c in zip(*modules)))
+    for (x,y),pixels in border.items():
+        labels = {chroma(p,*refs) for p in pixels}
+        require(len(labels) == 1, "mixed module color")
+        grid[y][x] = labels.pop()
     return grid
 
 

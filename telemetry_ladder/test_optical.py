@@ -167,6 +167,70 @@ class OpticalLadder(unittest.TestCase):
                 sampled_grid(w,h,lambda x,y: mismatch if (x,y)==(361,255)
                              else read(x,y), BOX)
 
+    def test_pre_exit_blends_cannot_supply_cyan(self):
+        # 57% green + 43% violet is (76,145,146) on the border. The
+        # payload and locator are identical in both exposures, CRC included.
+        # Include the wrong-key run, where no cyan frame was ever written.
+        bad = VM/"normal/1"
+        tag = archive(bad/"result.json")["pre"]["tile_id"]
+        for folder, before, after, label, floor, gain, gamma in (
+                (self.q,"pre.png","violet.png",self.tag,(0,0,0),(255,255,255),1),
+                (self.q,"pre.ppm","violet.ppm",self.tag,(0,0,0),(255,255,255),2.2),
+                (bad,"pre.ppm","rejected.ppm",tag,(21,17,19),(178,171,183),1)):
+            first = raster(folder/before)[2]
+            second = raster(folder/after)[2]
+            for percent in range(101):
+                def blend(x,y):
+                    channels = zip(first(x,y),second(x,y))
+                    mixed = [(((100-percent)*a**gamma+percent*b**gamma)/100)**(1/gamma)
+                             for a,b in channels]
+                    return tuple(lo+round(g*v/255) for lo,g,v in zip(floor,gain,mixed))
+                with self.subTest(after=after,percent=percent):
+                    if percent==43 and after=="violet.png":
+                        self.assertEqual(blend(364,253),(76,145,146))
+                    try:
+                        cells = sampled_grid(800,600,blend,BOX)
+                        marker = decode_grid(cells,label)["marker"]
+                    except ValueError:
+                        # Clean endpoint frames must still work.
+                        self.assertNotIn(percent,(0,100))
+                    else:
+                        # Near-endpoint blends can be indistinguishable from
+                        # one endpoint. No blend may create a third marker.
+                        self.assertFalse(25 <= percent <= 75)
+                        self.assertEqual(marker,"green" if percent<25 else "violet")
+
+    def test_photo_references_are_local_to_the_same_tile(self):
+        for i,name in enumerate(STEPS):
+            read = raster(self.q/(name+".png"))[2]
+
+            def grayscale(x,y):
+                return (round(sum(read(x,y))/3),)*3
+
+            def lit(x,y):
+                # Raise the black level and give each channel a different
+                # gain, while preserving enough usable range on all three.
+                return tuple(lo+round(v*gain/255)
+                             for v,lo,gain in zip(read(x,y),(70,72,71),(84,87,88)))
+
+            def weak_red(x,y):
+                return tuple(25+round(v*gain/255)
+                             for v,gain in zip(read(x,y),(65,135,135)))
+
+            self.assertEqual(sampled_grid(800,600,lit,BOX),self.grids[i])
+            with self.assertRaisesRegex(ValueError,"chroma"):
+                sampled_grid(800,600,grayscale,BOX)
+            with self.assertRaisesRegex(ValueError,"reference"):
+                sampled_grid(800,600,weak_red,BOX)
+
+    def test_one_ambiguous_border_sample_rejects_cyan(self):
+        read = raster(self.q/"cyan.ppm")[2]
+        with self.assertRaisesRegex(ValueError,"uncertain border color"):
+            sampled_grid(800,600,lambda x,y: (76,145,146) if (x,y)==(361,255)
+                         else read(x,y), BOX)
+        with self.assertRaises(ValueError):
+            chroma((76,145,146))
+
     def test_known_perspective(self):
         for i,name in enumerate(STEPS):
             _,_,read = raster(self.q/(name+".ppm"))

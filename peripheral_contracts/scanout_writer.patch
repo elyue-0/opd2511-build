@@ -1,0 +1,10 @@
+--- a/NativeAdrenoScanoutSync.h
++++ b/NativeAdrenoScanoutSync.h
+@@ -146,6 +146,6 @@
+ #if defined(__cplusplus)
+ }
+ class NativeAdrenoMemory;
+-extern "C" uint64_t native_adreno_scanout_writer(const NativeAdrenoMemory &memory, uint64_t offset, uint64_t bytes) __attribute__((weak));
++extern "C" uint64_t native_adreno_scanout_writer(const NativeAdrenoMemory &memory, uint64_t offset, uint64_t bytes);
+ #endif
+ #endif

@@ -1,0 +1,48 @@
+{
+  "repos": [
+    {
+      "repo": "oppo-source/android_kernel_modules_and_devicetree_oppo_sm8850",
+      "commit": "9c00d76025550b3e60b25ea1e210cf3160540f6c"
+    },
+    {
+      "repo": "oppo-source/android_kernel_oppo_sm8850",
+      "commit": "6e9dd7c9bc953b000eca61447debd4ac1350fae1"
+    },
+    {
+      "repo": "oppo-source/android_kernel_common_oppo_sm8850",
+      "commit": "f2684f691d2d585064cdb3aa5c1087b53943b946"
+    },
+    {
+      "repo": "torvalds/linux",
+      "commit": "a79543c10b2022bbe6bc557a4c2f945f3b959e9e"
+    }
+  ],
+  "files": {
+    "0-canoe-mtp-overlay.dtso": [0, "kernel_platform/qcom/opensource/devicetree/qcom/canoe-mtp-overlay.dtso", "bf6947273cdac088c844a1659f3e1572ad44c624ad11544bfcd0989fcf387e7a"],
+    "0-canoe-mtp.dtsi": [0, "kernel_platform/qcom/opensource/devicetree/qcom/canoe-mtp.dtsi", "669db4821bd233293327d565cfee0b1a2d4313eb2d5cc438b126d5e40607bcac"],
+    "0-canoe-regulators.dtsi": [0, "kernel_platform/qcom/opensource/devicetree/qcom/canoe-regulators.dtsi", "63e036ce5ef4dead10699ae7ac0db73602726d83659a1faf58abcea95c8b850c"],
+    "0-canoe.dtsi": [0, "kernel_platform/qcom/opensource/devicetree/qcom/canoe.dtsi", "3e1641373eb062ccb362f9957d3758f9c711d39fc934199874f03c94a831687a"],
+    "0-iceland-25926-canoe-overlay.dtso": [0, "kernel_platform/qcom/opensource/devicetree/oplus/iceland-25926-canoe-overlay.dtso", "5f2679cac97edea5679289ed7ece4aab58169815f01f80a2c948ba386246623c"],
+    "0-iceland-25927-canoe-overlay.dtso": [0, "kernel_platform/qcom/opensource/devicetree/oplus/iceland-25927-canoe-overlay.dtso", "16b9b7bb1a0f9c751a301f82577b0449f29a49494d8d7b908278dca3df6a000a"],
+    "0-iceland-25978-canoe-overlay-EU.dtso": [0, "kernel_platform/qcom/opensource/devicetree/oplus/iceland-25978-canoe-overlay-EU.dtso", "f7bd0360329e7917fb8eeaa8b620ba18f897d6048a69df0a2c94ea30d7a18324"],
+    "0-iceland-25978-canoe-overlay-IN.dtso": [0, "kernel_platform/qcom/opensource/devicetree/oplus/iceland-25978-canoe-overlay-IN.dtso", "29a504f52f10b9ee3d1c950d24ad6ee9f4cdf790ea123ff885ef132197d5cc0a"],
+    "0-msm-arm-smmu-canoe.dtsi": [0, "kernel_platform/qcom/opensource/devicetree/qcom/msm-arm-smmu-canoe.dtsi", "056570dc8ea4d8bc1a57a6701bc55a7cbcbd24fa77b80e5ac7bce275d6581bf0"],
+    "1-phy-qcom-ufs-qmp-v4-canoe.c": [1, "drivers/phy/qualcomm/phy-qcom-ufs-qmp-v4-canoe.c", "12a38ecc0e590ced555595bb3e97859d47ea95f5d5d7d39d378b6fd075d90b72"],
+    "1-phy-qcom-ufs.c": [1, "drivers/phy/qualcomm/phy-qcom-ufs.c", "cfd3204d62078760ff2a39bebf192c63b0a1a178279d5c7648f265b346cb0218"],
+    "1-qcom,canoe.h": [1, "include/dt-bindings/interconnect/qcom,canoe.h", "9487c5cbf4451805a3235678cc2689b283cd99ccc03dbd3b0d77b296adf3c10d"],
+    "1-qcom,gcc-canoe.h": [1, "include/dt-bindings/clock/qcom,gcc-canoe.h", "44d4f161899e72d6368acebaada65715e663e6bd08e5eb8ed3975b6ceef7fd0e"],
+    "1-qcom,rpmh-regulator-levels.h": [1, "include/dt-bindings/regulator/qcom,rpmh-regulator-levels.h", "94546b40ca36e977acbdadf2e8d4c8b93aede34ffc51a273a6dd92eb4b95b0b3"],
+    "1-qcom,rpmh.h": [1, "include/dt-bindings/clock/qcom,rpmh.h", "411d3da2d00f202fb83760ed418a7935d743866789afa516717798e9ab9fa873"],
+    "1-qcom,tcsrcc-canoe.h": [1, "include/dt-bindings/clock/qcom,tcsrcc-canoe.h", "fdf9505e04b15ecc8886ebbc833ecc0e59c1fe20aa361c6d16e122f677889fda"],
+    "1-rpmh-regulator.c": [1, "drivers/regulator/rpmh-regulator.c", "75096232b52feb9359519cf71f2edcce3ddf299ad80625f2d86bee5068461f02"],
+    "1-ufs-qcom.c": [1, "drivers/ufs/host/ufs-qcom.c", "325b032403f4f3aa6fe07244727fc02caa6af6e5c6695a389a1d27e4db2d1b3e"],
+    "2-arm-gic.h": [2, "include/dt-bindings/interrupt-controller/arm-gic.h", "80dc56e8aa61b3681ee42fb0bfd34bf35ea2578ac6d82f1fa972b963667e8ff7"],
+    "2-gpio.h": [2, "include/dt-bindings/gpio/gpio.h", "5423b3866877ead0920ec978b5b072f06087443033a72445b39faed8f288ddc1"],
+    "2-irq.h": [2, "include/dt-bindings/interrupt-controller/irq.h", "392400a309a54ea5b1a2ac2e52773d3ab68e07323109b9aed88a69fedc74e082"],
+    "3-qcom,sm8650-ufshc.yaml": [3, "Documentation/devicetree/bindings/ufs/qcom,sm8650-ufshc.yaml", "2e20332a881f4565e9b8c49d2682e26dd28ead57be96821e361166662acae827"],
+    "3-qcom,ufs-common.yaml": [3, "Documentation/devicetree/bindings/ufs/qcom,ufs-common.yaml", "95741a3656ba28c2dba36cc69824e3a4c228b94ce28d4b9aa9088b6028ccea7b"],
+    "3-ufs-common.yaml": [3, "Documentation/devicetree/bindings/ufs/ufs-common.yaml", "7d0af2d5b851a7ffd353f4fa451718d1573cc36793b76f40d36d9862fd4e281c"],
+    "3-ufs-qcom.c": [3, "drivers/ufs/host/ufs-qcom.c", "6cb383676d34cfe96817a280edcc3131238f6c9df13c6b676c1d67309c96a0f3"],
+    "3-ufshcd-pltfrm.c": [3, "drivers/ufs/host/ufshcd-pltfrm.c", "271115c17a205fb676cbd5edaddf27d591ecd81645659cd024ef1946951443df"]
+  }
+}

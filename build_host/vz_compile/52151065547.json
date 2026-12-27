@@ -1,0 +1,131 @@
+{
+  "artifact_id": 17992387874,
+  "artifact_sha256": "7648291c8f9cd19949e6f6726862ca2e6beacae257c7fa884e0c2c255741fd9c",
+  "job_id": 161261862054,
+  "revision": "4b925f1342760fd7598e2c4039280796fbf5f4b6",
+  "run_id": 52151065547,
+  "sdk_components": {
+    "hid": {
+      "abi_qualified": false,
+      "driver_linked": false,
+      "header_bodies_compiled": false,
+      "headers": {
+        "HIDDriverKit/IOHIDDevice.h": {
+          "bytes": 17704,
+          "in_kernel_headers": true,
+          "sha256": "30499133da28f35a629f2527d321ae92e47072a04b794ce30cf71d6da77fc9b0"
+        },
+        "HIDDriverKit/IOHIDDeviceTypes.h": {
+          "bytes": 9142,
+          "in_kernel_headers": true,
+          "sha256": "1cd972c2cbaa12e32e4fc2e057843105f8880c82b1e513fe9038017ac3d9b8a9"
+        },
+        "IOKit/graphics/IOGraphicsTypes.h": {
+          "bytes": 76905,
+          "in_kernel_headers": true,
+          "sha256": "49f35c69bd4202ffcd650c9f0c3d68e7700b7ff29557a94185ba939de2c988c7"
+        }
+      },
+      "status": "INVENTORY_ONLY",
+      "target": "arm64e"
+    },
+    "metal": {
+      "bytes": 4004,
+      "gpu_submission": false,
+      "hardware_qualified": false,
+      "sha256": "da9905e96e305358e8cb0c9a2b31fa2c4d173453b2e528c5e170e8ed5b273b67",
+      "source_sha256": "cfadd90dc7630598bbd05479b0312025cc6a704452e01d4ee532d40d06f6dac7",
+      "status": "COMPILED_ONLY"
+    },
+    "physical_handoff": "HOLD",
+    "sdk": "26.5",
+    "sdk_build": "25F70",
+    "xcode": "Xcode 26.6\nBuild version 17F113"
+  },
+  "swift_probe": {
+    "builder": "x86_64",
+    "diagnostics": [
+      {
+        "coordinates": [],
+        "rc": 0,
+        "stderr_sha256": "542ca724f46d8a3dffb85c3cd4b6e0d2fdf6c1bd4c484e6978dd9ed2f22cd639",
+        "step": "swift_version"
+      },
+      {
+        "coordinates": [
+          [
+            65,
+            25,
+            "warning"
+          ]
+        ],
+        "rc": 0,
+        "stderr_sha256": "4da09d3e6ab3f0b26f035b72a0b430815ca549a15c348b5ff0160dd77d9951ce",
+        "step": "x86_64/compile"
+      }
+    ],
+    "guest_executed": false,
+    "phase": "complete",
+    "physical_handoff": "HOLD",
+    "pid1": "HOLD",
+    "probe_executed": false,
+    "required_sha256": "fc757a21a9c6471cb950e57db4176b4ee63bea163e2bf172cb5fa997baa5d153",
+    "restore_image_read": false,
+    "sdk": "26.5",
+    "sdk_build": "25F70",
+    "signature_policy_evaluated": false,
+    "slices": {
+      "arm64": {
+        "compile": {
+          "arch": "arm64",
+          "bytes": 102968,
+          "code_signature": false,
+          "frameworks": [],
+          "macos_minimum": "13.0",
+          "sdk_packed": 1705216,
+          "sha256": "d3851a7e1a6da94aa339b7879ab03adbd18c99dfa6d9da6d727b8df37a11583f"
+        },
+        "link": {
+          "arch": "arm64",
+          "bytes": 126480,
+          "code_signature": false,
+          "frameworks": [
+            "Foundation",
+            "Virtualization"
+          ],
+          "macos_minimum": "13.0",
+          "sdk_packed": 1705216,
+          "sha256": "59567f26de3e3f1840e21099115e0807ca56c06cfad324709858de97fac7a4d1"
+        },
+        "restore_api_import": true
+      },
+      "x86_64": {
+        "compile": {
+          "arch": "x86_64",
+          "bytes": 91432,
+          "code_signature": false,
+          "frameworks": [],
+          "macos_minimum": "13.0",
+          "sdk_packed": 1705216,
+          "sha256": "6e93500cec1ea427e7bb8502c1316203d3b532b3cd7b25addaeefb20c6c40798"
+        },
+        "link": {
+          "arch": "x86_64",
+          "bytes": 86184,
+          "code_signature": false,
+          "frameworks": [
+            "Foundation",
+            "Virtualization"
+          ],
+          "macos_minimum": "13.0",
+          "sdk_packed": 1705216,
+          "sha256": "a39d9ca46a26fe9ee41b5230346b4e45e8e0f1aeb4823b8b7aefe3f35482ee39"
+        },
+        "restore_api_import": false
+      }
+    },
+    "source": "pid1_trace/vz_host/Probe.swift",
+    "status": "SDK_COMPILE_AND_LINK_ONLY",
+    "swift": "Apple Swift version 6.3.3 (swiftlang-6.3.3.1.3 clang-2100.1.1.101)"
+  }
+}

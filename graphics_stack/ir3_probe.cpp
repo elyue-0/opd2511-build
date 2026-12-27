@@ -78,9 +78,13 @@ static void cache_roundtrip(NmAirCompiler *compiler, NmAirCompileRequest req,
 
 static void compile(NmAirCompiler *compiler, const std::vector<uint8_t> &bytes,
                     const char *entry, uint32_t stage, const std::string &label, Output &out,
-                    bool wrapped = false, NmAirStatus expected = NM_AIR_OK) {
+                    bool wrapped = false, NmAirStatus expected = NM_AIR_OK, uint32_t tile = 0) {
     NmAirCompileRequest req{};
     req.function_name = entry;
+    if (tile) {
+        req.local_size_override[0] = req.local_size_override[1] = tile;
+        req.local_size_override[2] = 1;
+    }
     req.flags = NM_AIR_FLAG_CAPTURE_NIR | NM_AIR_FLAG_CAPTURE_DISASM | NM_AIR_FLAG_BINDLESS |
                 NM_AIR_FLAG_ALLOW_FP16 | NM_AIR_FLAG_VERIFY_MTLB_SHA;
     if (wrapped) {
@@ -117,7 +121,8 @@ static void compile(NmAirCompiler *compiler, const std::vector<uint8_t> &bytes,
     cache_roundtrip(compiler, req, label, s);
 }
 
-int main() {
+int main(int argc, char **argv) {
+    check(argc == 1 || (argc == 2 && !std::strcmp(argv[1], "--apple")), "probe arguments");
     std::setvbuf(stdout, nullptr, _IONBF, 0);
     // A family ID does not establish the active slice count.
     for (uint32_t chip : {0x44050a01u, 0x44050a11u, 0x44050a21u, 0x44050001u}) {
@@ -194,6 +199,32 @@ int main() {
                         g.imm_words[0], g.imm_words[1], g.imm_words[2], g.imm_words[3]);
             std::printf("layout-%s %u %u %u\n", label.c_str(), g.local_size[0], g.local_size[1],
                         g.local_size[2]);
+        }
+    }
+    if (argc == 2) {
+        const auto lib = read_input("apple.mtlb");
+        const auto raw = read_input("apple.bc");
+        auto damaged = lib;
+        check(lib.size() == 4004, "Apple fixture size");
+        damaged[318 + 512] ^= 1;
+        Output invalid;
+        compile(compiler, damaged, "opd_grid", NM_AIR_STAGE_COMPUTE, "apple-hash", invalid, true,
+                NM_AIR_ERR_INVALID_MTLB, 16);
+        for (const std::string name : {"apple", "air", "apple8"}) {
+            Output image;
+            const unsigned tile = name == "apple8" ? 8 : 16;
+            compile(compiler, name == "air" ? raw : lib, "opd_grid", NM_AIR_STAGE_COMPUTE, name,
+                    image, name != "air", NM_AIR_OK, tile);
+            const auto &r = image.shader.reflection;
+            check(r.binding_count == 1 && r.bindings && r.bindings[0].kind == NM_AIR_BIND_BUFFER_DEVICE,
+                  "Apple buffer binding");
+            std::printf("layout-%s %u %u %u %u %u %u\n", name.c_str(), r.local_size[0],
+                        r.local_size[1], r.local_size[2], r.bindings[0].desc_set,
+                        r.bindings[0].desc_slot, r.bindings[0].access);
+            std::printf("imm-%s %u", name.c_str(), r.imm_const_offset_vec4);
+            check(r.imm_words && r.imm_word_count <= 16, "Apple constants");
+            for (uint32_t i = 0; i < r.imm_word_count; ++i) std::printf(" %u", r.imm_words[i]);
+            std::puts("");
         }
     }
     nm_air_compiler_destroy(compiler);

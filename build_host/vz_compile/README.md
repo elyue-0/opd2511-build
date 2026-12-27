@@ -11,9 +11,17 @@ python3 -B -Werror -m unittest -v build_host.vz_compile.test_compile
 
 首条命令只输出 `PLAN_ONLY`。测试只验证参数、二进制解析和失败处理。它们使用内存样本和临时文件，无法证明 SDK 编译成功。
 
-## 复用下一次已安排的 Apple 构建
+## 真实 SDK 记录
 
-沿用已选择的 Xcode 26.6 和检出的仓库。以下片段可放在既有 Apple 作业的必要产物归档之后，单独保留检查结果。无需新增作业、下载工具或恢复 XNU 对象缓存。代码库未启用此片段。
+[作业 52151065547](https://github.com/elyue-0/opd2511-build/actions/runs/52151065547) 在 Intel 主机完成了本探针的两个目标，详见 [JSON 回执](52151065547.json)。Xcode 26.6 17F113，macOS SDK 26.5 25F70，Swift 6.3.3。arm64 对象及临时链接结果分别为 102,968 和 126,480 字节，x86_64 分别为 91,432 和 86,184 字节。两目标引用的恢复接口符合下文约束。Intel 编译在 Probe.swift 第 65 行第 25 列保留一项警告，未采集警告正文。两个产物均未执行，未加载 IPSW。
+
+首次[尝试](https://github.com/elyue-0/opd2511-build/actions/runs/52150840194)在测试的临时根目录比较处失败，未进入编译。WSL 已用别名路径复现，修订版统一解析 SDK 根路径并验证位于外部的头文件仍被拒绝。独立 [SDK 作业](../../.github/workflows/opd2511-sdk.yml) 只在指定分支的该工作流变更或手工触发时运行。其余代码改动不会排队重编 XNU。
+
+同次作业通过实际 Kernel.framework 的单目录包含检查确认三份 SDK 头文件。该步骤只核对可见性和摘要，未构建 NativeHidInput。另有一份 [Apple Metal 编译输入的离线验证](../../graphics_stack/IR3.md#apple-compiler-input)。唯一上传的二进制是本工程原创的测试着色器库。
+
+## 复用既有 Apple 构建
+
+沿用已选择的 Xcode 26.6 和检出的仓库。以下片段可放在既有 Apple 作业的必要产物归档之后，单独保留检查结果。无需新增作业、下载工具或恢复 XNU 对象缓存。现有 XNU 作业不执行此片段。
 
 ~~~sh
 set -euo pipefail

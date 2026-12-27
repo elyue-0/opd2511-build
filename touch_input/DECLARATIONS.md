@@ -21,9 +21,13 @@ python3 -B -m touch_input.hid_declarations ../round4/a10/touch_input/sdk/recheck
 python3 -B -m unittest -v touch_input.test_declarations touch_input.test_providers
 ```
 
+## 实际 SDK 目录核对
+
+[作业 52151065547](https://github.com/elyue-0/opd2511-build/actions/runs/52151065547) 在 macOS SDK 26.5 25F70 的 Kernel.framework 头目录中，用 arm64e 预处理器逐一确认了 IOHIDDevice.h、IOHIDDeviceTypes.h 和 IOGraphicsTypes.h。两份 HID 头分别为 17,704 和 9,142 字节，图形头为 76,905 字节，摘要见 [SDK 回执](../build_host/vz_compile/52151065547.json)。这消除了目录存在性的疑问。头文件正文编译、原生对象和 ABI 闭合仍待以下完整探针复核。
+
 ## 待后续 Apple 构建复核
 
-历史 B42 记录确认 Xcode 26.6、17F113 与 iPhoneOS SDK 26.5，未记录实际 macOS SDK 头目录。当前没有修改或触发 CI。可在后续同版本原生任务完成 B36 与既有外设检查后，于工程根目录单独运行以下探针。使用已有公开缓存时将 `--fetch-public` 替换成 `--refs` 和目录。显式联网模式只取 15 项固定提交和 Git blob 的公开来源。
+历史 B42 记录确认 Xcode 26.6、17F113 与 iPhoneOS SDK 26.5，未记录实际 macOS SDK 头目录。该次 B42 并未运行下列探针。可在后续同版本原生任务完成 B36 与既有外设检查后，于工程根目录单独运行以下探针。使用已有公开缓存时将 `--fetch-public` 替换成 `--refs` 和目录。显式联网模式只取 15 项固定提交和 Git blob 的公开来源。
 
 ```sh
 python3 -B -m touch_input.apple_probe "$RUNNER_TEMP/b40-intel-work" \

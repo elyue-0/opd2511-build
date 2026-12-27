@@ -50,4 +50,5 @@ python3 -B -Werror -m unittest -v pid1_trace.vz_host.test_probe
 
 Four tests inspect source structure. The optional fifth verifies the pinned local
 manifest, identity indices 65, 131 and 197, guest release and resource floors.
-No SDK compilation, Apple host execution or CI run is claimed.
+These source checks give no execution evidence. A [separate SDK build](../../build_host/vz_compile/README.md)
+compiled and linked both architectures on an Intel runner. It did not run the probe or load an IPSW.

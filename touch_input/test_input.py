@@ -1,0 +1,99 @@
+"""Run the original public touch reader, pacing, publisher and report packing offline."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from entry_optical.panel.compare import CACHE, CODE_SHA
+from entry_optical.panel.snapshot import ROOT, sealed, need
+from entry_optical.panel.test_timing import HOST, WARN
+from entry_optical.panel.test_touch import fixture as stage_reader
+from offline.boot_contract.upstream import section
+from . import facts
+
+HERE = Path(__file__).resolve().parent
+PANEL = ROOT/"entry_optical/panel"
+
+
+def prepare(tmp):
+    stage_reader(tmp)
+    for name,data in facts.hid_sources().items():
+        (tmp/(name+".inc")).write_bytes(data)
+    for folder in ("iceland","canoe-kernel/board/opd2511"):
+        src = CACHE/folder/"package/touch"
+        code = sealed(src/"IcelandTouchProbe.cpp",CODE_SHA["touch/IcelandTouchProbe.cpp"]).decode()
+        for file,digest in (("IcelandTouchBoard.h",CODE_SHA["touch/IcelandTouchBoard.h"]),
+                            ("IcelandTouchNoise.h","5ef4785279703e87bb519436eb374371e158cc35df67e77f310dec48b2a5c7b1")):
+            (tmp/file).write_bytes(sealed(src/file,digest))
+    pub = (section(code,"volatile uint32_t native_touch_seq =","\n}\n\nnamespace {") +
+           section(code,"static constexpr uint32_t kNativeHidMaxX =","\nvoid touchWorker("))
+    need("unsigned noiseFilterOn = 1u;" in code and "unsigned moveMinMs = 8u;" in code,
+         "published worker defaults")
+    (tmp/"publish.inc").write_text(pub)
+    (tmp/"pacing.inc").write_text(section(code,"bool shouldPub = (cnt != prevCount);","if (shouldPub) {"))
+    packet = sealed(ROOT/"peripheral_contracts/touch_host.cpp",
+                    "3c7f9e853dce8e95e2d39ae8796824b8f9eb717ec1daa43ef5a1b50c59f6f220").decode()
+    (tmp/"packet.inc").write_text(section(packet,"struct Packet {","static unsigned sent;") +
+                                  section(packet,"static unsigned read_packet(","int main() {"))
+
+
+def freestanding(tmp):
+    compiler = ROOT.parent/"b31-llvm-work/install/bin/clang"
+    flags = ["--target=arm64e-apple-ios27.0","-std=c11","-mkernel","-nostdlibinc",
+             "-ffreestanding","-mgeneral-regs-only","-fno-builtin","-Oz",*WARN]
+    for name,symbol in (("report","_opd2511_report3"),("packet","_opd2511_inspect_packet")):
+        for cc,tag in (("clang-22","clang22"),(compiler,"b31")):
+            obj = tmp/(name+"_arm64e_"+tag+".o")
+            subprocess.run([cc,*flags,"-I",tmp,"-c",HERE/(name+".c"),"-o",obj],check=True)
+            nm = lambda *opts: subprocess.check_output(["llvm-nm-22",*opts,obj],text=True).splitlines()
+            need(nm("-gj") == [symbol] and not nm("-u"),"freestanding "+name+" symbols")
+            need(obj.read_bytes()[:12] == bytes.fromhex("cffaedfe0c00000102000080"),"arm64e object")
+
+
+def host(tmp):
+    env = dict(os.environ,TMPDIR=str(tmp))
+    objects = []
+    for src in (tmp/"reader.c",PANEL/"touch.c",HERE/"report.c",HERE/"packet.c"):
+        obj = tmp/(src.stem+".o")
+        subprocess.run(["clang-22","-std=c11",*HOST,"-I",tmp,"-c",src,"-o",obj],env=env,check=True)
+        objects.append(obj)
+    exe = tmp/"test"
+    subprocess.run(["clang++-22","-std=c++17",*HOST,"-I",tmp,HERE/"host.cpp",*objects,
+                    "-o",exe],env=env,check=True)
+    return subprocess.check_output([exe],text=True,env=env).strip()
+
+
+class TestInput(unittest.TestCase):
+    def test_topology(self):
+        result = facts.topology()
+        self.assertEqual(len(result["matched_fields"]),20)
+        self.assertFalse(result["mount_verified"] or result["hardware_exercised"])
+
+    def test_dependency(self):
+        result = facts.dependency()
+        self.assertEqual(result["submodule"],facts.HID)
+
+    def test_objects(self):
+        result = facts.objects()
+        self.assertEqual(len(result["unmatched_strong"]),6)
+        self.assertFalse(result["linked"])
+
+    def test_arm64e(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            prepare(tmp)
+            freestanding(tmp)
+
+    def test_upstream_report3(self):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            prepare(tmp)
+            text = host(tmp)
+            self.assertIn("1048576 mask pairs",text)
+            self.assertIn("57920 raw axis samples",text)
+            print(text)
+
+
+if __name__ == "__main__":
+    unittest.main()

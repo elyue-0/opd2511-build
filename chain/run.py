@@ -1,5 +1,6 @@
 """Read-only QEMU ESP to ExitBootServices, DarwinEnter and cold XNU entry."""
 import argparse
+from hashlib import file_digest
 import re
 import shutil
 import socket
@@ -16,12 +17,37 @@ from entry import (LOW_DRAM, HIGH_DRAM, SPARSE_DRAM, RSP, check, digest, emit, s
                    validate_tables, BLOCK, PAGE, LINK, WINDOW, BOOTSTRAP_PAGES, ADDR_MASK)
 sys.path.insert(0,str(ROOT))
 from chain import timebase
-from observe import FW, FW_SHA256, MASK, QMP, records, sha
+from observe import FW, FW_SHA256, MASK, QMP, records
 
 
 MACHINE="virt,accel=tcg,secure=off,virtualization=off,gic-version=3"
 FIRMWARE=["-cpu","max,lpa2=off","-m","1024","-smp","1","-display","none","-monitor","none",
           "-serial","stdio","-nic","none","-no-reboot","-device","ramfb","-bios",str(FW)]
+
+
+READBACK_CHUNK = 1 << 20
+
+
+def sha(path):
+    """Hash the entire file without materializing a second kernel or payload."""
+    with path.open("rb") as stream:
+        return file_digest(stream, "sha256").hexdigest()
+
+
+def payload_matches(stream, expected):
+    """Compare the entire QMP dump, including a short final block and exact EOF."""
+    with memoryview(expected) as reference:
+        block = bytearray(min(READBACK_CHUNK, len(reference)))
+        offset = 0
+        while offset < len(reference):
+            count = stream.readinto(block)
+            if not count or count > len(reference) - offset:
+                return False
+            incoming = block if count == len(block) else memoryview(block)[:count]
+            if incoming != reference[offset:offset+count]:
+                return False
+            offset += count
+        return stream.read(1) == b""
 
 
 def firmware_options(size,profile=None):
@@ -110,8 +136,9 @@ def test(opt):
     check(sha(FW)==FW_SHA256,"ArmVirt firmware drift")
     kernel = ROOT/"entry/slice/startup.macho" if opt.fixture else opt.kernel
     raw = kernel.read_bytes()
+    kernel_digest = digest(raw)  # immutable bytes, shared by all later observations
     if not opt.fixture:
-        check(opt.sha256==digest(raw),"kernel digest mismatch")
+        check(opt.sha256==kernel_digest,"kernel digest mismatch")
     check(not (opt.fixture and opt.early_log),"C probe requires the audited standalone kernel")
     if opt.fileset:
         sys.path.insert(0,str(ROOT/"adt"))
@@ -224,7 +251,11 @@ def test(opt):
                             entry_poc.capture(g,q,out,image,records(before))
                         g.until(entry)
                     q.call("pmemsave",val=pa,size=len(buf),filename=str(loaded))
-                    check(loaded.read_bytes()==buf,"guest payload mismatch at "+stamp)
+                    with loaded.open("rb") as stream:
+                        check(payload_matches(stream,buf),"guest payload mismatch at "+stamp)
+                    # The next stop must produce a fresh dump. Only this private
+                    # scratch file is discarded, never the saved observations.
+                    loaded.unlink()
                     if opt.scanout:
                         scanout.capture(q,out,fb,stamp)
                 s = snapshot(g,q,out,"entry")
@@ -273,7 +304,7 @@ def test(opt):
                     check(g.read("CNTFRQ_EL0")==hz and read_memory(g,kva+PAGE,len(tree))==tree,
                           "clock or virtual ADT drift")
                     proof.update(adt_va_sha256=digest(tree),uefi_used=True,boot_demonstrated=False,
-                                 physical_handoff="HOLD",kernel_sha256=digest(raw))
+                                 physical_handoff="HOLD",kernel_sha256=kernel_digest)
                     try:
                         follow_c(g,q,out,proof,symbols,pa,base,args,buf,tree,dram_size=dram_size)
                         check(proof["status"]=="QEMU_XNU_ARM_VM_INIT_ENTRY_PASS","incomplete C evidence")
@@ -333,10 +364,14 @@ def test(opt):
                         raise
                 q.call("quit")
                 check(proc.wait(timeout=8)==0, "guest exit")
+            # The late CPU and root observers still need the full reference.
+            # Seal the post-GOP bytes after their last use, before hashing evidence.
+            payload_size, payload_digest = len(buf), digest(buf)
+            del buf, raw
             proof.update(status=("QEMU_EBS_XNU_ARM_VM_INIT_ENTRY" if opt.early_log else
                                  "QEMU_EBS_FIXTURE_TARGET" if opt.fixture else "QEMU_EBS_XNU_ARM_INIT_ENTRY"),
                          synthetic_fixture=opt.fixture,efi_sha256=sha(image),efi_image=str(image),firmware_sha256=sha(FW),
-                         kernel_sha256=digest(raw),payload_sha256=digest(buf),entry_pa=hex(entry),args_pa=hex(args),
+                         kernel_sha256=kernel_digest,payload_sha256=payload_digest,entry_pa=hex(entry),args_pa=hex(args),
                          marker_pa=hex(marker),virtual_pc=hex(target),virtual_x0=hex(kva),tcr_el1=hex(c["TCR_EL1"]),
                          physical_handoff="HOLD",boot_demonstrated=False,c_instruction_executed=opt.early_log,adt_supplied=opt.early_log,uefi_used=True)
             if opt.advance:
@@ -344,7 +379,7 @@ def test(opt):
                 proof["status"]=late["status"]
             proof["fileset"]=opt.fileset
             proof["guest_ram_bytes"]=dram_size
-            proof["reservation"]=reservation(after,pa,len(buf),window=window)
+            proof["reservation"]=reservation(after,pa,payload_size,window=window)
             proof["files"]={p.name:sha(p) for p in sorted(out.iterdir()) if p.is_file()}
             emit(out/"result.json",proof)
             print(proof.get("entry_status",proof["status"]),flush=True)

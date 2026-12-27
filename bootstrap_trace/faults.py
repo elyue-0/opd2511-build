@@ -93,9 +93,9 @@ def injection(case, r, tables, before):
                 address=address, old=old, new=old ^ 1)
 
 
-def record(root):
+def record(root, label=LABEL):
     data = (bytes([0xef]) + (0x80000000).to_bytes(5, "little") +
-            struct.pack("<IQI", 62500000, root, LABEL))
+            struct.pack("<IQI", 62500000, root, label))
     return data + struct.pack(">H", crc_hqx(data, 0xffff)) + b"\x30"
 
 
@@ -111,6 +111,12 @@ def predict(case, r, initial, tables):
     note = r["args"] - r["pa"] + tcg.RECORD
     payload = record(r["root"])
     image[note:note+25] = payload
+    stores = render(plane, payload, inj["address"] if inj else None)
+    return plane, image, stores
+
+
+def render(plane, payload, stop_address=None):
+    """Apply the expected BGR writes in logger order without changing reserved X."""
     n = bits = 0
     for y in range(16):
         for x in range(16):
@@ -125,16 +131,16 @@ def predict(case, r, initial, tables):
                     at = address-tcg.FRAME
                     plane[at:at+3] = color.to_bytes(3, "little")
                     n += 1
-                    if inj and inj["address"] == address:
-                        return plane, image, n
-    need(not inj and n == 9216 and bits == 196, "fixture pixel coverage")
-    return plane, image, n
+                    if address == stop_address:
+                        return n
+    need(stop_address is None and n == 9216 and bits == 196, "fixture pixel coverage")
+    return n
 
 
 @contextmanager
-def guest(scratch, dest):
+def guest(scratch, dest, *, command=CMD):
     with (dest/"tcg.log").open("xb") as log:
-        proc = subprocess.Popen(CMD, cwd=scratch, stdin=subprocess.DEVNULL,
+        proc = subprocess.Popen(command, cwd=scratch, stdin=subprocess.DEVNULL,
                                 stdout=log, stderr=subprocess.STDOUT)
     try:
         deadline = time.monotonic()+10

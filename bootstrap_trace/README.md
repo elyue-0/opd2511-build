@@ -128,3 +128,71 @@ The selected old snapshots show stack depths of 208 and 288 bytes at the
 sampled calls. Maximum stack consumption remains unknown. The guest later
 stopped on its separate trust-chain path. Neither the C record
 nor the sparse virtual addresses are evidence for the tablet.
+
+### Ordinary vector transition to review before a future continuation
+
+In the original ordinary link, common_start computes the high address of
+_ExceptionVectorsBase (0xfffffff007548000) and writes VBAR_EL1 at link PC
+0xfffffff00754f348. The ISB at 0xfffffff00754f404 comes before the
+SCTLR_EL1 write at 0xfffffff00754f418 and its ISB at 0xfffffff00754f41c.
+These are link addresses. The early instructions themselves execute via PA.
+A high vector address is therefore installed before translation is enabled.
+The existing ordinary virtual trace does not exercise a synchronous fault
+in this interval. For future continuation, verify vector reachability
+across both sides of that transition and keep the physical early exception
+path usable until the translated target is known to work. Check the stack
+mapping at the same points. The two 256 MiB mappings do not include the
+physical panel aperture. Do not carry a raw physical framebuffer pointer
+through MMU enable without a separate mapping review. Neither terminal
+logger reaches common_start. No change has been made to either kernel.
+
+## Direct TCG at a historical high physical address
+
+The high-address test reuses the linked diagnostic in a synthetic contiguous
+34 GiB guest bank at 0x40000000. The kernel window begins at 0x886000000
+and the Mach-O is at 0x886004000. This case tests address arithmetic in
+XNU while translation remains off. It neither exercises EFI loading nor
+establishes that the historical region is available on a device today.
+The VM-specific tag 0x56aa0401 and 800x600 plane are synthetic. There is
+no scanout, attached storage, network or passthrough.
+
+The two roots and two child tables describe 128 blocks each for identity
+and kernel virtual mappings. All 34 pages, including unused bytes, matched
+the independent model and the same-address ordinary guest's table digest.
+The root is 0x8861b7000. The successful CPU path went from 0x88654d490
+to 0x88654f05c, then to the logger at 0x88654f294. The CRC was 0x17ac.
+The 25-byte record, counters and all 1,920,000 bytes of the final plane
+matched predictions. Breakpoints observe the first WFE instruction in
+each terminal loop before executing it.
+
+| Paused guest edit before logger | Branch PC | Stop PC | Predicted stores |
+| --- | --- | --- | ---: |
+| None | n/a | 0x88654f6f0 | 9,216 |
+| Lose high bits of expected root | 0x88654f3a4 | 0x88654f6f8 | 0 |
+| Lose PA high bits in final KVA leaf, retain flags | 0x88654f4ec | 0x88654f6f8 | 0 |
+
+Each fault changes one bit in disposable guest RAM after XNU built the
+correct tables. The lost bit is PA[35]. The image on disk is unchanged.
+Both negative paths retained zero scratch and the original synthetic plane.
+Compare the archived captures offline with the independent receipt hash.
+
+~~~sh
+python3 -B -m bootstrap_trace.sparse --replay ../round4/a04/sparse-02 \
+  --sha256 fa912612981a3270554dad549795c797cab3639f5c02c367616e61bc8eb8f42f
+python3 -B -m unittest -v bootstrap_trace.test_sparse
+~~~
+
+For intentional recapture, use a fresh destination in an isolated cgroup.
+The harness requires a 512 MiB host memory limit, zero swap and no pressure
+at the hard limit. The QEMU backend disables preallocation, swap reservation
+and core dumping of RAM. Only selected entry, cold code and argument ranges,
+the 34 table pages and the plane are inspected. The maximum individual
+guest read is 1,920,000 bytes. The recorded cgroup peak through VM shutdown
+was 220,672,000 bytes. This observer makes no claim about writes to regions
+it did not sample.
+
+~~~sh
+systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
+  --working-directory="$PWD" -- python3 -B -m bootstrap_trace.sparse \
+  --capture ../round4/a04/new-high
+~~~

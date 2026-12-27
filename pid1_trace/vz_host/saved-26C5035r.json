@@ -1,0 +1,77 @@
+{
+  "apple_authorization_evaluated": false,
+  "build": "26C5035r",
+  "catalog_sha256": "1f372fa17c2a6c7e10fd135213b928028e9fbe73d54b949deb6c04bea57c93fa",
+  "distinct_packed_bytes": 22787171099,
+  "expected_ipsw_bytes": 27206093542,
+  "identity_count": 198,
+  "index_sha256": "6982ab4ff711ab293b536fc37f89b670433c26743c05c6be72e990dcc8e4cb58",
+  "indexed_members": 1801,
+  "manifest_sha256": "58f18ab4195aef17c4d398bc8d9275b64f245730f637cea935343b4dfc2dff4a",
+  "measured_ipsw_sha256": null,
+  "mode": "SAVED_INDEX_ONLY",
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "product": "VirtualMac2,1",
+  "restore_started": false,
+  "runtime_model_verified": false,
+  "variants": [
+    {
+      "index": 65,
+      "member_count": 28,
+      "restore_disk": "141-22079-021.dmg",
+      "role_count": 31,
+      "shared_paths": [
+        [
+          "AppleLogo",
+          "RestoreLogo"
+        ],
+        [
+          "DeviceTree",
+          "RestoreDeviceTree"
+        ],
+        [
+          "KernelCache",
+          "RestoreKernelCache"
+        ]
+      ],
+      "variant": "Customer Erase Install (IPSW)"
+    },
+    {
+      "index": 131,
+      "member_count": 28,
+      "restore_disk": "141-22092-021.dmg",
+      "role_count": 31,
+      "shared_paths": [
+        [
+          "AppleLogo",
+          "RestoreLogo"
+        ],
+        [
+          "DeviceTree",
+          "RestoreDeviceTree"
+        ],
+        [
+          "KernelCache",
+          "RestoreKernelCache"
+        ]
+      ],
+      "variant": "Customer Upgrade Install (IPSW)"
+    },
+    {
+      "index": 197,
+      "member_count": 20,
+      "restore_disk": null,
+      "role_count": 21,
+      "shared_paths": [
+        [
+          "DeviceTree",
+          "RestoreDeviceTree"
+        ]
+      ],
+      "variant": "macOS Customer"
+    }
+  ],
+  "virtual_mac_members": 30,
+  "virtual_mac_roles": 83
+}

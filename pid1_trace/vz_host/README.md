@@ -52,3 +52,34 @@ Four tests inspect source structure. The optional fifth verifies the pinned loca
 manifest, identity indices 65, 131 and 197, guest release and resource floors.
 These source checks give no execution evidence. A [separate SDK build](../../build_host/vz_compile/README.md)
 compiled and linked both architectures on an Intel runner. It did not run the probe or load an IPSW.
+
+## Check the original 26C5035r media before a host comparison
+
+[restore_inputs.py](restore_inputs.py) uses Python 3.11 or later on macOS or Linux. It opens regular files read-only. Neither mode fetches media, extracts archive members to disk, invokes Virtualization, changes platform policy or starts a guest.
+
+The WSL check reuses the [same saved index and manifest](../../root_path/IDENTITY_ROLES.md). From the repository root run
+
+~~~sh
+export OPD_VZ_INDEX=$(realpath ../round4/a06/central-index.json)
+export OPD_VZ_MANIFEST=$(realpath ../m1-work/stock/ipsw/26C5035r/BuildManifest.plist)
+python3 -B -S -m pid1_trace.vz_host.restore_inputs --saved "$OPD_VZ_INDEX" "$OPD_VZ_MANIFEST"
+python3 -B -S -Werror -m unittest pid1_trace.vz_host.test_restore_inputs pid1_trace.vz_host.test_probe
+~~~
+
+The [archived result](saved-26C5035r.json) is SAVED_INDEX_ONLY. Its whole-file measurement is null. The index contains 1,801 paths. Of 198 identities, the three VirtualMac2,1 rows reference 30 distinct paths, accounting for 22,787,171,099 packed bytes. That number describes a union of declarations. The union cannot replace an IPSW.
+
+| Slot | Variant | Roles | Member names | Paths with multiple distinct role digests |
+| ---: | --- | ---: | ---: | --- |
+| 65 | Erase | 31 | 28 | Logo, device tree, kernel |
+| 131 | Update | 31 | 28 | Logo, device tree, kernel |
+| 197 | macOS Customer | 21 | 20 | Device tree |
+
+The two installation variants require different restore disks and their respective trust-cache companions. The Customer variant omits the restore disk, restore kernel and restore trust cache. Even where a member name is shared, the normal and restore roles retain different manifest digests. No role substitution follows from these observations.
+
+For an existing, complete local archive use the following optional command.
+
+~~~sh
+python3 -B -S pid1_trace/vz_host/restore_inputs.py --ipsw "$LOCAL_IPSW"
+~~~
+
+[IPSW.dev](https://ipsw.dev/build/26C5035r) and [the VirtualMac listing](https://www.ipsw.io/download/VirtualMac2%2C1/26C5035r) list SHA-256 1f372fa17c2a6c7e10fd135213b928028e9fbe73d54b949deb6c04bea57c93fa for UniversalMac_27.3_26C5035r_Restore.ipsw. These third-party listings may share a source. The pinned local range receipt supplies the size of 27,206,093,542 bytes. The tool checks the extent and computes the whole transport checksum before parsing the ZIP directory. It then recreates the saved index and checks the embedded manifest. This mode has no full local specimen yet. WHOLE_ARCHIVE_MATCH, if measured, carries no Apple authorization, signing availability, supported model, successful installation or PID 1 claim. [Apple's metadata loader](https://developer.apple.com/documentation/virtualization/vzmacosrestoreimage) requires a virtualization entitlement on the entitled host application.

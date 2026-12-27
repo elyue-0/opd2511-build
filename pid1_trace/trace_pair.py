@@ -1,4 +1,5 @@
 """Compare two sealed ArmVirt PID 1 denials after independent full saved-chain replay."""
+import argparse
 from collections import Counter
 from dataclasses import dataclass
 from hashlib import sha256
@@ -20,6 +21,11 @@ PINS = (
     ("test-6_b7wuta", "3d1bda079700e098fd9a370cb9855b2baab1b284c2f3166a85b7c422c9584578", 668, 119, 3291),
     ("test-ljj0hj6t", "83b722d4aad7205d297c409075c80b93de83fcb047deeb6e6c17f8370c283fd2", 715, 128, 3470),
 )
+# Full canonical m3_replay output, including the two vm_aperture reports.
+ARCHIVE_SHA = {
+    "test-6_b7wuta": "996b18b0802dec86814fdf80945fba75b50be925372ecfe2047e527721a5f8d8",
+    "test-ljj0hj6t": "ea76bcb5208e3cd3d4fc15968328fa00043ab21d937caef011e55cc9b7d40426",
+}
 REORDERED = ("__ZN13ArmDTPlatform16createDeviceNubsEP9IOService", "cpu_start_ret")
 
 
@@ -29,6 +35,7 @@ class Capture:
     report: dict
     files: dict
     efi: bytes
+    recorded_folder: Path
 
     def read(self, name):
         return json.loads(self.files[name + ".json"])
@@ -41,33 +48,55 @@ def regular(path, digest):
     return historical.sealed(path, digest, 8 << 20)
 
 
-def load(pin):
+def load(pin, *, archive=False):
     require(pin in PINS, "unreviewed capture")
     name, digest, count, _, _ = pin
     folder = LAB / "chain" / name
+    recorded_folder = folder
+    if archive:
+        from archive_budget import m3_replay
+        root = m3_replay.checked_root(LAB.parent)
+        run = m3_replay.capture(pin == PINS[1])
+        require(root / run.trace == folder and run.report == digest, "archive capture mismatch")
+        # Original absolute names are evidence in command arguments and the
+        # embedded debug string. Never open an original path in archive mode.
+        recorded_folder = Path(m3_replay.OLD) / run.trace
     report = json.loads(regular(folder / "result.json", digest))
     files = report["files"]
     require(len(files) == count and {p.name for p in folder.iterdir()} == set(files) | {"result.json"},
             "missing or extra evidence")
     items = {key: regular(folder / key, value) for key, value in files.items()}
-    efi = Path(report["efi_image"])
+    if archive:
+        require(report["efi_image"] == m3_replay.OLD + "/" + run.efi and
+                report["efi_sha256"] == run.pins[run.efi], "archive EFI binding")
+        efi = root / run.efi
+    else:
+        efi = Path(report["efi_image"])
     require(efi.is_relative_to(LAB / "handoff") and efi.name == "BOOTAA64.EFI", "EFI path")
-    return Capture(folder, report, items, regular(efi, report["efi_sha256"]))
+    return Capture(folder, report, items, regular(efi, report["efi_sha256"]), recorded_folder)
 
 
-def replay(pin):
+def replay(pin, *, archive=False):
     """Run the integrated verifier in a fresh process for each memory geometry."""
-    baseline = load(pin)
-    cmd = [sys.executable, "-I", "-B", "offline/vm_aperture.py", str(baseline.folder),
-           "--kernel", str(KERNEL), "--sha256", KC]
-    proc = subprocess.run(cmd, cwd=LAB, capture_output=True, timeout=180)
-    require(proc.returncode == 0, "full vm_aperture replay failed for " + pin[0])
-    proof = json.loads(proc.stdout)
+    baseline = load(pin, archive=archive)
+    if archive:
+        from archive_budget import m3_replay
+        result = m3_replay.replay(LAB.parent, startup=pin == PINS[1])
+        require(result["local_efi_read"] is True and result["original_result_sha256"] == pin[1]
+                and sha256(m3_replay.encode(result)).hexdigest() == ARCHIVE_SHA[pin[0]],
+                "unexpected relocated chain")
+        proof = result["observation"]
+    else:
+        cmd = [sys.executable, "-I", "-B", "offline/vm_aperture.py", str(baseline.folder),
+               "--kernel", str(KERNEL), "--sha256", KC]
+        proc = subprocess.run(cmd, cwd=LAB, capture_output=True, timeout=180)
+        require(proc.returncode == 0, "full vm_aperture replay failed for " + pin[0])
+        proof = json.loads(proc.stdout)
     require(proof["kernel_sha256"] == KC and proof["physical_handoff"] == "HOLD"
             and proof["boot_demonstrated"] is False and proof["guest_ram_bytes"] == 4 << 30
             and proof["bsd_task"]["user_pages_read"] is False and proof["bsd_task"]["el0_observed"] is False
             and (proof["snapshots"], proof["read_chunks"]) == pin[3:], "saved-chain proof")
-    require(baseline == load(pin), "capture changed during replay")
+    require(baseline == load(pin, archive=archive), "capture changed during replay")
     return baseline, dict(capture=pin[0], result_sha256=pin[1], records=pin[2]+1,
                           snapshots=proof["snapshots"], read_chunks=proof["read_chunks"],
                           ttbr1_table_pages=proof["ttbr1_table_pages"])
@@ -128,7 +157,7 @@ def arguments(c):
     args = c.read("args")
     disk = args[args.index("-drive")+1]
     hit = re.fullmatch(r"if=none,format=raw,file=(.+)/esp.raw,id=e,readonly=on", disk)
-    require(hit is not None and Path(hit[1]).parent == c.folder
+    require(hit is not None and Path(hit[1]).parent == c.recorded_folder
             and re.fullmatch("tmp[a-z0-9_]{8}", Path(hit[1]).name), "private capture directory")
     for key, name in (("-drive", disk), ("-qmp", f"unix:{hit[1]}/q,server=on,wait=off"),
                       ("-gdb", f"unix:{hit[1]}/g,server=on,wait=off")):
@@ -256,8 +285,8 @@ def compare_stops(x, y):
                     [obs[2]["init_fallback"][0], obs[2]["_panic"][0]] for obs in (x, y)])
 
 
-def review():
-    (a, first), (b, second) = map(replay, PINS)
+def review(*, archive=False):
+    (a, first), (b, second) = (replay(pin, archive=archive) for pin in PINS)
     require(json.dumps(recipe(a), sort_keys=True) == json.dumps(recipe(b), sort_keys=True),
             "guest recipe mismatch")
     timing = scheduling(a, b)
@@ -282,4 +311,6 @@ def review():
 
 
 if __name__ == "__main__":
-    print(json.dumps(review(), indent=2, sort_keys=True))
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--archive", action="store_true", help="verify from a relocated build-ci export")
+    print(json.dumps(review(archive=cli.parse_args().archive), indent=2, sort_keys=True))

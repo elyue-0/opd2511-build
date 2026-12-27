@@ -1,10 +1,13 @@
-"""First root lookup on the two pinned diskless DEVELOPMENT filesets, LP64 only."""
+"""First root lookup on the pinned ArmVirt DEVELOPMENT filesets, LP64 only."""
 import re
 import struct
 from entry import check
 
 MINIMAL = "b39c768e3f0b8ceb76217f20a0820198826b93f4c16253545a8c2a5646982497"
 STORAGE = "78d1b44e5ee750c3842ca9808468bf0f6ed487576a33b324f19b1c339f656c29"
+COMPRESSION = "8b7da3bcbc524d070564c74a03084d75c1ad35ff51c1ea22d12a01f783a60ab8"
+MOUNTABLE = (STORAGE,COMPRESSION)
+REVIEWED = (MINIMAL,*MOUNTABLE)
 PROBE = "_native_apfs_probe_checkpoint"
 COUNTERS = ("_vfsconf", "_numused_vfsslots", "_numregistered_fses")
 APFS = ("_native_apfs_load_status", "_native_apfs_registered", "_native_apfs_vfsops")
@@ -18,7 +21,7 @@ def command_requested(report):
     mode = row.get("apfs_probe", False)
     check(type(mode) is bool and (mode or "apfs_probe" not in row), "APFS command tag")
     if mode:
-        check(report.get("kernel_sha256",report.get("sha256")) == STORAGE and
+        check(report.get("kernel_sha256",report.get("sha256")) in MOUNTABLE and
               row.get("vfs_trace") is True, "probe on different fileset")
     return mode
 

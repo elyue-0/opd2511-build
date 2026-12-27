@@ -97,7 +97,7 @@ def snapshot(g,q,out,label):
     (out/(label+".txt")).write_text(hmp)
     names=("pc","x0","x1","x20","x21","x22","x23","x24","x25","x26","x30","sp","cpsr",
            "SCTLR","VBAR","TCR_EL1","TTBR0_EL1","TTBR1_EL1","ESR_EL1")
-    detail = (label in ("_IOFindBSDRoot","_IORecursiveLockSleepDeadline","_IORecursiveLockWakeup",
+    detail = (label.startswith("init_") or label in ("_IOFindBSDRoot","_IORecursiveLockSleepDeadline","_IORecursiveLockWakeup",
                          "_mdevadd","wait_matching_service"))
     extra = ("x2","x3") if detail else ()
     registers={k:g.read(k) for k in (*names,*extra)}
@@ -111,7 +111,7 @@ def snapshot(g,q,out,label):
     return registers
 
 
-def validate_tables(blob, root, text_pa, length):
+def validate_tables(blob, root, text_pa, length, *, window=WINDOW):
     check(len(blob)==PAGE*BOOTSTRAP_PAGES,"short table dump")
     def fetch(table, index):
         offset=table-root+8*index
@@ -126,7 +126,10 @@ def validate_tables(blob, root, text_pa, length):
         check((l2&3)==1 and (l2 & 0x400), "bootstrap L2 block or AF")
         return ((l2&ADDR_MASK)&~MASK) | (va&MASK)
     blocks=length//BLOCK
-    check(0<blocks<=128, "unexpected mapping extent")
+    check((window==WINDOW and 0<blocks<=128) or
+          (window in (512<<20,768<<20) and length==window and blocks==window//BLOCK and
+           text_pa==0x108004000),
+          "unexpected mapping extent")
     for i in range(blocks):
         p=text_pa+i*BLOCK
         check(translate(p,root)==p,"bad identity mapping")

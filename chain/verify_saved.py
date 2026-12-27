@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from chain.run import (check, sha, digest, validate_ebs, audit_kernel, validate_tables, load_image,
                  ROOT, firmware_options, MACHINE, FW, FW_SHA256, LINK, PAGE, WINDOW, ADDR_MASK,
-                 LOW_DRAM, reservation, records, timebase)
+                 LOW_DRAM, reservation, records, timebase, BOOTSTRAP_PAGES)
 
 
 def verify(folder, kernel, expected):
@@ -27,7 +27,10 @@ def verify(folder, kernel, expected):
 
     report=read("result")
     from platform_lab import replay
-    from platform_lab import vfs
+    from platform_lab import vfs, ram
+    with_ram = ram.enabled(report)
+    origin = ram.origin_for(report) if with_ram else "noble"
+    window = ram.window_for(origin) if with_ram else WINDOW
     _, plain, terminal, outcome = replay.profiles(report)
     early=report["adt_supplied"]
     check(not report["synthetic_fixture"] and not report["boot_demonstrated"] and
@@ -77,11 +80,20 @@ def verify(folder, kernel, expected):
     entry=pa+int(meta["entry_va"],16)-base
     check(args==int(report["args_pa"],16) and entry==int(report["entry_pa"],16),"handoff addresses")
     blob=(folder/"boot_args.bin").read_bytes()
-    check(len(blob)==0x480 and struct.unpack_from("<4Q",blob,8)==(base,pa,WINDOW,pa+len(buf)),"boot arguments")
+    if with_ram:
+        check(early and volatile and display and profile and "poc_entry" in report and
+              base==LINK and pa==ram.BOOT_PA and args==0x1107fc000, "RAMDisk loader scope")
+        extent=ram.RD_PA+ram.size_for(origin)-pa
+        defines=dict(PA=pa,VA=base,WINDOW=window,ARGS=args,ENTRY=entry,BYTES=extent,SCANOUT=1,TIMING=1,POC=1)
+        check((folder/"Payload.h").read_text()=="".join(
+              f"#define K_{key} {value:#x}ULL\n" for key,value in defines.items()),"RAMDisk loader geometry")
+        ram.restore(buf,blob,(folder/"qemu.adt").read_bytes(),args,report,read("layout"))
+        check(len(buf)==extent, "RAMDisk extent")
+    check(len(blob)==0x480 and struct.unpack_from("<4Q",blob,8)==(base,pa,window,pa+len(buf)),"boot arguments")
     if early:
         sys.path.insert(0,str(ROOT/"adt"))
         import ramlog
-        from adt import OUT
+        from adt import host_command
         tree=(folder/"qemu.adt").read_bytes()
         check(struct.unpack_from("<QI",blob,0x60)==(base+args+PAGE-pa,len(tree)) and
               digest(tree)==report["adt_va_sha256"]==read("layout")["adt_sha256"],"virtual ADT")
@@ -97,28 +109,39 @@ def verify(folder, kernel, expected):
             if display:
                 from chain import scanout
                 scanout.verify_input(folder,blob,read("layout"),(folder/"serial.log").read_text(errors="replace"),
-                                     timebase.command(scanout.COMMAND,profile,plain,apfs=vfs.command_requested(report)))
+                                     timebase.command(scanout.COMMAND,profile,plain,apfs=vfs.command_requested(report),ram=with_ram))
             else:
                 check(blob[0x6c:0x46c]==advance.CMDLINE.ljust(1024,bytes(1)), "headless boot arguments")
         check(cmd[3:3+len(options)]==options,"clock options mismatch")
         check(platform["machine"]==MACHINE and platform["options"]==options and
               sha(folder/"virt.dtb")==platform["fdt_sha256"],"FDT")
-        host=subprocess.check_output([OUT/"host/check",folder/"boot_args.bin",folder/"qemu.adt",str(hz),
-                                      *([str(dram)] if dram!=LOW_DRAM else [])],text=True)
+        host=subprocess.check_output(host_command(folder,hz,dram,ram=with_ram,origin=origin),text=True)
         check(host==(folder/"host-check.txt").read_text(),"XNU SecureDT test")
         if volatile:
             from platform_lab.volatile import verify_adt
             method = "algorithm_source" in report["volatile_platform"]
             check(not method or ("poc_entry" in report and dram != LOW_DRAM), "algorithm input scope")
-            check(verify_adt(tree,method=method)==read("volatile")==report["volatile_platform"], "volatile input drift")
+            checked_tree = ram.original(tree,origin) if with_ram else tree
+            check(verify_adt(checked_tree,method=method)==read("volatile")==report["volatile_platform"], "volatile input drift")
         else:
             check(b"nvram-proxy-data".ljust(32,b"\0") not in tree, "undeclared volatile input")
         buf[args-pa:args-pa+len(blob)]=blob
         buf[args+PAGE-pa:args+PAGE-pa+len(tree)]=tree
     tail=cmd[3+len(options):]
+    check(("esp" in report)==(origin=="restore"), "unreviewed ESP evidence")
+    drive = r"if=none,format=raw,file=fat:/[^,]+/esp,id=e,readonly=on"
+    if origin=="restore":
+        from chain import esp
+        off = args-pa
+        initial = (folder/"boot_args.input").read_bytes()
+        check(len(initial)==len(blob), "recovery boot argument extent")
+        buf[off:off+len(blob)] = initial
+        ram.verify_recovery(report,folder,tail,esp.manifest(image.read_bytes(),buf))
+        buf[off:off+len(blob)] = blob
+        drive = re.escape(tail[1])
     check(len(tail)==8 and tail[::2]==["-drive","-device","-qmp","-gdb"] and
           tail[3]=="virtio-blk-device,drive=e" and
-          re.fullmatch(r"if=none,format=raw,file=fat:/[^,]+/esp,id=e,readonly=on",tail[1]) and
+          re.fullmatch(drive,tail[1]) and
           all(re.fullmatch(r"unix:/[^,]+/"+s+",server=on,wait=off",opt) for s,opt in zip("qg",tail[5::2])),
           "unexpected virtual I/O")
     check(digest(buf)==report["payload_sha256"] and buf[args-pa:args-pa+0x480]==blob,"payload")
@@ -129,7 +152,7 @@ def verify(folder, kernel, expected):
     serial=(folder/"serial.log").read_text(errors="replace")
     values=(before,after,int(report["marker_pa"],16),nonce,entry,serial,s)
     if any(records(after)[14:16]) or "reservation" in report or "guest_ram_bytes" in report:
-        check(report.get("reservation")==reservation(after,pa,len(buf)) and
+        check(report.get("reservation")==reservation(after,pa,len(buf),window=window) and
               report.get("guest_ram_bytes")==dram,"initial reservation drift")
     else:
         check(dram==LOW_DRAM, "legacy allocation cannot use high memory")
@@ -161,9 +184,10 @@ def verify(folder, kernel, expected):
     b,c,d=(snapshot(k) for k in ("before_tcr","after_tcr","arm_init_target"))
     check(first["pc"]==pa+int(meta["first_cpu_va"],16)-base and first["x0"]==args,"first CPU")
     check(b["pc"]==pa+int(meta["tcr_write_va"],16)-base and b["x1"]==int(meta["boot_tcr"],16)
-          and b["x20"]==args and b["x22"]==LINK and b["x23"]==pa+LINK-base and b["x24"]==WINDOW-(LINK-base)
+          and b["x20"]==args and b["x22"]==LINK and b["x23"]==pa+LINK-base and b["x24"]==window-(LINK-base)
           and c["pc"]==b["pc"]+4 and c["TCR_EL1"]==b["x1"]!=b["TCR_EL1"]==s["TCR_EL1"],"TCR")
-    tables=validate_tables((folder/"bootstrap.bin").read_bytes(),b["x25"],b["x23"],b["x24"])
+    check(not b["x25"]%PAGE and pa<=b["x25"]<=args-BOOTSTRAP_PAGES*PAGE, "table range")
+    tables=validate_tables((folder/"bootstrap.bin").read_bytes(),b["x25"],b["x23"],b["x24"],window=window)
     check(all(report[k]==v for k,v in tables.items()),"bootstrap tables")
     check(d["pc"]==b["x30"]==int(meta["arm_init_va"],16) and d["x0"]==args+base-pa and
           d["TTBR0_EL1"]&ADDR_MASK==b["x25"] and d["TTBR1_EL1"]&ADDR_MASK==b["x25"]+PAGE and

@@ -55,14 +55,16 @@ static void read_exact(const char *path,void *buf,size_t n){
   fclose(fp);
 }
 int main(int argc,char **argv){
-  if(argc!=4 && argc!=5)return 1;
-  const uint64_t dram_size=argc==5 ? strtoull(argv[4],NULL,0) : 0x40000000ULL;
+  const int restore=(argc==6 && !strcmp(argv[5],"--restore-apfs"));
+  const int ram=restore || (argc==6 && !strcmp(argv[5],"--blank-apfs"));
+  if(argc!=4 && argc!=5 && !ram)return 1;
+  const uint64_t dram_size=argc>=5 ? strtoull(argv[4],NULL,0) : 0x40000000ULL;
   if(dram_size!=0x40000000ULL && dram_size!=0x100000000ULL && dram_size!=(34ULL<<30))panic("unsupported RAM size");
   boot_args a;
   read_exact(argv[1],&a,sizeof(a));
   size_t length=a.deviceTreeLength;
   if(a.Revision!=2 || a.Version!=2 || !length || length>0x3000 ||
-     a.memSize!=0x10000000 || a.memSizeActual!=a.memSize ||
+     a.memSize!=(restore?0x30000000:ram?0x20000000:0x10000000) || a.memSizeActual!=a.memSize ||
      (uintptr_t)a.deviceTreeP<a.virtBase || (uintptr_t)a.deviceTreeP-a.virtBase>=a.memSize ||
      (uintptr_t)a.deviceTreeP-a.virtBase+length+a.physBase>a.topOfKernelData ||
      a.topOfKernelData>a.physBase+a.memSize-0x200000)panic("boot args range");
@@ -70,7 +72,23 @@ int main(int argc,char **argv){
   read_exact(argv[2],tree,length);
   SecureDTInit(tree,length);
   DTEntry chosen=lookup("/chosen");
-  lookup("/chosen/memory-map");
+  DTEntry mapping=lookup("/chosen/memory-map");
+  if(num(chosen,"darwinboot-memory-size",8)!=a.memSize)panic("window size");
+  if(ram){
+    uint64_t rd[2];
+    memcpy(rd,get(mapping,"RAMDisk",sizeof(rd)),sizeof(rd));
+    if(dram_size!=0x100000000ULL || a.physBase!=0x108004000ULL ||
+       rd[0]!=0x110800000ULL || rd[1]!=(restore?0x17000000:0x8000000) ||
+       a.topOfKernelData!=rd[0]+rd[1] ||
+       (restore && (a.virtBase!=0xfffffff007004000ULL ||
+                    (uintptr_t)a.deviceTreeP!=0xfffffff00f7fd000ULL || a.bootFlags)) ||
+       a.deviceTreeLength!=10404 ||
+       (uintptr_t)a.deviceTreeP-a.virtBase+length+a.physBase>rd[0])panic("RAMDisk range");
+  }else{
+    const void *b=NULL;
+    unsigned n=0;
+    if(SecureDTGetProperty(mapping,"RAMDisk",&b,&n)==kSuccess)panic("undeclared RAMDisk");
+  }
   if(num(chosen,"dram-base",8)!=0x40000000 || num(chosen,"dram-size",8)!=dram_size ||
      a.physBase<0x40000000 || a.physBase>0x40000000ULL+dram_size-a.memSize)panic("DRAM");
   get(chosen,"random-seed",256);

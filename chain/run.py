@@ -62,21 +62,35 @@ def validate_ebs(pre, post, marker, nonce, entry, serial, s):
                 sctlr_entry=hex(s["SCTLR"]), tcr_entry=hex(s["TCR_EL1"]))
 
 
-def reservation(after,pa,n):
+def reservation(after,pa,n,*,window=WINDOW):
     start,size=records(after)[14:16]
     block_start=pa & -BLOCK
-    check(start==block_start and size==WINDOW+pa-start and
-          pa+n<=block_start+WINDOW and not size%PAGE, "reservation misses bootstrap bytes")
-    return dict(start=hex(start),size=size,initially_mapped=WINDOW,prefix=pa-start)
+    check(window==WINDOW or (pa==0x108004000 and (window,n) in
+          ((512<<20,0x107fc000),(768<<20,0x1f7fc000))),
+          "unreviewed guest aperture")
+    check(start==block_start and size==window+pa-start and
+          pa+n<=block_start+window and not size%PAGE, "reservation misses bootstrap bytes")
+    return dict(start=hex(start),size=size,initially_mapped=window,prefix=pa-start)
 
 
 def test(opt):
+    from platform_lab import ram
+    origin = opt.ram_origin or "noble"
+    window = ram.window_for(origin) if opt.ram_fixture else WINDOW
+    check(origin!="restore" or opt.md_trace, "restore requires --md-trace")
+    check(not opt.ram_origin or opt.ram_fixture,"selecting a fixture requires --ram-fixture")
+    check(not opt.md_trace or opt.ram_fixture, "md observation requires the locked RAM fixture")
+    if opt.ram_fixture:
+        check(opt.apfs_probe and opt.irq_trace and opt.high and not opt.historic_pa,
+              "RAMDisk requires APFS and interrupt observation on the 4 GiB guest")
+    check(not opt.init_trace or (opt.md_trace and opt.ram_origin in ("resolute","macos","restore")),
+          "init observation requires --md-trace with a reviewed mountable input")
     if opt.irq_trace:
         from platform_lab import vfs
-        check(opt.root_trace and opt.sha256 in (vfs.MINIMAL,vfs.STORAGE), "IRQ follow requires a reviewed root lookup")
+        check(opt.root_trace and opt.sha256 in vfs.REVIEWED, "IRQ follow requires a reviewed root lookup")
     if opt.apfs_probe:
         from platform_lab import vfs
-        check(opt.root_trace and opt.sha256 == vfs.STORAGE, "APFS probe requires pinned storage fileset")
+        check(opt.root_trace and opt.sha256 in vfs.MOUNTABLE, "APFS probe requires pinned storage fileset")
     check(not opt.root_trace or opt.cpu_trace, "diskless follow requires CPU trace")
     check(not opt.cpu_trace or opt.no_contiguous_hint, "CPU trace requires the BSD profile")
     check(not opt.page_trace or opt.method_source is not None, "page probe requires matched method")
@@ -138,9 +152,13 @@ def test(opt):
         emit(out/"symbols.json",{k:hex(v) for k,v in symbols.items()})
         if opt.scanout:
             import scanout
-            command=timebase.command(scanout.COMMAND,profile,opt.no_contiguous_hint,apfs=opt.apfs_probe)
+            command=timebase.command(scanout.COMMAND,profile,opt.no_contiguous_hint,apfs=opt.apfs_probe,ram=opt.ram_fixture)
             pa,args,buf,tree=bind(raw,meta,False,out,info,hz,command=command,volatile=opt.volatile_platform,
                                        method_source=opt.method_source)
+            if opt.ram_fixture:
+                tree,ram_meta=ram.attach(buf,tree,pa,args,out,origin)
+                check(ram_meta["window"]==window and ram_meta["size"]==ram.size_for(origin)
+                      and pa+len(buf)==ram.RD_PA+ram.size_for(origin), "RAMDisk payload geometry")
         else:
             pa,args,buf,tree=bind(raw,meta,False,out,info,hz)
     else:
@@ -148,17 +166,25 @@ def test(opt):
     base = int(meta["image_base"],16)
     entry,first,msr = (int(meta[k],16)-base+pa for k in ("entry_va","first_cpu_va","tcr_write_va"))
     target = int(meta["arm_init_va"],16)
-    work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=WINDOW,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout),TIMING=int(profile is not None),POC=int(opt.poc_entry)))
+    work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=window,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout),TIMING=int(profile is not None),POC=int(opt.poc_entry)))
     nonce = int((work/"nonce").read_text())
     serial = out/"serial.log"
     with tempfile.TemporaryDirectory(dir=out) as temp:
         temp = Path(temp)
-        esp = temp/"esp"
-        shutil.copytree(work/"esp",esp)
-        (esp/"IMAGE.BIN").write_bytes(buf)
+        if origin=="restore":
+            from chain import esp
+            # QEMU's directory-backed FAT cannot fit this single payload.
+            # Keep exactly one private, read-only ESP, never a physical drive.
+            medium = str(esp.build(temp,image.read_bytes(),buf))
+            esp_proof = esp.verify(temp,image.read_bytes(),buf)
+        else:
+            esp_dir = temp/"esp"
+            shutil.copytree(work/"esp",esp_dir)
+            (esp_dir/"IMAGE.BIN").write_bytes(buf)
+            medium = "fat:"+str(esp_dir)
         gs,qs = temp/"g",temp/"q"
         cmd=["qemu-system-aarch64","-machine",MACHINE,*options,
-             "-drive",f"if=none,format=raw,file=fat:{esp},id=e,readonly=on","-device","virtio-blk-device,drive=e",
+             "-drive",f"if=none,format=raw,file={medium},id=e,readonly=on","-device","virtio-blk-device,drive=e",
              "-qmp",f"unix:{qs},server=on,wait=off","-gdb",f"unix:{gs},server=on,wait=off"]
         emit(out/"args.json",cmd)
         with serial.open("xb") as f:
@@ -172,7 +198,7 @@ def test(opt):
                 if "\nB28 DWELL_BEGIN\n" in log: break
                 time.sleep(.03)
             with socket.socket(socket.AF_UNIX) as qc, socket.socket(socket.AF_UNIX) as gc:
-                qc.settimeout(16)
+                qc.settimeout(45 if origin=="restore" else 16)
                 qc.connect(str(qs))
                 q = QMP(qc)
                 q.freeze()
@@ -185,7 +211,7 @@ def test(opt):
                 before = q.dump(marker,out/"before.bin")
                 if opt.scanout:
                     fb=scanout.expected(out,log,buf,args-pa,command)
-                    adt.verify(out,hz)
+                    adt.verify(out,hz,ram=opt.ram_fixture,origin=origin)
                 loaded = temp/"loaded"
                 for stamp in ("pre-EBS","entry"):
                     if stamp=="entry":
@@ -201,11 +227,16 @@ def test(opt):
                 after = q.dump(marker,out/"after.bin")
                 log = serial.read_text(errors="replace")
                 proof = validate_ebs(before,after,marker,nonce,entry,log,s)
+                if origin=="restore":
+                    proof["esp"]=esp_proof
                 if opt.poc_entry:
                     proof["poc_entry"]=entry_poc.validate(out,image,records(before),args,entry,pa,len(buf),s)
                 if opt.volatile_platform:
                     from platform_lab.volatile import verify_adt
-                    proof["volatile_platform"]=verify_adt(tree,method=opt.method_source is not None)
+                    platform_tree = ram.original(tree,origin) if opt.ram_fixture else tree
+                    proof["volatile_platform"]=verify_adt(platform_tree,method=opt.method_source is not None)
+                    if opt.ram_fixture:
+                        proof["ram_fixture"]=ram_meta
                 if profile:
                     proof["timebase"]=profile
                     proof["counter"]=timebase.firmware(records(after),log)
@@ -216,7 +247,7 @@ def test(opt):
                 g.until(msr)
                 b = snapshot(g,q,out,"before_tcr")
                 check(b["x1"]==int(meta["boot_tcr"],16) and b["x20"]==args and b["x21"]==b["x26"]==0 and
-                      b["x22"]==LINK and b["x23"]==pa+LINK-base and b["x24"]==WINDOW-(LINK-base) and
+                      b["x22"]==LINK and b["x23"]==pa+LINK-base and b["x24"]==window-(LINK-base) and
                       b["x30"]==target and b["TCR_EL1"]==s["TCR_EL1"],"unexpected bootstrap")
                 g.step()
                 c = snapshot(g,q,out,"after_tcr")
@@ -226,7 +257,7 @@ def test(opt):
                 size=PAGE*BOOTSTRAP_PAGES
                 check(root%PAGE==0 and pa<=root<=args-size,"table range")
                 q.call("pmemsave",val=root,size=size,filename=str(out/"bootstrap.bin"))
-                proof.update(validate_tables((out/"bootstrap.bin").read_bytes(),root,b["x23"],b["x24"]))
+                proof.update(validate_tables((out/"bootstrap.bin").read_bytes(),root,b["x23"],b["x24"],window=window))
                 g.until(target)
                 d = snapshot(g,q,out,"arm_init_target")
                 kva=args+base-pa
@@ -287,7 +318,9 @@ def test(opt):
                                 check(late["stop"]=="_bsd_init", "expected BSD checkpoint")
                                 proof["root_follow"]=root_follow.run(g,q,out,raw,meta,monitor,
                                                                       late["stages"],symbols,base,buf,
-                                                                      apfs=opt.apfs_probe,irq_trace=opt.irq_trace)
+                                                                      apfs=opt.apfs_probe,irq_trace=opt.irq_trace,
+                                                                      md_trace=opt.md_trace,origin=opt.ram_origin or "noble",
+                                                                      init_trace=opt.init_trace)
                     except Exception as exc:
                         proof.update(status="HOLD",reason=str(exc))
                         emit(out/"failure.json",proof)
@@ -307,7 +340,7 @@ def test(opt):
                 proof["status"]=late["status"]
             proof["fileset"]=opt.fileset
             proof["guest_ram_bytes"]=dram_size
-            proof["reservation"]=reservation(after,pa,len(buf))
+            proof["reservation"]=reservation(after,pa,len(buf),window=window)
             proof["files"]={p.name:sha(p) for p in sorted(out.iterdir()) if p.is_file()}
             emit(out/"result.json",proof)
             print(proof.get("entry_status",proof["status"]),flush=True)
@@ -339,6 +372,11 @@ if __name__=="__main__":
     cli.add_argument("--fileset",action="store_true",help="validate the paired KC and include --advance")
     cli.add_argument("--platform-trace", action="store_true", help="trace early IOKit options service on a control run")
     cli.add_argument("--volatile-platform", action="store_true", help="ArmVirt CHRP bank in RAM and explicit two-cell bus ranges")
+    cli.add_argument("--init-trace", action="store_true", help="follow the kernel through its initial launchd lookup")
+    cli.add_argument("--md-trace", action="store_true", help="observe the actual md0 selection and first mount return")
+    cli.add_argument("--ram-origin",choices=("noble","resolute","macos","restore"),
+                     help="choose a pinned volume, restore requires --md-trace")
+    cli.add_argument("--ram-fixture", action="store_true", help="copy the pinned APFS input into private ArmVirt RAM")
     cli.add_argument("--irq-trace", action="store_true", help="follow the diskless lookup to the first XNU clock event")
     cli.add_argument("--apfs-probe", action="store_true", help="request the existing DEVELOPMENT APFS registration probe")
     cli.add_argument("--root-trace", action="store_true", help="follow the diskless guest to root lookup")

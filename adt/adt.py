@@ -119,11 +119,25 @@ def bind(data,meta,fixture,out,info,cntfrq,*,volatile=False,method_source=None):
     return pa,args,mem,tree
 
 
-def verify(out,cntfrq):
+def host_command(out,cntfrq,dram,*,ram=False,origin="noble"):
     cmd=[OUT/"host/check",out/"boot_args.bin",out/"qemu.adt",str(cntfrq)]
+    if dram!=LOW_DRAM:
+        cmd.append(str(dram))
+    if ram:
+        from platform_lab import ram as inputs
+        restore = origin=="restore"
+        expected = (768<<20,368<<20) if restore else (512<<20,128<<20)
+        check(dram==4<<30 and (inputs.window_for(origin),inputs.size_for(origin))==expected,
+              "unexpected host RAMDisk profile")
+        cmd.append("--restore-apfs" if restore else "--blank-apfs")
+    else:
+        check(origin=="noble","RAM origin without fixture")
+    return cmd
+
+
+def verify(out,cntfrq,*,ram=False,origin="noble"):
     platform_info=json.loads((out/"platform.json").read_text())
-    if platform_info["ram"][1]!=LOW_DRAM:
-        cmd.append(str(platform_info["ram"][1]))
+    cmd=host_command(out,cntfrq,platform_info["ram"][1],ram=ram,origin=origin)
     result=subprocess.run(cmd,capture_output=True,text=True,timeout=5)
     check(result.returncode==0 and result.stdout.startswith("XNU_SECURE_DT_HOST_PASS"),
           "SecureDT check failed: "+result.stderr)

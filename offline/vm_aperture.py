@@ -29,15 +29,16 @@ class Window:
     video: int
     pixels_end: int
     gaps: tuple
+    span: int = WINDOW
 
     @property
     def mapped_end(self):
         # The initial L2 blocks start before physBase. The last few pages of
         # memSize are owned but not accessible through the bootstrap mapping.
-        return (self.pa & -BLOCK) + WINDOW
+        return (self.pa & -BLOCK) + self.span
 
     def table(self, stage, page):
-        limit = self.mapped_end if stage == "vm_return" else self.pa + WINDOW
+        limit = self.mapped_end if stage == "vm_return" else self.pa + self.span
         need(self.top + PAGE <= page <= limit - PAGE, "table outside post-image space")
 
     def leaf(self, stage, key, part):
@@ -54,7 +55,7 @@ class Window:
                  and part["size"] == 32 and pa == expected,
                  "unexpected display extent")
             return "video", begin, end
-        need(self.pa <= begin and end <= self.pa + WINDOW, "leaf outside managed space")
+        need(self.pa <= begin and end <= self.pa + self.span, "leaf outside managed space")
         if key == "platform.chrp":
             need(stage == "chrp_image" and size == PAGE and self.args + PAGE <= begin
                  and end <= self.top and va - LINK == pa - self.pa, "CHRP outside the ADT")
@@ -63,6 +64,15 @@ class Window:
             expected = ("_vfs_fsadd",64) if key=="root.fsentry" else ("_vfstable_add",96)
             need((stage,part["size"])==expected and size==PAGE and self.top + 2*PAGE <= begin
                  and not LINK <= va < LINK + self.top - self.pa, "VFS request outside dynamic storage")
+            return "dynamic", begin, end
+        if key in ("init.devfs","init.root_out"):
+            expected = ("init_devfs",5) if key=="init.devfs" else ("init_root_ret",8)
+            need((stage,part["size"])==expected and size==PAGE and self.top+2*PAGE<=begin
+                 and not LINK<=va<LINK+self.top-self.pa, "init local outside stack storage")
+            return "dynamic", begin, end
+        if key=="md.oflags":
+            need(stage=="md_find_ret" and part["size"]==4 and size==PAGE and self.top+2*PAGE<=begin
+                 and not LINK<=va<LINK+self.top-self.pa,"root output flags outside stack storage")
             return "dynamic", begin, end
         if key in ("varargs", "vc.characters", "panic_message", "panic_message_tail"):
             console = key == "vc.characters" and stage in ("_bsd_init", "_trust_cache_runtime_init")
@@ -83,12 +93,22 @@ def check_boot(boot, tree, report, symbols, regs, gaps):
     video, _, stride, _, height, _ = struct.unpack_from("<6Q", boot, 0x28)
     pointer, length = struct.unpack_from("<QI", boot, 0x60)
     args = int(report["args_pa"], 16)
+    from platform_lab import ram
     chosen = tree["/chosen"]
+    fixture = ram.enabled(report)
+    extent, mapping = WINDOW, {}
+    if fixture:
+        origin = ram.origin_for(report)
+        size, extent = ram.size_for(origin), ram.window_for(origin)
+        mapping = {"RAMDisk":struct.pack("<QQ",ram.RD_PA,size)}
+        need(pa==ram.BOOT_PA and top == ram.RD_PA + size and
+             args+PAGE+length <= ram.RD_PA and report["l2_blocks_each"]==extent//BLOCK,
+             "unverified RAMDisk bootstrap")
     # The non-SPTM arm_vm_init.c in this profile can exclude pages or adopt
     # additional runs below gPhysBase. Neither mode has an ownership record.
     need({k for k in chosen if k.startswith("darwinboot-memory-")} == {"darwinboot-memory-size"}
          and "darwinboot-loader-inputs" not in chosen
-         and not tree["/chosen/memory-map"]
+         and tree["/chosen/memory-map"]==mapping
          and not any(k.startswith("/chosen/memory-map/") for k in tree),
          "unsupported chosen memory layout")
     dram, bank, requested = (struct.unpack("<Q", chosen[k])[0]
@@ -96,7 +116,7 @@ def check_boot(boot, tree, report, symbols, regs, gaps):
     need(dram == int(report["_gDramBase"], 16) == 0x40000000 and
          bank == int(report["_gDramSize"], 16) == report["guest_ram_bytes"], "DRAM inputs drift")
     need(struct.unpack_from("<QQ", boot, 0x470) == (0, span) and
-         span == requested == WINDOW and link == LINK and pa % BLOCK == LINK % BLOCK,
+         span == requested == extent and link == LINK and pa % BLOCK == LINK % BLOCK,
          "managed size or boot flags drift")
     alloc = report["reservation"]  # verified against the after-EBS raw record by verify()
     base = int(alloc["start"], 16)
@@ -105,7 +125,7 @@ def check_boot(boot, tree, report, symbols, regs, gaps):
     pixels_end = video + stride * height
     need(dram <= video < pixels_end and ((pixels_end + PAGE - 1) & -PAGE) <= base,
          "display overlaps allocation")
-    win = Window(pa, args, top, video, pixels_end, tuple((pa + a, pa + b) for a, b in gaps))
+    win = Window(pa, args, top, video, pixels_end, tuple((pa + a, pa + b) for a, b in gaps),extent)
     need(pa < args < top and top % 16384 == 0 and top + 2 * PAGE <= win.mapped_end and
          args + PAGE + length <= top and (pointer, length) ==
          (regs["SecureDTInit"]["x0"], regs["SecureDTInit"]["x1"]), "tree or first VM pages drift")
@@ -129,11 +149,19 @@ def ramfb(win, serial):
     return size
 
 
-def sample(win, stage, regs, paths):
+def sample(win, stage, regs, paths, *, task_ttbr=None):
     # arm64/arm_vm_init.c:2333-2355. For these builds with no exclusion
     # table, invalid_tte and cpu_tte are the first two alloc_ptpage calls.
-    need(regs["TTBR0_EL1"] == win.top and regs["TTBR1_EL1"] ==
-         int(paths["root"], 16) == win.top + PAGE, "unexpected VM roots")
+    need(regs["TTBR1_EL1"] == int(paths["root"], 16) == win.top + PAGE, "unexpected VM roots in kernel")
+    if task_ttbr is None:
+        need(regs["TTBR0_EL1"] == win.top, "unexpected VM roots in bootstrap")
+    else:
+        # The BSD AST now runs with a different TTBR0. Record the register
+        # and bound its base only. No reads through the user translation table.
+        task_pa = task_ttbr & ((1 << 48)-1)
+        need(regs["TTBR0_EL1"]==task_ttbr and task_ttbr>>48==1 and not task_pa%PAGE
+             and win.top+2*PAGE <= task_pa <= win.pa+win.span-PAGE and
+             (stage.startswith("init_") or stage=="_panic") and regs["cpsr"]&0x1f in (4,5), "unexpected BSD task root")
     owners, leaves = {}, set()
     chunks = 0
     for key, item in paths["reads"].items():
@@ -153,6 +181,9 @@ def sample(win, stage, regs, paths):
     # Compare within each stopped snapshot. Later snapshots can reuse pages.
     need(all(not (lo <= page < hi) for page in owners for _, lo, hi in leaves),
          "table also used as sampled data")
+    if task_ttbr is not None:
+        need(task_pa not in owners and all(not lo<=task_pa<hi for _,lo,hi in leaves),
+             "task root aliases sampled kernel memory")
     return chunks, set(owners), leaves
 
 
@@ -191,15 +222,23 @@ def review(folder, kernel, sha256):
     stages = report["advance"]["stages"] + report.get("root_follow",{}).get("stages",[])
     tables, leaves = set(), set()
     chunks = 0
+    task_ttbr = None
     for stage in stages:
-        n, pages, spans = sample(win, stage, regs(stage), read(stage + "-translations"))
+        values = regs(stage)
+        if stage == "init_task":
+            need(report["root_follow"]["init_trace"] is True and task_ttbr is None, "unreviewed BSD AST")
+            task_ttbr = values["TTBR0_EL1"]
+        n, pages, spans = sample(win, stage, values, read(stage + "-translations"),task_ttbr=task_ttbr)
         chunks += n
         tables.update(pages)
         leaves.update(spans)
     need(sum(kind == "video" for kind, _, _ in leaves) == 2, "incomplete GOP endpoints")
-    return dict(scope="ArmVirt recorded translation paths only", physical_handoff="HOLD",
+    extra = {}
+    if task_ttbr is not None:
+        extra["bsd_task"] = dict(ttbr0_at_el1=hex(task_ttbr), user_pages_read=False, el0_observed=False)
+    return dict(scope="ArmVirt recorded translation paths only", physical_handoff="HOLD", **extra,
                 boot_demonstrated=False, kernel_sha256=sha256, guest_ram_bytes=report["guest_ram_bytes"],
-                managed_pa=[hex(win.pa), hex(win.pa + WINDOW)], vm_roots=[hex(win.top), hex(win.top + PAGE)],
+                managed_pa=[hex(win.pa), hex(win.pa + win.span)], vm_roots=[hex(win.top), hex(win.top + PAGE)],
                 bootstrap_headroom=win.mapped_end - win.top, snapshots=len(stages), read_chunks=chunks,
                 ttbr1_table_pages=len(tables), highest_sampled_table_end=hex(max(tables) + PAGE),
                 image_blocks_2m=sum(hi - lo == BLOCK and kind == "image" for kind, lo, hi in leaves),

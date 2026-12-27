@@ -4,7 +4,7 @@ The development branch uses the original B42 sources at f7c51ab62e29886ec230e249
 
 The [UEFI display test](adt/README.md#uefi-text-console-and-high-memory) checks framebuffer takeover, XNU text and first-thread stack alignment. The [board checks](board/README.md) exercise one-core and eight-core metadata with explicit simulated inputs. The historical memory intersection establishes geometry only. Physical handoff stays on hold.
 
-The [optical observation](physical/README.md) uses the B28 center region for an offline-compiled board diagnostic and separately tested ArmVirt executables. It records CPU affinity, the architectural counter frequency, interrupt masks and map fingerprints. Only ArmVirt has demonstrated the two phases. No board transport or boot authorization is included.
+The [optical observation](physical/README.md) uses the B28 center region for an offline-compiled board diagnostic and separately tested ArmVirt executables. It records CPU affinity, the architectural counter frequency, interrupt masks and map fingerprints. Only ArmVirt has demonstrated the two phases. No board transport or boot authorization is included. The [coded panel observer](physical_ladder/README.md) separates the last pre-exit sample from the post-return checks. A persistent pre-exit image cannot establish firmware success or failure.
 
 The [stage 1 check](board/PRE_SAMPLE.md) tests observed CPU affinity and counter frequency without guessing other clock values. Compare the [two XNU timebase profiles](adt/README.md#counter-and-timer-evidence), the [isolated GICv3 timer test](timer/README.md) and the [ArmVirt EBS trace](physical/README.md#locate-an-observed-armvirt-stop) separately.
 
@@ -12,7 +12,7 @@ The [stage 1 check](board/PRE_SAMPLE.md) tests observed CPU affinity and counter
 
 The OPD2511 arm64e XNU build workflow runs on changes to m1, peripherals or its own workflow. It verifies the Apple compiler and reuses a sealed base of B35 through B42 inputs. The corecrypto provider is built separately from pinned sources. Inspect the individual M1_RESULT rows, build exit status, undefined symbol set, required providers and Mach-O audit. Check the four separate Apple peripheral compilations independently.
 
-The standalone executable has its own threaded rebases. The collection input requires a separate prelink step before it can run past arm_init. See the [private fileset experiment](offline/README.md) and [QEMU replay instructions](adt/README.md). The current guest stops during security initialization. Hardware execution is unverified.
+The standalone executable has its own threaded rebases. The collection input requires a separate prelink step before it can run past arm_init. See the [private fileset experiment](offline/README.md) and [QEMU replay instructions](adt/README.md). The [ArmVirt RAMDisk runs](platform_lab/README.md#apfs-and-bsd-init-in-armvirt) reach a mounted APFS recovery volume. The furthest two traces end during the PID 1 launch attempt with AMFI rejecting both executables. No EL0 execution or physical XNU entry has been observed.
 
 The link artifact contains logs, the input fingerprint, a JSON result and encrypted binaries. Keep the recipient key outside this repository. Verify the artifact ZIP against its GitHub digest and set ARCHIVE, REVISION and SHA256 to the local archive, build commit and plaintext standalone SHA-256 in that job's log. From the build-ci root in the existing WSL workspace run
 

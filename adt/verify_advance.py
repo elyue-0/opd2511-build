@@ -103,11 +103,11 @@ def check_logs(folder, stage, logs, memory, symbols):
               logs["msgbuf_tail"] == chunks.decode("utf-8", "replace"), "message ring")
 
 
-def negative_controls(records, regs):
+def negative_controls(records, regs, key="varargs"):
     """Two in-memory mutations must fail even if the outer file hash were updated."""
     for category in ("page", "address"):
         copy = deepcopy(records)
-        page = copy["reads"]["varargs"]["pages"][0]
+        page = copy["reads"][key]["pages"][0]
         if category == "page":
             page["pa"] = hex(int(page["pa"], 16) ^ PAGE)
         else:
@@ -115,7 +115,7 @@ def negative_controls(records, regs):
         try:
             Saved(copy, regs)
         except ValueError as exc:
-            check(str(exc) == ("page drift varargs" if category == "page" else "descriptor drift"),
+            check(str(exc) == ("page drift "+key if category == "page" else "descriptor drift"),
                   "unexpected rejection: "+str(exc))
         else:
             raise ValueError("false panic stack translation accepted")
@@ -128,13 +128,16 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     def snapshot(label):
         regs = {k: int(v, 16) for k, v in read(label).items()}
         hmp = (folder/(label+".txt")).read_text()
-        for reg, src in (("pc", "PC"), ("x30", "X30"), ("sp", "SP"), ("x0", "X00")):
+        extra = (("x1","X01"),("x2","X02"),("x3","X03")) if label.startswith("init_") else ()
+        for reg, src in (("pc", "PC"), ("x30", "X30"), ("sp", "SP"), ("x0", "X00"), *extra):
             check(regs[reg] == int(re.search(r"\b"+src+r"=([0-9a-fA-F]+)", hmp)[1], 16), "HMP "+reg)
         check(regs["SCTLR"] & 0x1005 == 0x1005, "MMU state")
         return regs
 
     report, late, meta = read("result"), read("advance"), read("audit")
-    from platform_lab import replay, vfs
+    from platform_lab import replay, vfs, ram
+    with_ram = ram.enabled(report)
+    origin = ram.origin_for(report) if with_ram else "noble"
     method, plain, terminal, outcome = replay.profiles(report)
     check(report["uefi_used"] is firmware_verified and report["status"]==outcome,
           "wrong replay route or top-level status")
@@ -180,7 +183,7 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     if display:
         check(firmware_verified,"display requires firmware evidence")
         from chain import scanout, timebase
-        command=timebase.command(scanout.COMMAND,profile,plain,apfs=vfs.command_requested(report))
+        command=timebase.command(scanout.COMMAND,profile,plain,apfs=vfs.command_requested(report),ram=with_ram)
         fb=scanout.verify_input(folder,blob,layout,(folder/"serial.log").read_text(errors="replace"),command)
         if profile:
             watching="driver-watch.json" in names
@@ -194,9 +197,11 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
           struct.unpack_from("<QI", blob, 0x60) == (base+args+PAGE-pa, len(tree)), "boot arguments")
     check(digest(tree) == layout["adt_sha256"] == report["adt_va_sha256"] and
           digest(blob) == layout["boot_args_sha256"], "ADT or argument drift")
-    host = subprocess.check_output([adt.OUT/"host/check", folder/"boot_args.bin", folder/"qemu.adt",
-                                    str(layout["cntfrq"]),*([str(dram)] if dram!=adt.LOW_DRAM else [])], text=True)
+    host = subprocess.check_output(adt.host_command(folder,layout["cntfrq"],dram,
+                                                    ram=with_ram,origin=origin), text=True)
     check(host == (folder/"host-check.txt").read_text(), "SecureDT")
+    if with_ram:
+        ram.restore(buf,blob,tree,args,report,layout)
     buf[args-pa:args-pa+len(blob)] = blob
     buf[args+PAGE-pa:args+PAGE-pa+len(tree)] = tree
     check(digest(buf) == report.get("payload_sha256", report.get("loaded_sha256")), "guest payload")
@@ -417,7 +422,7 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
             check(matched==report["driver_samples"],"sampled driver state drift")
         effective=timebase.validate(profile,samples,terminal)
         check(report["timer_samples"]==samples,"counter samples mismatch")
-        print("QEMU clock",profile,"CNTFRQ",layout["cntfrq"],"PE",effective,"timer irqs",samples[terminal]["timer_irqs"])
+        print("QEMU clock",profile,"CNTFRQ",layout["cntfrq"],"PE",effective,"timer irqs at",terminal,samples[terminal]["timer_irqs"])
     print(folder.name, "QEMU evidence verified", outcome, late.get("reason",terminal))
     return late
 

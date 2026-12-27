@@ -10,7 +10,11 @@
 #define RESERVE_BYTES (K_WINDOW + (K_PA - RESERVE_BASE))
 _Static_assert((RESERVE_BASE == 0x48000000 || RESERVE_BASE == 0x108000000ULL ||
                 RESERVE_BASE == 0x886000000ULL) &&
-               K_WINDOW == 0x10000000 && !(K_PA&4095) &&
+               (K_WINDOW == 0x10000000 ||
+                (K_PA == 0x108004000ULL && K_ARGS == 0x1107fc000ULL && K_POC && K_TIMING && K_SCANOUT &&
+                 ((K_WINDOW == 0x20000000 && K_BYTES == 0x107fc000ULL) ||
+                  (K_WINDOW == 0x30000000 && K_BYTES == 0x1f7fc000ULL &&
+                   K_VA == 0xfffffff007004000ULL)))) && !(K_PA&4095) &&
                K_PA+K_BYTES <= RESERVE_BASE+K_WINDOW, "guest aperture");
 _Static_assert(K_BYTES <= K_WINDOW - 0x200000 && K_ARGS + 0x480 <= K_PA + K_BYTES &&
                K_ARGS >= K_PA && K_ENTRY >= K_PA && K_ENTRY < K_ARGS, "guest layout");
@@ -54,6 +58,9 @@ STATIC BOOLEAN LoadGuest(B22_CONTEXT *C) {
  }
 #else
  if(!Ok || A->Video[0])return FALSE;
+#endif
+#if K_WINDOW == 0x30000000
+ if(A->DeviceTree!=K_VA+(K_ARGS+4096-K_PA) || A->DeviceTreeLength!=10404)return FALSE;
 #endif
  return A->Revision==2 && A->Version==2 && A->VirtualBase==K_VA &&
         A->PhysicalBase==K_PA && A->MemorySize==K_WINDOW && A->MemorySizeActual==K_WINDOW &&

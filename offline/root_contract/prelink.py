@@ -1,6 +1,6 @@
-"""Reproduce the private four-root 26C5035r QEMU fileset with locked XnuPrelink.
+"""Reproduce the private storage 26C5035r QEMU fileset with locked XnuPrelink.
 
-python3 -B offline/root_contract/prelink.py [--devices] [--pair PATH] [--work PATH]
+python3 -B offline/root_contract/prelink.py [--devices [--compression]] [--pair PATH] [--work PATH]
 All inputs are local, read-only and content-pinned. Only a new private directory
 is populated. No guest execution or runtime qualification is performed.
 """
@@ -36,6 +36,8 @@ DEVICES = ("pair-1weyw4v7",
 APFS = "com.apple.filesystems.apfs"
 STORAGE = "com.apple.iokit.IOStorageFamily"
 ADDED = {APFS, STORAGE, "com.apple.driver.AppleEffaceableStorage"}
+ZLIB = "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib"
+COMPRESSED = ("8b7da3bcbc524d070564c74a03084d75c1ad35ff51c1ea22d12a01f783a60ab8", 142573568)
 
 
 def require(ok, message):
@@ -63,7 +65,7 @@ def shared():
     return base
 
 
-def storage_metadata(path):
+def storage_metadata(path, wanted=ADDED):
     """Inspect only the added drivers' declared metadata in the collection."""
     with path.open("rb") as f:
         head = f.read(32)
@@ -76,14 +78,15 @@ def storage_metadata(path):
                 start, length = struct.unpack_from("<QQ", commands, offset + 40)
                 f.seek(start)
                 entries = plistlib.loads(f.read(length).split(b"\0", 1)[0])["_PrelinkInfoDictionary"]
-                selected = {e["CFBundleIdentifier"]: e for e in entries if e["CFBundleIdentifier"] in ADDED}
-                require(set(selected) == ADDED, "storage metadata incomplete")
+                selected = {e["CFBundleIdentifier"]: e for e in entries if e["CFBundleIdentifier"] in wanted}
+                require(set(selected) == wanted, "storage metadata incomplete")
                 return selected
             offset += n
     raise ValueError("no prelink metadata")
 
 
-def run(work, devices=False, pair=None):
+def run(work, devices=False, pair=None, compression=False):
+    require(not compression or devices, "compression profile requires --devices")
     default, NATIVE_SHA, REVISION, BASELINE, EXPECTED = DEVICES if devices else ORIGINAL
     PAIR = pair or STOCK / default
     os.umask(0o077)
@@ -98,6 +101,12 @@ def run(work, devices=False, pair=None):
     spec = cfg["kernel"]["prelink"]
     # Explicit IOStorageFamily root retains the stock media matching declarations.
     roots = (*base.ROOTS, APFS, STORAGE)
+    added = ADDED
+    size = 142573568
+    if compression:
+        roots += (ZLIB,)
+        added = ADDED | {ZLIB}
+        EXPECTED, size = COMPRESSED
     require(cfg["ipsw"]["build"] == "26C5035r" and set(roots) <= set(spec["roots"]), "profile roots")
     require(digest(kc) == base.KC_SHA == spec["kernelcache_sha256"], "stock KC drift")
     prior = read_json(PAIR / "kernel.json")
@@ -135,21 +144,28 @@ def run(work, devices=False, pair=None):
             row["allow_missing"] is False and row["mapping_complete"] and row["candidate_written"],
             "strict prelink incomplete")
     require(row["early_security_init"] == prior["early_security_init"] and row["inputs"] == prior["inputs"]
-            and row["page_size"] == 4096 and set(row["closure"]) == set(prior["closure"]) | ADDED
-            and len(row["closure"]) == 17 and row["personalities_dropped"] == prior["personalities_dropped"],
+            and row["page_size"] == 4096 and set(row["closure"]) == set(prior["closure"]) | added
+            and len(row["closure"]) == 17+int(compression) and row["personalities_dropped"] == prior["personalities_dropped"],
             "unexpected prelink configuration or dependencies")
     require(row["candidate_sha256"] == digest(output) == EXPECTED and
-            row["candidate_bytes"] == output.stat().st_size == 142573568,
-            "candidate differs from reviewed four-root output")
-    stock, actual = storage_metadata(kc), storage_metadata(output)
-    for name in sorted(ADDED):
+            row["candidate_bytes"] == output.stat().st_size == size,
+            "candidate differs from reviewed storage output")
+    stock, actual = storage_metadata(kc,added), storage_metadata(output,added)
+    for name in sorted(added):
         for key in ("CFBundleVersion", "OSBundleLibraries", "IOKitPersonalities"):
             require(stock[name].get(key) == actual[name].get(key), f"storage metadata drift: {name} {key}")
         require(set(actual[name]["OSBundleLibraries"]) <= set(row["closure"]), "storage dependency")
+    if compression:
+        info = actual[ZLIB]
+        driver = info["IOKitPersonalities"][ZLIB]
+        require(info["OSBundleRequired"]=="Root" and driver["IOProviderClass"]=="IOResources" and
+                driver["IOResourceMatch"]=="IOBSD" and
+                driver["com.apple.AppleFSCompression.providesType4"] is True,
+                "missing type 4 filesystem decompressor")
     summary = dict(status="MAPPED_ONLY", revision=REVISION, native_sha256=NATIVE_SHA,
                    stock_sha256=base.KC_SHA, kit=base.KIT, roots=roots, root_count=len(roots), rc=0,
                    missing_sites=0, owners=0, mapping_complete=True, candidate_written=True,
-                   closure_count=len(row["closure"]), added_closure=sorted(ADDED), extra_dropped=[],
+                   closure_count=len(row["closure"]), added_closure=sorted(added), extra_dropped=[],
                    candidate_sha256=EXPECTED, candidate_bytes=row["candidate_bytes"], boot_demonstrated=False)
     with (out / "summary.json").open("x") as target:
         json.dump(summary, target, indent=2)
@@ -161,5 +177,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--work", type=Path, default=LAB / "root-prelink")
     parser.add_argument("--devices", action="store_true", help="pin the diskless 11-initializer build")
+    parser.add_argument("--compression", action="store_true", help="include filesystem decompression for the recovery volume")
     parser.add_argument("--pair", type=Path, help="local two-root input matching the selected digests")
     run(**vars(parser.parse_args()))

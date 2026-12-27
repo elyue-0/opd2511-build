@@ -18,7 +18,7 @@ def rate(profile):
     return DEFAULT if profile is None else HARDWARE
 
 
-def command(base,profile,plain=False,*,apfs=False):
+def command(base,profile,plain=False,*,apfs=False,ram=False):
     rate(profile)
     if plain:
         check(profile and base.endswith(b"\0"), "unprofiled page layout")
@@ -26,6 +26,9 @@ def command(base,profile,plain=False,*,apfs=False):
     if apfs:
         check(plain, "APFS probe requires BSD profile")
         base = base[:-1] + b" offline-apfs-load=1\0"
+    if ram:
+        check(apfs, "RAM root requires APFS probe")
+        base = base[:-1] + b" rd=md0\0"
     return base[:-1]+b" timebase-hz=24000000\0" if profile=="scaled24" else base
 
 

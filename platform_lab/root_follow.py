@@ -1,7 +1,7 @@
-"""Continue an already stopped diskless ArmVirt BSD guest to root selection.
+"""Observe the BSD continuation of an already stopped ArmVirt guest.
 
-The independent BSD checkpoint stays intact. No root argument, disk or guest
-write is added. Only code breakpoints and kernel RAM reads are used.
+The independent BSD checkpoint stays intact. The observer only installs code
+breakpoints and reads kernel RAM. Optional root input is transient guest RAM.
 """
 from copy import deepcopy
 from hashlib import sha256
@@ -30,7 +30,8 @@ def slots(raw):
 
 
 class Tail:
-    def __init__(self, data, meta, monitor_cpu, previous, timers, folder, providers=False, detailed=False, apfs=False, irq_trace=False, registration=False):
+    def __init__(self, data, meta, monitor_cpu, previous, timers, folder, providers=False, detailed=False, apfs=False, irq_trace=False, registration=False, md_trace=False,
+                 origin=None, init_trace=False):
         import advance
         self.cpu = deepcopy(monitor_cpu, {id(monitor_cpu.fields): monitor_cpu.fields})
         self.folder = folder
@@ -44,9 +45,12 @@ class Tail:
         self.registration = vfs.Register(data) if registration else None
         self.lookup = False
         check(not irq_trace or detailed, "IRQ requires VFS records")
-        check(not detailed or providers and meta["sha256"] in (vfs.MINIMAL,vfs.STORAGE), "unreviewed VFS image")
-        check(not apfs or detailed and meta["sha256"] == vfs.STORAGE, "APFS inputs")
+        check(not detailed or providers and meta["sha256"] in vfs.REVIEWED, "unreviewed VFS image")
+        check(not apfs or detailed and meta["sha256"] in vfs.MOUNTABLE, "APFS inputs")
         names = (*DATA, *CALLS, *advance.PANICS, *OPTIONAL,*vfs.COUNTERS,*vfs.APFS,vfs.PROBE,*irq.STAGES,*irq.FLAGS)
+        self.compression = meta["sha256"] == vfs.COMPRESSION
+        if self.compression:
+            names += ("_decompressors",)
         self.symbols = advance._load_symbols(data, header=meta["kernel_header_offset"], extra=names)
         check(all(n in self.symbols for n in (*CALLS, *DATA, "_panic")), "root trace symbols")
         self.watch = {self.symbols[k]: k for k in (*CALLS, *advance.PANICS) if k in self.symbols}
@@ -75,6 +79,18 @@ class Tail:
         self.watch[self.driver] = EXIT
         self.records = {}
         self.platform_io = None
+        self.md = None
+        self.init = None
+        check(not init_trace or (md_trace and origin in ("macos","resolute","restore")),
+              "init requires a reviewed, mountable volume")
+        if md_trace:
+            from platform_lab import ram
+            from offline.root_contract.md_runtime import MdTrace
+            check(registration and irq_trace, "md trace needs live VFS and clock evidence")
+            self.md = MdTrace(data,meta,ram.RD_PA,ram.size_for(origin),ram.BOOT_PA,int(meta["image_base"],16))
+        if init_trace:
+            from offline.root_contract.init_runtime import InitTrace
+            self.init = InitTrace(data,meta)
 
     def inspect(self, stage, mem, regs):
         hmp = (self.folder/(stage+".txt")).read_text()
@@ -83,12 +99,41 @@ class Tail:
         pstate = re.search(r"\bPSTATE=([0-9a-fA-F]+)", hmp)
         check(pstate and int(pstate[1],16)==regs["cpsr"], "root PSTATE")
         row = self.records[stage] = {"timer": timebase.sample(mem,self.timers,regs["cpsr"])}
+        if self.compression and stage in ("_vfsinit", END, irq.TIMER, "md_mount_ret",
+                                          "init_fallback", "init_fallback_ret"):
+            # XNU bsd/kern/decmpfs.c holds an array of registration pointers.
+            # Record occupied indices only. Never follow a callback pointer.
+            opaque = mem.read(self.symbols["_decompressors"],13*8,"root.decompressors")
+            row["decmpfs"] = [n for n in range(13) if any(opaque[8*n:8*n+8])]
         if self.irq and (self.lookup or stage == END):
             row["cpu_state"] = irq.sample(stage,regs,mem,self.symbols,hmp)
             if stage == END:
                 irq.arm(self.watch,self.symbols)
                 self.lookup = True
+        if self.md:
+            if stage == END:
+                for name, addr in self.md.sites.items():
+                    check(addr not in self.watch, "md breakpoint collision")
+                    self.watch[addr] = name
+            if stage in ("_mdevadd","md_bdevvp"):
+                for n in range(4 if stage=="_mdevadd" else 2):
+                    value, = re.findall(r"\bX0"+str(n)+r"=([0-9a-fA-F]+)",hmp)
+                    check(regs["x"+str(n)] == int(value,16), "md QMP arguments")
+            md = self.md.observe(stage,mem,regs,self.watch)
+            if md:
+                row["md"] = md
+                if self.init and stage=="md_mount_ret" and md["w0"]==0:
+                    for name, addr in self.init.sites.items():
+                        check(addr not in self.watch, "init watch collision")
+                        self.watch[addr] = name
+        if self.init and stage.startswith("init_"):
+            for n in range(4):
+                value, = re.findall(r"\bX0"+str(n)+r"=([0-9a-fA-F]+)",hmp)
+                check(regs["x"+str(n)] == int(value,16), "init QMP arguments")
+            row["init"] = self.init.observe(stage,mem,regs,self.watch)
         if stage == EXIT:
+            x20, = re.findall(r"\bX20=([0-9a-fA-F]+)",hmp)
+            check(regs["x20"] == int(x20,16), "ArmCpu QMP context")
             before = json.loads((self.folder/(START+".json")).read_text())
             check(regs["sp"] == int(before["sp"],16) and regs["x20"] == int(before["x0"],16),
                   "ArmCpu return context")
@@ -123,6 +168,10 @@ class Tail:
         options = {"providers": sorted(k for k in OPTIONAL if k in self.symbols)} if self.providers else {}
         if self.detailed:
             options["vfs_trace"] = True
+        if self.md:
+            options["md_trace"] = True
+        if self.init:
+            options["init_trace"] = True
         if self.registration:
             options["registration"] = True
         if self.irq:
@@ -131,19 +180,26 @@ class Tail:
             options["apfs_probe"] = True
         return dict(scope="diskless ArmVirt only", stages=stages, samples=self.records, **options,
                     service=self.cpu.result([*self.previous,*stages]), stop=stages[-1],
-                    root_mounted=False, physical_handoff="HOLD", boot_demonstrated=False)
+                    root_mounted=self.records.get("md_mount_ret",{}).get("md",{}).get("w0")==0,
+                    physical_handoff="HOLD", boot_demonstrated=False)
 
 
-def run(g,q,out,data,meta,monitor,prior,symbols,base,buf,*,apfs=False,irq_trace=False):
+def run(g,q,out,data,meta,monitor,prior,symbols,base,buf,*,apfs=False,irq_trace=False,md_trace=False,origin=None,init_trace=False):
     import advance
-    detailed = meta["sha256"] in (vfs.MINIMAL, vfs.STORAGE)
-    observer = Tail(data,meta,monitor.cpu,prior,monitor.timers,out,True,detailed,apfs,irq_trace,apfs and irq_trace)
+    detailed = meta["sha256"] in vfs.REVIEWED
+    observer = Tail(data,meta,monitor.cpu,prior,monitor.timers,out,True,detailed,apfs,irq_trace,apfs and irq_trace,md_trace,origin,init_trace)
     late = {"stages":[]}
     while observer.watch:
         stage = advance.runner.first_of(g,observer.watch)
         advance.observe(g,q,out,symbols,buf,base,stage,late,observer)
         emit(out/"root-stages.json",late)
-        if (stage == END and not irq_trace) or stage in (irq.TIMER,"_vfs_mountroot",*advance.PANICS):
+        if stage in advance.PANICS or (stage == END and not irq_trace):
+            break
+        if not md_trace and stage in (irq.TIMER,"_vfs_mountroot"):
+            break
+        if stage=="md_mount_ret" and (not init_trace or observer.records[stage]["md"]["w0"] != 0):
+            break
+        if init_trace and stage.startswith("init_") and observer.init.expected is None:
             break
     return observer.report(late["stages"])
 
@@ -160,7 +216,12 @@ def verify(folder, report, read, snapshot, data, meta, cpu, timers, symbols, buf
     providers = "providers" in follow
     detailed = "vfs_trace" in follow
     apfs = vfs.command_requested(report)
-    tail = Tail(data,meta,cpu,prior,timers,folder,providers,detailed,apfs,"irq_trace" in follow,"registration" in follow)
+    from platform_lab import ram
+    md_trace = "md_trace" in follow
+    check(not md_trace or ram.enabled(report), "md trace without fixture")
+    tail = Tail(data,meta,cpu,prior,timers,folder,providers,detailed,apfs,"irq_trace" in follow,
+                "registration" in follow,md_trace,ram.origin_for(report) if md_trace else None,
+                "init_trace" in follow)
     for stage in stages:
         regs = snapshot(stage)
         evidence = read(stage+"-translations")
@@ -186,12 +247,19 @@ def verify(folder, report, read, snapshot, data, meta, cpu, timers, symbols, buf
             check(advance.decode_bl(caller+4,raw)==pc and
                   (not detailed or mem.read(caller,4,"root.lookup_call")==raw), "root lookup caller")
         if stage == "_panic":
-            negative_controls(evidence,regs)
+            negative_controls(evidence,regs, "format" if tail.compression else "varargs")
             p = advance.panic_args(regs,mem)
             caller = regs["x30"]-4
             call = mem.read(caller,4,"caller")
             check(call==buf[caller-base:caller-base+4] and advance.decode_bl(caller+4,call)==pc and
                   dict(p,caller=hex(caller),direct_bl=True)==detail["panic"], "root panic caller")
+            if tail.compression:
+                check(tail.init and stage==stages[-1] and ram.origin_for(report)=="restore" and
+                      tail.init.expected=="init_fallback_ret" and tail.init.pending is not None and
+                      regs["sp"] < tail.init.path_sp and regs["sp"]//16384==tail.init.path_sp//16384,
+                      "unexpected init panic context")
+                ram.verify_init_panic(detail,p,caller,regs,mem,symbols,buf,base,report)
+                continue
             text = "machine_routines.c:3685 Assertion failed: _unsafe_kernel_text_initialized"
             site = int(p["pc"],16)
             check(p["text"]==text and site==regs["x1"]==0xfffffff00c243c80 and
@@ -212,7 +280,7 @@ def verify(folder, report, read, snapshot, data, meta, cpu, timers, symbols, buf
                       "interface changed at root probe")
     expected = ["_IOKitInitializeTime","_vfsinit"]
     check(tail.report(stages) == follow, "root observation drift")
-    if meta["sha256"] in (vfs.MINIMAL,vfs.STORAGE):
+    if meta["sha256"] in vfs.REVIEWED:
         # The first saved two-root run predates the linked-list capture.
         check(detailed or sha256((folder/"result.json").read_bytes()).hexdigest() ==
               "f5fc8be72d1e5be3e72d9e01a17ae582cc1c774b49b89112a1f590caec050a83",
@@ -221,13 +289,32 @@ def verify(folder, report, read, snapshot, data, meta, cpu, timers, symbols, buf
         if apfs:
             expected.append(vfs.PROBE)
         expected.extend(["_kminit","_dtrace_init","_IOKitBSDInit",END])
-        check(stages[:len(expected)] == expected and set(detail)=={"stages"}, "unexpected provider order")
+        keys = {"stages"}
+        if tail.compression and "_panic" in stages:
+            keys |= {"interfaces","panic"}
+        check(stages[:len(expected)] == expected and set(detail)==keys, "unexpected provider order")
         if tail.irq:
-            irq.verify(follow,stages[len(expected):])
+            stop = stages.index(irq.TIMER) + 1
+            irq.verify(follow,stages[len(expected):stop])
+            if md_trace:
+                end = stages.index("md_mount_ret")+1
+                ram.verify_mount(report,stages[stop:end],read("md_mount_ret-ramlog")["msgbuf_tail"])
+                if tail.init:
+                    # Compare the opaque device vnode, including every stored bit.
+                    # No pointer is followed or reconstructed from the samples.
+                    def opaque(stage,name):
+                        return read(stage+"-translations")["reads"][name]["raw"]
+                    check(opaque("md_bdevvp_ret","md._rootvp")==opaque("md_mount_ret","md._rootvp")
+                          ==opaque("init_root_set","init._rootvp"), "init root device vnode drift")
+                    ram.verify_init(report,stages[end:],read(stages[-1]+"-ramlog")["msgbuf_tail"])
+                else:
+                    check(end==len(stages), "unexpected continuation after VFS mount")
+            else:
+                check(stop==len(stages),"unexpected continuation after IRQ")
         else:
             check(stages==expected, "unexpected stages after root checkpoint")
         vfs.verify_lookup(tail.records,report["timer_samples"]["_bsd_init"],apfs,detailed)
-        print("QEMU diskless BSD reached root discovery, HOLD",stages[-1])
+        print("QEMU BSD root discovery, HOLD",stages[-1])
     else:
         if providers:
             expected.extend(["_kminit","_dtrace_init","_sdt_init"])

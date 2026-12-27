@@ -51,7 +51,7 @@ def freestanding(tmp):
             need(obj.read_bytes()[:12] == bytes.fromhex("cffaedfe0c00000102000080"),"arm64e object")
 
 
-def host(tmp):
+def compile_host(tmp):
     env = dict(os.environ,TMPDIR=str(tmp))
     objects = []
     for src in (tmp/"reader.c",PANEL/"touch.c",HERE/"report.c",HERE/"packet.c"):
@@ -61,7 +61,12 @@ def host(tmp):
     exe = tmp/"test"
     subprocess.run(["clang++-22","-std=c++17",*HOST,"-I",tmp,HERE/"host.cpp",*objects,
                     "-o",exe],env=env,check=True)
-    return subprocess.check_output([exe],text=True,env=env).strip()
+    return exe
+
+
+def host(tmp):
+    return subprocess.check_output([compile_host(tmp)],text=True,
+                                   env=dict(os.environ,TMPDIR=str(tmp))).strip()
 
 
 class TestInput(unittest.TestCase):

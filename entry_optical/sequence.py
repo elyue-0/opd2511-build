@@ -159,6 +159,12 @@ def read_marker(w, h, sample, quad, profile):
         return dict(marker=phase, raw=image["raw"], crc16=image["crc16"], trailer=image["trailer"],
                     edge_code=record["code"], first_return_daif=record["return_daif"],
                     fields=record["post"])
+    report, _ = _yellow(w, h, sample, quad, profile.yellow)
+    return dict(marker=phase, raw=report["raw"], crc16=report["crc16"],
+                trailer=report["trailer"], fields=report["entry"])
+
+
+def _yellow(w, h, sample, quad, expected):
     cells, metrics = decode._sample(w,h,sample,quad)
     require(metrics["calibrated"], "yellow relative calibration failed")
     # The historical yellow reader requires a blue locator in every window.
@@ -167,9 +173,7 @@ def read_marker(w, h, sample, quad, profile):
     for pt in cc._centers(w,h,quad)[0,0]:
         require(optical.chroma(tuple(sample(*pt)), *metrics["reference_rgb"]) == "origin",
                 "inconsistent yellow locator color")
-    report = decode.decode_grid(cells, profile.yellow)
-    return dict(marker=phase, raw=report["raw"], crc16=report["crc16"],
-                trailer=report["trailer"], fields=report["entry"])
+    return decode.decode_grid(cells, expected), metrics
 
 
 @dataclass(frozen=True)

@@ -17,14 +17,18 @@ VM = {
 }
 
 
-def checked_pair(key):
+def reference_evidence(key):
     capture, orange, yellow, before, after = VM[key]
     root = WORK / "entry-integration" / CANDIDATES[key].source / capture / "Qemu"
     a,b = root/"orange.png", root/"after.png"
     result = pair.inspect(a,b,ebs_id=orange,entry_id=yellow,ebs_sha256=before,entry_sha256=after)
     require(result["status"] == "EXACT" and result["comparison"]["outside_rgb_equal"] and
             result["source"] == "armvirt-screen-pair", "changed reference capture")
-    return (orange,sealed(a,before)), (yellow,sealed(b,after))
+    return result, ((orange,sealed(a,before)), (yellow,sealed(b,after)))
+
+
+def checked_pair(key):
+    return reference_evidence(key)[1]
 
 
 def page(key):

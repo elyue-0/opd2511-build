@@ -1,5 +1,6 @@
 """Read one local, digest-bound MP4/MOV in presentation order. No device I/O."""
 import argparse
+from contextlib import contextmanager
 from fractions import Fraction
 from hashlib import file_digest, sha256
 import json
@@ -28,7 +29,7 @@ def _metadata(frame):
                 display_rotation_ignored=frame.rotation)
 
 
-def _reader(frame, quad, *, digest):
+def _raster(frame, *, digest):
     """Decode native-resolution RGB, retaining the recorded orientation."""
     rgb = frame.reformat(format="rgb24", src_colorspace="ITU709" if frame.colorspace==1 else "ITU601",
                          src_color_range="MPEG" if frame.color_range==1 else "JPEG",
@@ -47,10 +48,11 @@ def _reader(frame, quad, *, digest):
         for y in range(h):
             hasher.update(pixels[y*stride:y*stride+3*w])
         value = hasher.hexdigest()
-    return seq.oriented(w,h,sample,quad), value
+    return (w,h,sample), value
 
 
-def _measure(src, quad, interval, profile):
+@contextmanager
+def _stream(src):
     try:
         import av
     except ImportError as exc:
@@ -64,21 +66,33 @@ def _measure(src, quad, interval, profile):
         stream.codec_context.thread_count = 2
         tb = Fraction(stream.time_base)
         require(tb > 0, "invalid time scale")
+        yield video, stream, tb, av
+
+
+def _frames(video, stream, tb):
+    previous = None
+    for index, frame in enumerate(video.decode(stream)):
+        require(index < 36000 and frame.pts is not None and frame.time_base == tb,
+                "missing original frame PTS, changed time scale or excessive frame count")
+        require(previous is None or frame.pts > previous, "non-increasing presentation order")
+        previous = frame.pts
+        yield index, frame
+
+
+def _measure(src, quad, interval, profile):
+    with _stream(src) as (video, stream, tb, av):
         frames, runs = [], []
-        previous, info = None, None
+        info = None
         index = -1
-        for index, frame in enumerate(video.decode(stream)):
-            require(index < 36000 and frame.pts is not None and frame.time_base == tb,
-                    "missing original frame PTS, changed time scale or excessive frame count")
-            require(previous is None or frame.pts > previous, "non-increasing presentation order")
-            previous = frame.pts
+        for index, frame in _frames(video, stream, tb):
             if interval and index < interval[0]:
                 continue
             meta = _metadata(frame)
             if info is None:
                 info = meta
             require(info == meta, "changing video format or geometry")
-            view, digest = _reader(frame, quad, digest=interval is not None)
+            raster, digest = _raster(frame, digest=interval is not None)
+            view = seq.oriented(*raster,quad)
             if interval:
                 try:
                     reading = seq.read_marker(*view,profile)
@@ -106,22 +120,28 @@ def _measure(src, quad, interval, profile):
             scope="Only coarse corner colors and timestamps. No payload, identity or CRC decision.")
 
 
-def inspect(path, digest, quad, *, interval=None, profile=None):
+@contextmanager
+def _original(path, digest):
     path = Path(path)
     require(not path.is_symlink() and path.is_file() and path.suffix.lower() in (".mp4",".mov"),
             "expected a regular local MP4 or MOV file")
     require(0 < path.stat().st_size <= (16 << 30), "video file size")
     require(isinstance(digest,str) and re.fullmatch("[a-fA-F0-9]{64}",digest), "bad video digest")
+    with path.open("rb") as src:
+        require(file_digest(src,"sha256").hexdigest() == digest.lower(), "video digest mismatch")
+        src.seek(0)
+        yield src
+    with path.open("rb") as src:
+        require(file_digest(src,"sha256").hexdigest() == digest.lower(), "video changed during inspection")
+
+
+def inspect(path, digest, quad, *, interval=None, profile=None):
     if interval is not None:
         require(len(interval)==2 and all(type(i) is int for i in interval)
                 and 0 <= interval[0] < interval[1] < min(36000,interval[0]+600), "invalid frame range")
         require(profile is not None, "missing independently reviewed board profile")
-    with path.open("rb") as src:
-        require(file_digest(src,"sha256").hexdigest() == digest.lower(), "video digest mismatch")
-        src.seek(0)
+    with _original(path, digest) as src:
         result = _measure(src, quad, interval, profile)
-    with path.open("rb") as src:
-        require(file_digest(src,"sha256").hexdigest() == digest.lower(), "video changed during inspection")
     return result | dict(source_sha256=digest.lower())
 
 

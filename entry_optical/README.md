@@ -41,6 +41,27 @@ tiles and the unchanged outside pixels. The images contain only VM labels.
 The HTML does not depend on a network or script. Matching the reference on
 a different display does not guarantee the camera will pass on the panel.
 
+## Optional camera check before the experiment
+
+Use the same external camera to record the **two virtual references together**
+on a separate screen. Choose one frame where both labels are visible. Record
+each tile's outer corners clockwise from its own blue locator, using coordinates
+in the stored raster. The following command checks those references only.
+
+```sh
+export PYTHONPATH=../round4/a10/deps
+python3 -B -m entry_optical.preflight "$SAMPLE" --sha256 "$SAMPLE_SHA256" \
+  --reference d6681808 --frame "$FRAME" --orange-quad "${ORANGE[@]}" --yellow-quad "${YELLOW[@]}"
+```
+
+Exit 0 returns **ARMVIRT_REFERENCE_EXPOSURE** only for the selected virtual
+pair. Exit 2 rejects the sample. For readable frames, look for the black/white
+reference RGB medians and the per-channel border and locator deviations, even
+when the sample was refused. The reader compares all fields with the original
+ArmVirt captures, including the 62.5 MHz clock. No board marker is eligible.
+Do not reuse sample coordinates or exposure conclusions unchanged on another
+display. This optional check does not consume an experiment or grant permission.
+
 ## Original video
 
 Video analysis and the optional AVC test use PyAV. The reviewed local Linux x86-64

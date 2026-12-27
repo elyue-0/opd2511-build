@@ -15,7 +15,7 @@ def deviation(rgb, black, white, expected):
     """Signed per-channel deviations from the old hue and color tests."""
     require(max(rgb) - min(rgb) >= 48 and all(b-a >= 75 for a,b in zip(black,white)),
             "weak border or references")
-    target = optical.PALETTE[expected]
+    target = (255,255,0) if expected == "yellow" else optical.PALETTE[expected]
     hue = [(p-min(rgb))/(max(rgb)-min(rgb))-c/255 for p,c in zip(rgb,target)]
     relative = [(p-lo)/(hi-lo)-c/255 for p,lo,hi,c in zip(rgb,black,white,target)]
     return hue, relative

@@ -28,6 +28,7 @@ class Capture:
     count: int
     total: int
     manifest: str
+    volume: str | None = None
 
 
 BSD = Capture(
@@ -37,6 +38,15 @@ BSD = Capture(
     "a1d648f146564fa5f4531ab862a184ef4520a093b58954a37398e06b4ff48cdb",
     "QEMU_BSD_INIT_ENTRY", "_bsd_init", 320, 27413732,
     "0c4f7c2d89899dccaca91e2d5df54d2c4e6256397e603be27593a8733306760f",
+)
+RECOVERY = Capture(
+    "build-ci/chain/test-nmw420yp", "build-ci/handoff/run-ck3DYH/0",
+    "b7cab2b432546e20ebc712a754d7b67356a3d5936124f9f13a0965719329608f",
+    BSD.kernel,
+    "ec849a7c72a284626e8f9a715eb0a207f91debb206dc99f9a8fc07811f657a87",
+    "QEMU_BSD_INIT_ENTRY", "_bsd_init", 733, 34398149,
+    "30c77a9bbb2fd18e6254d1d8fd673bf51f964ce146fe99c1dbb1c44571efbf60",
+    volume="bf50583775b5617c9e9c18760625f01b0a0410a424cd9dd72e5453ec3f5e21f7",
 )
 EFI = "esp/EFI/BOOT/BOOTAA64.EFI"
 # Only trace records. New binary families require explicit review before use.
@@ -103,6 +113,21 @@ def _declarations(raw, run):
          and report["boot_demonstrated"] is False and advance["boot_demonstrated"] is False
          and strict["scope"] == "ARMVIRT_STRICT_MEASUREMENT_ONLY"
          and strict["user_space_authorized"] is False, "wrong measurement scope")
+    if run.volume is None:
+        need(not {"root_follow", "startup_trace", "ram_fixture"} & report.keys(),
+             "unexpected recovery data")
+    else:
+        follow = report["root_follow"]
+        trust = follow["trust_trace"]
+        startup = report["startup_trace"]
+        # The common status names the BSD boundary, not the later stop.
+        need(report["ram_fixture"]["sha256"] == run.volume
+             and follow["physical_handoff"] == "HOLD" and follow["boot_demonstrated"] is False
+             and follow["root_mounted"] is True and follow["stop"] == follow["stages"][-1] == "_panic"
+             and trust["el0_observed"] is False and trust["guest_memory_modified_by_observer"] is False
+             and trust["counts"] == {"mac": 1, "query": 3}
+             and startup["device_tree_changed"] is False and startup["supplied_cache"] is False
+             and len(startup["stops"]) == 17, "wrong recovery measurement scope")
     children = report["files"]
     need(len(children) + 3 == run.count and "result.json" not in children
          and all(RECORD.fullmatch(name) and DIGEST.fullmatch(digest)
@@ -185,11 +210,14 @@ def check_manifest(path, members):
 def main(argv=None, *, run=BSD):
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("root", type=Path, help="workspace or restored directory containing build-ci")
+    cli.add_argument("--recovery", action="store_true", help="select independent test-nmw420yp")
     cli.add_argument("--isolated", action="store_true", help="require only the selected export, no other files")
     mode = cli.add_mutually_exclusive_group(required=True)
     mode.add_argument("--delta-sums", action="store_true", help="emit verified SHA256SUMS bytes")
     mode.add_argument("--check", type=Path, metavar="MANIFEST", help="verify previously generated list")
     opt = cli.parse_args(argv)
+    if opt.recovery:
+        run = RECOVERY
     try:
         members = checked_delta(opt.root, isolated=opt.isolated, run=run)
         if opt.delta_sums:

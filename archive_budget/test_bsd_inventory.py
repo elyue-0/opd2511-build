@@ -175,6 +175,33 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "scope"):
                 bsd._declarations(raw, replace(self.run, result=digest(raw)))
 
+    def test_distinguish_recovery_from_entry_and_reject_scope_drift(self):
+        data = dict(self.report, ram_fixture={"sha256": bsd.RECOVERY.volume},
+                    startup_trace=dict(device_tree_changed=False, supplied_cache=False,
+                                       stops={str(k): None for k in range(17)}),
+                    root_follow=dict(physical_handoff="HOLD", boot_demonstrated=False,
+                                     root_mounted=True, stop="_panic", stages=["_panic"],
+                                     trust_trace=dict(el0_observed=False, guest_memory_modified_by_observer=False,
+                                                      counts={"mac": 1, "query": 3})))
+        raw = json.dumps(data).encode()
+        entry = replace(self.run, result=digest(raw))
+        inventory = self.output.replace(self.run.result.encode(), digest(raw).encode())
+        recovery = replace(entry, manifest=digest(inventory), volume=bsd.RECOVERY.volume)
+        self.assertEqual(bsd.sums(bsd._declarations(raw, recovery)[0]), inventory)
+        with self.assertRaisesRegex(ValueError, "unexpected recovery"):
+            bsd._declarations(raw, entry)
+        for section, key, replacement in [
+                ("root_follow", "root_mounted", False), ("root_follow", "stop", "_bsd_init"),
+                ("root_follow", "boot_demonstrated", True), ("startup_trace", "supplied_cache", True),
+                ("ram_fixture", "sha256", digest(b"other")),
+                ("trust_trace", "el0_observed", True), ("trust_trace", "counts", {"mac": 2, "query": 6})]:
+            mutated = json.loads(raw)
+            target = mutated["root_follow"] if section == "trust_trace" else mutated
+            target[section][key] = replacement
+            damaged = json.dumps(mutated).encode()
+            with self.assertRaisesRegex(ValueError, "recovery measurement"):
+                bsd._declarations(damaged, replace(recovery, result=digest(damaged)))
+
     def test_refuse_digest_or_nonce_drift_without_partial_list(self):
         for change, reason in [({"manifest": digest(b"other")}, "manifest"),
                                ({"total": self.run.total + 1}, "total")]:
@@ -198,6 +225,14 @@ class RecordingTests(unittest.TestCase):
         self.assertEqual({k for k in members if not k.startswith(bsd.BSD.trace + "/")},
                          {bsd.BSD.handoff + "/" + bsd.EFI, bsd.BSD.handoff + "/nonce"})
         self.assertNotIn(bsd.BSD.kernel, members.values())
+
+    def test_recovery_only(self):
+        selected = bsd.checked_delta(os.environ["OPD_BSD_SOURCE"], run=bsd.RECOVERY)
+        evidence = bsd.sums(selected)
+        self.assertEqual((len(selected), len(evidence), digest(evidence)), (733, 87800, bsd.RECOVERY.manifest))
+        self.assertEqual({k for k in selected if not k.startswith(bsd.RECOVERY.trace + "/")},
+                         {bsd.RECOVERY.handoff + "/" + bsd.EFI, bsd.RECOVERY.handoff + "/nonce"})
+        self.assertFalse({bsd.RECOVERY.volume, bsd.RECOVERY.kernel} & set(selected.values()))
 
 
 if __name__ == "__main__":

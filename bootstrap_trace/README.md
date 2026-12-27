@@ -276,3 +276,37 @@ The stable sorted JSON with final LF has SHA-256 199529fd12e43dc019d24a4dabb090e
 systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
   --working-directory="$PWD" -- python3 -B -m bootstrap_trace.transition "$NEW_FOLDER" --capture
 ~~~
+
+### Independent exception-return control
+
+[alias_probe.S](alias_probe.S) tests a different ordering in an **independent assembly program**. No kernel runs in these additional guests. Each one consumes the corresponding original table bytes and the same virtual and physical locations for both stacks and both vectors. The synthetic handler occupies each vector page, with two synchronous slots, for EL1 using SP0 and EL1 using SPx. Other slots park. The control uses only attribute index zero, the original TCR, paired roots and enabled SCTLR. It has its own entry PC, stack writes and exception handling semantics.
+
+| Stage | Caller | Vector base | Exception stack | Interrupt stack | Translation |
+| --- | --- | --- | --- | --- | --- |
+| 1 | EL1h | Physical | Physical | Unset | Off |
+| 2 | EL1t | Physical | Physical | Physical | Off |
+| 3 | EL1t | Physical | Physical | Physical | Off, roots prepared |
+| 4 | EL1t | Identity | Identity | Identity | On after ISB |
+| 5 | EL1h | Identity | High | Identity | On |
+| 6 | EL1t | Identity | High | High | On |
+| 7 | EL1t, identity PC | High | High | High | On |
+| 8 | EL1t, high PC | High | High | High | On |
+
+At each stage the caller pushes a pair, invokes SVC 0x51 and checks the pair after return. The handler pushes another pair, records its PC, exception syndrome, saved PC, saved processor state, active stack, banked SP0, VBAR, SCTLR, TCR and both roots. A completion word is written by the caller after ERET and the stack comparison. The external observer checks the vector PC, steps the branch to the handler and stops again at the expected caller PC before waiting for the next exception. This prevents a repeated breakpoint at a shared vector from counting as another event. Only mode and DAIF bits of the saved processor state are compared.
+
+The four layouts produced 32 confirmed synchronous returns. The table bytes stayed unchanged. The experiment does not establish behavior under asynchronous exceptions, nested faults, normal XNU handlers or physical device states. It makes no change to any boot path. The memory limit was 512 MiB without swap. Peak usage in this separate batch was 326,492,160 bytes.
+
+For replay, set D to the directory containing profiles.json, batch1 and alias1. The first command reads the original transition report, saved register files, generated table bytes, assembled probe text and both sets of exception records. The second also checks the original standalone kernels, independently recompiles the probe text and exercises detached negative controls.
+
+~~~sh
+export OPD_TRANSITION="$D/batch1"
+python3 -B -m bootstrap_trace.alias_probe "$D" "$D/alias1"
+python3 -B -Werror -m unittest -v bootstrap_trace.test_transition bootstrap_trace.test_alias_probe
+~~~
+
+The sorted JSON with final LF has SHA-256 d04e795cf74bfaeba144d6d6ab97e61dd2dff5cead589e917c48d673b466f6b6. For a fresh recording, use a separate output directory that does not exist yet. The source directory must still point to the verified original measurements.
+
+~~~sh
+systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
+  --working-directory="$PWD" -- python3 -B -m bootstrap_trace.alias_probe "$D" "$NEW_FOLDER" --capture
+~~~

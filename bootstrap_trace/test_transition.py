@@ -9,12 +9,6 @@ from . import transition as t
 from .transition import mem, sparse, digest
 
 HISTORY = Path(os.getenv("OPD_TRANSITION", mem.ROOT.parent/"round4/main/solo-8659820/transition/batch1"))
-REGISTERS = {
-    "ordinary-carry": "b172101df57118a0781c35af882b770aa7e1588f4dad51f7cbd76d194ec43fae",
-    "ordinary-high": "92630cab368de947fcc89a979f3a3e8c5888b47616d3582927446e3160efaeb8",
-    "strict-carry": "e66ba42fa2d673c767daceaa46a9d0abb9a528071eb0193b87adaa61cf4dd509",
-    "strict-high": "237bd4a169a8a05ed80ced74a2b6fd74ca342c8f673b1d9cf8f2c922212e6cc7",
-}
 
 
 class Metadata(unittest.TestCase):
@@ -54,7 +48,7 @@ class Actual(unittest.TestCase):
 
     def test_four_profiles(self):
         all_reports = {}
-        for label, sha in REGISTERS.items():
+        for label, sha in t.REGISTERS.items():
             folder = HISTORY/label
             self.assertEqual(digest((folder/"registers.json").read_bytes()), sha)
             report = t.replay(folder, *label.split("-"))
@@ -64,7 +58,7 @@ class Actual(unittest.TestCase):
             self.assertFalse(report["arm_init_instruction_executed"] or report["exception_recovery_proven"])
             self.assertEqual(report["physical_handoff"], "HOLD")
         raw = (json.dumps(all_reports, sort_keys=True, indent=2)+"\n").encode()
-        self.assertEqual(digest(raw), "199529fd12e43dc019d24a4dabb090eb43c3fc38ae86623aa8d72d22ca096ffa")
+        self.assertEqual(digest(raw), t.REPORT_SHA)
 
     def test_stale_or_crossed_registers(self):
         for label, key, mask in (

@@ -24,6 +24,13 @@ QEMU_SHA = "b488eab6024f00b2485256042f7d817732b8fc280f8d0a01b8728cb604699ad5"
 REGS = ("pc", "sp", "cpsr", "VBAR", "SCTLR", "TCR_EL1", "TTBR0_EL1", "TTBR1_EL1", "ESR_EL1")
 SCTLR = 0xfc54793d
 VECTOR_BYTES = 16*128
+REPORT_SHA = "199529fd12e43dc019d24a4dabb090eb43c3fc38ae86623aa8d72d22ca096ffa"
+REGISTERS = {
+    "ordinary-carry": "b172101df57118a0781c35af882b770aa7e1588f4dad51f7cbd76d194ec43fae",
+    "ordinary-high": "92630cab368de947fcc89a979f3a3e8c5888b47616d3582927446e3160efaeb8",
+    "strict-carry": "e66ba42fa2d673c767daceaa46a9d0abb9a528071eb0193b87adaa61cf4dd509",
+    "strict-high": "237bd4a169a8a05ed80ced74a2b6fd74ca342c8f673b1d9cf8f2c922212e6cc7",
+}
 
 
 def stops(plan, pa, image):

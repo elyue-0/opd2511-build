@@ -9,7 +9,7 @@ import tempfile
 
 from host import host
 from scanout import trial
-from inputs import B31, B33, HERE, WORK, KITS, ENTRY, KERNEL, KERNEL_SHA, check, load, stage, sha
+from inputs import B31, B33, CLANG_SHA, HERE, WORK, KITS, ENTRY, KERNEL, KERNEL_SHA, check, load, stage, sha
 from symbols import examine, compare, dependencies, check_tables
 
 STATIC = '-fc++-static-destructors=none'
@@ -75,12 +75,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--sources', type=Path, required=True, help='local pinned UniXNU kit source directories')
     parser.add_argument('--evidence', type=Path, default=Path('/mnt/e/OPD2511/evidence'))
+    parser.add_argument('--work', type=Path, default=WORK, help='parent of a new private staging directory')
+    parser.add_argument('--cache', type=Path, help='optional private B31 object cache outside Git')
     args = parser.parse_args()
     pins, apple, macros, inputs = load(args.evidence)
-    out = Path(tempfile.mkdtemp(prefix='peripheral-compat-', dir=WORK))
+    args.work.mkdir(parents=True, exist_ok=True)
+    out = Path(tempfile.mkdtemp(prefix='peripheral-compat-', dir=args.work.resolve()))
     print(out, flush=True)
     stage(out, args.sources.resolve(), pins)
     env = {'PATH': '/usr/bin:/bin', 'LC_ALL': 'C', 'TMPDIR': str(out), 'HOME': str(out)}
+    cache = None
+    if args.cache:
+        import sys
+        sys.path.insert(0, str(HERE.parent))
+        from build_replay.object_cache import ObjectCache
+        cache = ObjectCache(args.cache, out, env, (B31 / 'clang', B31 / 'clang++'), CLANG_SHA, examine)
     report = dict(status='OBJECT_CONTRACT_ONLY', linked=False, device='HOLD',
                   kernel=KERNEL_SHA, static_destructors=STATIC, units={},
                   host_synthetic_touch=host(out, env))
@@ -94,15 +103,22 @@ def main():
             # Preserve the upstream A840 header selection, including for quoted includes.
             flags += ['-include', out / 'adreno840/NativeAdrenoGpuContext.h']
         obj = dest / (src.stem + '.o')
-        flags += ['-MMD', '-MF', obj.with_suffix('.d')]
+        if not cache:
+            flags += ['-MMD', '-MF', obj.with_suffix('.d')]
         if dest != out:
             overlay = dest / 'source.json'
             header = 'NativeAdrenoScanoutSync.h'
+            # Cached compilations run from the fresh stage so the overlay
+            # can use stable relative paths. Keep the original recipe otherwise.
+            base = Path('.') if cache else out
             overlay.write_text(json.dumps(dict(version=0, roots=[{
-                'type': 'file', 'name': str(out / 'Adreno740' / header),
-                'external-contents': str(dest / header)}])))
+                'type': 'file', 'name': str(base / 'Adreno740' / header),
+                'external-contents': str(base / dest.relative_to(out) / header)}])))
             flags += ['-ivfsoverlay', overlay]
-        warnings = run([*flags, '-c', src, '-o', obj], obj.with_suffix('.log'), env)
+        if cache:
+            warnings = cache.build(flags, src, obj)
+        else:
+            warnings = run([*flags, '-c', src, '-o', obj], obj.with_suffix('.log'), env)
         data = obj.read_bytes()
         names, arrays = examine(data)
         metadata = dict(source_sha256=sha(src.read_bytes()), object_sha256=sha(data), warnings=warnings,
@@ -124,6 +140,9 @@ def main():
                 metadata['apple_equal_import_export_names'] = True
                 metadata['apple_object_sha256'] = row['sha256']
     report['isolated_patch'] = trial(out, env, paths, records['adreno840'], build)
+    if cache:
+        report['object_cache'] = cache.results
+        print('B31 cache hits', sum(t['state'] == 'hit' for t in cache.results.values()), 'of', len(cache.results))
     report['controls'] = controls(out, arguments(out, macros['adreno840'], True), env)
     report['package_pin_mismatches'] = sorted(name for name, item in inputs.items() if not item['same'])
     kernel = set(subprocess.check_output(['llvm-nm-22', '-gjU', KERNEL], text=True, env=env).splitlines())

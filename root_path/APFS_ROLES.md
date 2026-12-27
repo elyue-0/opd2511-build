@@ -63,7 +63,9 @@ The gross free count alone gives no writable-space guarantee.
   [The recorded md route](../platform_lab/ram.py) independently checks
   that the RAM backend lacks the read-only bit. Only the Resolute log
   explicitly describes the volume as read-only while considering an index
-  rebuild. The final VFS read-only flag was never sampled in these captures.
+  rebuild. A separate [EL1 register replay](MOUNT_SAMPLE.md) recovers
+  the read-only flag at the VFS_ROOT call in seven traces reaching that
+  point. Later mount state remains unknown.
 * In all five successful runs, the APFS log records a missing DT snapshot
   name, a failed default lookup with error 2, and named snapshot lookup
   error 81. The regular role-zero volume subsequently mounts with return

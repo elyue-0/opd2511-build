@@ -83,3 +83,48 @@ an existing destination. Retain the newly printed receipt hash independently.
 ~~~sh
 python3 -B -m bootstrap_trace.faults --capture ../round4/a04/new-controls
 ~~~
+
+## Separate ordinary arm_init observer
+
+The ordinary CI 52076903323 standalone image has a distinct link layout
+and a reachable common_start. Its cold prologue writes OSLAR_EL1 and lacks
+the added ISB after the VBAR write. Keep it as a virtual reference. A future
+continuing build needs the debug-lock-preserving cold prologue and explicit
+vector synchronization, its own ADT and mapping evidence, and separate
+review. Removing the terminal branch in a linked diagnostic is unsupported.
+
+~~~sh
+python3 -B -m bootstrap_trace.early
+python3 -B -m bootstrap_trace.early --plan-only
+python3 -B -m unittest -v bootstrap_trace.test_early
+~~~
+
+The first command reuses the sealed test-gsws3hdj ArmVirt records. For a
+relocated capture use --capture followed by its path. This observer checks
+the selected early transition only. Use chain/verify_saved.py separately for
+the entire firmware and continuation record. The second command emits symbol
+VAs, call sites, the TCR write offset and register expectations. For a new
+standalone build supply --plan-only --kernel PATH --sha256 DIGEST. The
+resolver uses the link's own LC_FUNCTION_STARTS ranges and BL instructions.
+It refuses diagnostic logger symbols and ambiguous call sites.
+
+A future stopped-guest observer can use the plan to distinguish these events.
+
+1. Capture the table root, SP, physical VBAR and x30 on either side of the
+   first TCR write. Loading x30 with arm_init is preparatory work only.
+2. Capture the KVA PC at arm_init before its first instruction, the translated
+   boot argument in x0, both TTBRs, virtual VBAR, SP and SCTLR. These values
+   can establish arrival at C entry without proving a C instruction ran.
+3. At each of the seven direct C calls, compare the callee PC with the
+   symbol and the LR with the selected BL address plus four. In particular,
+   early and late PE_init_platform calls share a target. Check their distinct
+   call sites, arguments and ordering. SecureDTInit takes the ADT address
+   and length while PE_init_platform receives the constant boot argument copy.
+4. Compare the raw Kdebug record prefix at kernel_startup_bootstrap and
+   arm_vm_init. At the latter's return, require its saved PC, preserved SP
+   and the new translation roots. arm_init itself does not return.
+
+The selected old snapshots show stack depths of 208 and 288 bytes at the
+sampled calls. Maximum stack consumption remains unknown. The guest later
+stopped on its separate trust-chain path. Neither the C record
+nor the sparse virtual addresses are evidence for the tablet.

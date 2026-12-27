@@ -29,7 +29,7 @@ class Exposure:
     right: Rail
 
 
-def rail(bits, side):
+def _rail_fields(bits, side):
     """Read each side independently. No observed bit is filled from its peer."""
     require(side in (0, 1) and len(bits) == 72 and all(b in (0, 1) for b in bits), "rail shape")
     stop = bits[4 if side == 0 else 1]
@@ -39,15 +39,20 @@ def rail(bits, side):
     for i, cell in enumerate(bits[6:-6]):
         value = (value << 1) | (cell ^ ((1 + i//6 + i%6) & 1))
     header, token, piece = value >> 52, (value >> 44) & 255, (value >> 16) & 0xfffffff
+    body = bytes([0xa1 + side, header, token]) + piece.to_bytes(4, "big")
+    require(crc_hqx(body, 65535) == value & 0xffff, "rail CRC")
+    return header, token, piece, stop
+
+
+def rail(bits, side):
+    header, token, piece, stop = _rail_fields(bits, side)
     ordinal = 5*((header >> 4) & 1) + (header & 7)
     require(header >> 5 == 5 and (header & 7) < 5 and ((header >> 3) & 1) == stop == int(ordinal == 9),
             "header, slot or STOP")
-    body = bytes([0xa1 + side, header, token]) + piece.to_bytes(4, "big")
-    require(crc_hqx(body, 65535) == value & 0xffff, "rail CRC")
     return Rail(side, ordinal, header, token, piece)
 
 
-def quantize(samples, side):
+def _quantized_bits(samples, side):
     """Interpolate local anchors in each rail. All nine points must agree."""
     require(side in (0, 1) and len(samples) == 72 and all(len(xs) == 9 for xs in samples),
             "missing sample")
@@ -68,7 +73,11 @@ def quantize(samples, side):
         require(0 <= lo <= hi <= 255 and hi-lo <= .30*delta, "sample dispersion")
         require(hi <= dark + .35*delta or lo >= dark + .65*delta, "ambiguous samples")
         bits.append(int(lo >= dark + .65*delta))
-    return rail(bits, side)
+    return bits
+
+
+def quantize(samples, side):
+    return rail(_quantized_bits(samples, side), side)
 
 
 def join(a, b):
@@ -93,8 +102,8 @@ def _record(body, phase):
                 previous=int.from_bytes(body[27:31], "big"), crc32=check)
 
 
-def sequence(exposures):
-    """Two ordered stages, five immutable fragments each, on one monotonic timeline."""
+def _plateaus(exposures, final_ordinal):
+    """Require all immutable fragments on one monotonic timeline."""
     records, counts, hints = [], [], []
     previous = current = mixed = None
     start = last = count = splits = 0
@@ -117,7 +126,7 @@ def sequence(exposures):
         a, b = pair = (frame.left, frame.right)
         require(a.side == 0 and b.side == 1, "lane position")
         if a.ordinal != b.ordinal:
-            require(0 <= ordinal < 9 and mixed is None and
+            require(0 <= ordinal < final_ordinal and mixed is None and
                     {a.ordinal, b.ordinal} == {ordinal, ordinal+1}, "unresolved transition")
             old = 0 if a.ordinal == ordinal else 1
             require(pair[old] == current[old], "stale old rail")
@@ -139,8 +148,14 @@ def sequence(exposures):
             mixed = None
         ordinal, current, count = a.ordinal, pair, 1
         start = last = frame.pts_us
-    require(ordinal == 9 and mixed is None, "missing final STOP")
+    require(ordinal == final_ordinal and mixed is None, "missing final STOP")
     close()
+    return records, counts, hints, splits
+
+
+def sequence(exposures):
+    """Two ordered stages, five immutable fragments each."""
+    records, counts, hints, splits = _plateaus(exposures, 9)
     a = _record(b"".join(records[:5]), 0)
     b = _record(b"".join(records[5:]), 1)
     require(a["previous"] == 0 and b["previous"] == a["crc32"] and

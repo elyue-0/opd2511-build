@@ -10,7 +10,7 @@ MS = HZ // 1000
 PHASES = 50
 
 
-def sample(old, new, dt, exposure, sweep, axis):
+def sample(old, new, dt, exposure, sweep, axis, decode=reader.quantize):
     """Integrate a rectangular shutter around dt for each point, in 1/60000 s.
 
     sweep is the effective relative timing across the 96-pixel tile. A nonzero
@@ -30,26 +30,26 @@ def sample(old, new, dt, exposure, sweep, axis):
     def lane(s):
         points = [luma[x if axis == "x" else y][2*old[y][x]+new[y][x]]
                   for y in range(12) for x in range(6*s,6*s+6)]
-        return reader.quantize(points,s)
+        return decode(points,s)
     return lane(0), lane(1)
 
 
-def profile(tiles, fps, hold_ms, exposure_ms, sweep_ms, axis):
+def _profile(tiles, fps, hold_ms, exposure_ms, sweep_ms, axis, *, exact, decode, sequence):
     """Count complete timelines, retaining the first cause of rejection per phase."""
     reader.require(fps in (30,60) and hold_ms in (400,401) and exposure_ms in (1,4,8,12)
                    and sweep_ms in (-4,0,4) and axis in ("x","y"), "outside planned sweep")
     period, hold, width, skew = HZ//fps, hold_ms*MS, exposure_ms*MS, sweep_ms*MS
-    truth = [sim.exact(t) for t in tiles]
-    ref = reader.sequence(sim.timeline(truth))["records"]
+    truth = [exact(t) for t in tiles]
+    ref = sequence(sim.timeline(truth))["records"]
     rejected, splits = Counter(), Counter()
     accepted = []
 
     def exposures(offset):
-        for i,t in enumerate(range(offset, 10*hold, period)):
+        for i,t in enumerate(range(offset, len(tiles)*hold, period)):
             edge = (t+hold//2)//hold
             dt = t-edge*hold
-            if 0 < edge < 10 and 2*abs(dt) < width+abs(skew):
-                pair = sample(tiles[edge-1],tiles[edge],dt,width,skew,axis)
+            if 0 < edge < len(tiles) and 2*abs(dt) < width+abs(skew):
+                pair = sample(tiles[edge-1],tiles[edge],dt,width,skew,axis,decode)
                 # Compare to truth only after both lanes return. A wrong
                 # positive must fail the test instead of becoming a reject.
                 if any(r not in (truth[edge-1][s], truth[edge][s]) for s,r in enumerate(pair)):
@@ -61,7 +61,7 @@ def profile(tiles, fps, hold_ms, exposure_ms, sweep_ms, axis):
 
     for phase in range(PHASES):
         try:
-            decoded = reader.sequence(exposures(phase*period//PHASES))
+            decoded = sequence(exposures(phase*period//PHASES))
         except ValueError as exc:
             rejected[str(exc)] += 1
             continue
@@ -74,11 +74,16 @@ def profile(tiles, fps, hold_ms, exposure_ms, sweep_ms, axis):
                 split_count_histogram=dict(splits))
 
 
-def experiment(fixtures):
+def profile(tiles, fps, hold_ms, exposure_ms, sweep_ms, axis):
+    return _profile(tiles,fps,hold_ms,exposure_ms,sweep_ms,axis,
+                    exact=sim.exact,decode=reader.quantize,sequence=reader.sequence)
+
+
+def experiment(fixtures, run_profile=profile):
     rows = []
     for run,tiles in fixtures.items():
         for args in product((30,60), (400,401), (1,4,8,12), (-4,0,4), ("x","y")):
-            rows.append(dict(run=run, **profile(tiles,*args)))
+            rows.append(dict(run=run, **run_profile(tiles,*args)))
     return dict(status="SYNTHETIC_EXPERIMENT_ONLY", physical_handoff="HOLD",
                 real_capture_used=False, boot_demonstrated=False, phases_per_point=PHASES,
                 ticks_per_second=HZ, sequences=len(rows)*PHASES, read=sum(r["read"] for r in rows),

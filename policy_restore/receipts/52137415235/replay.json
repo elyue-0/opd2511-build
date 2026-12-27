@@ -1,0 +1,50 @@
+{
+  "absent_metadata": [
+    "total_count",
+    "workflow_run.run_attempt",
+    "workflow_run.conclusion"
+  ],
+  "artifacts": {
+    "link": {
+      "bytes": 51082179,
+      "created_at": "2026-12-27T16:49:51Z",
+      "expires_at": "2027-01-03T16:49:46Z",
+      "id": 17988880794,
+      "sha256": "b4dd803d2dad461781933a9660d533433c217581fdd4b15afae26cbb49e23061"
+    },
+    "prelink": {
+      "bytes": 24851184,
+      "created_at": "2026-12-27T16:49:56Z",
+      "expires_at": "2027-01-03T16:49:52Z",
+      "id": 17988457674,
+      "sha256": "42696290f345061469989ed93ebd2f1e9537af58a315af5b8622e6d1fc7fc93a"
+    },
+    "status": {
+      "bytes": 456,
+      "created_at": "2026-12-27T16:49:46Z",
+      "expires_at": "2027-01-03T16:49:44Z",
+      "id": 17988855158,
+      "sha256": "e33d91904dd62fc0c03d9e123c22ee1b45751f0e4b3aca9e91b95223c5b387cc"
+    }
+  },
+  "attempt": 1,
+  "code_signature_qualified": false,
+  "decrypted": false,
+  "metadata_sha256": "a434a3184a6ab973b72e3e89934ab2ebf6feb493aa38024869d3c499dd7f424f",
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "plaintext_verified": false,
+  "report_sha256": "604ba5ee14382858119fb420e550602829330cb2b52bb9cb8b097526a2c4e2f5",
+  "revision": "b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7",
+  "run_id": 52137415235,
+  "runtime_trust": "UNVERIFIED",
+  "saved_intake_sha256": "30ea13daa3e02098f04ebf13db0ae87aa35708690bbc5d2eb57cdedc0b031afb",
+  "scope": "FROZEN_ENCRYPTED_REPLAY_ONLY",
+  "status": "ENCRYPTED_PACKAGES_MATCH",
+  "summary_sha256": "5417cffcdf4aaeb6306a3e405a887f45d99e50632a2e5e455fbd62861c9b8d60",
+  "xcode_path_counts": {
+    "compiler_probe": 1,
+    "sdk_includes": 2,
+    "xcode_tools": 8
+  }
+}

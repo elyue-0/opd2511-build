@@ -1,0 +1,177 @@
+{
+  "code_signature_qualified": false,
+  "physical_handoff": "HOLD",
+  "products": {
+    "collection": {
+      "bytes": 24838072,
+      "checks": {
+        "diskless_scope": true,
+        "launch_constraints_no_option_lookup": true,
+        "mandatory_defaults": true,
+        "native_hash_cache": true,
+        "non_diagnostic_role": true,
+        "ordinary_path": true,
+        "privilege_dispatch": true,
+        "restricted_startup_controls": true,
+        "reviewed_compatibility_symbols_absent": true,
+        "reviewed_privilege_exception_absent": true,
+        "signature_before_page_derivation": true,
+        "stack_shift": true,
+        "startup_failure_dispatch": true,
+        "startup_registered": true
+      },
+      "dependencies": 41,
+      "encoding": "arm64e_kernel_7",
+      "expected_digest_checked": true,
+      "failed": [],
+      "identity": {
+        "policy_bodies": {
+          "_cs_init": "8055da7891d1c798db18d8ea79f579cb496ad998f434d172a7517850aadcfc89",
+          "_cs_validate_page": "e3b2f85b0ac727e54b2b99610219329a7a11065a7015dc99b06601f357dd72fa",
+          "_mac_proc_check_launch_constraints": "66a4e12761363ba9b4e6a379fa6911afb801cb34016c9503942aa3a0b233dea6",
+          "_priv_check_cred": "33350908f5e418f3e627010ce6f221848bc9802ac5b6a40e15c704c58460fa47",
+          "_ubc_cs_blob_add": "93d7baeebb43b6a4ae86b01eb55e7e1c134115ce11bf57f67f78f80c41dfdd6a"
+        },
+        "sections": {
+          "__BOOTDATA/__init_entry_set": "4d9b9e7c89b998b78bcc5d4db719ff8d225ac48025eeea5bbec3379a2e84bd52",
+          "__DATA_CONST/__const": "5b07fa60e5b2650ce3713c82ce5ec2ecf0e805292102c2aa79b3f635bc58ff46"
+        },
+        "strings": "fe41f6cf0ec1061bc982f14eff116c90afd1adee54901ce8a77469f0c18ca09e",
+        "symbols": "8237d4f738c0b081064fabe1b995c6e911b0003f0ab57d15f80699860a1ddb87",
+        "uuid": "675e925d-1742-3f12-9c12-524073192036"
+      },
+      "initial_values": [
+        1,
+        1,
+        1
+      ],
+      "physical_handoff": "HOLD",
+      "role": "collection",
+      "runtime_checked": false,
+      "sha256": "d345b08f4fe12749c58ee63650893a9ab5169e0f91c20e4bc41927c238d63883",
+      "startup_control_calls": 2,
+      "static_match": true,
+      "text_sha256": "bd65cc43dd79a76737f29544807c15a9764a3300e10bdb366038cfe97084c8ad",
+      "undefined": 0,
+      "user_space_authorized": false
+    },
+    "noctf": {
+      "bytes": 24838072,
+      "checks": {
+        "diskless_scope": true,
+        "launch_constraints_no_option_lookup": true,
+        "mandatory_defaults": true,
+        "native_hash_cache": true,
+        "non_diagnostic_role": true,
+        "ordinary_path": true,
+        "privilege_dispatch": true,
+        "restricted_startup_controls": true,
+        "reviewed_compatibility_symbols_absent": true,
+        "reviewed_privilege_exception_absent": true,
+        "signature_before_page_derivation": true,
+        "stack_shift": true,
+        "startup_failure_dispatch": true,
+        "startup_registered": true
+      },
+      "dependencies": 41,
+      "encoding": "arm64e_kernel_7",
+      "expected_digest_checked": true,
+      "failed": [],
+      "identity": {
+        "policy_bodies": {
+          "_cs_init": "8055da7891d1c798db18d8ea79f579cb496ad998f434d172a7517850aadcfc89",
+          "_cs_validate_page": "e3b2f85b0ac727e54b2b99610219329a7a11065a7015dc99b06601f357dd72fa",
+          "_mac_proc_check_launch_constraints": "66a4e12761363ba9b4e6a379fa6911afb801cb34016c9503942aa3a0b233dea6",
+          "_priv_check_cred": "33350908f5e418f3e627010ce6f221848bc9802ac5b6a40e15c704c58460fa47",
+          "_ubc_cs_blob_add": "93d7baeebb43b6a4ae86b01eb55e7e1c134115ce11bf57f67f78f80c41dfdd6a"
+        },
+        "sections": {
+          "__BOOTDATA/__init_entry_set": "4d9b9e7c89b998b78bcc5d4db719ff8d225ac48025eeea5bbec3379a2e84bd52",
+          "__DATA_CONST/__const": "5b07fa60e5b2650ce3713c82ce5ec2ecf0e805292102c2aa79b3f635bc58ff46"
+        },
+        "strings": "fe41f6cf0ec1061bc982f14eff116c90afd1adee54901ce8a77469f0c18ca09e",
+        "symbols": "8237d4f738c0b081064fabe1b995c6e911b0003f0ab57d15f80699860a1ddb87",
+        "uuid": "675e925d-1742-3f12-9c12-524073192036"
+      },
+      "initial_values": [
+        1,
+        1,
+        1
+      ],
+      "physical_handoff": "HOLD",
+      "role": "noctf",
+      "runtime_checked": false,
+      "sha256": "74c1945cf5881438be55d9679e17c8a1116a98a3ec69b048e9ac273c25ec80af",
+      "startup_control_calls": 2,
+      "static_match": true,
+      "text_sha256": "19156f143bc1e3ca181785949ba570a2302d6b7dafd24976e62755f509362972",
+      "undefined": 0,
+      "user_space_authorized": false
+    },
+    "standalone": {
+      "bytes": 26222360,
+      "checks": {
+        "diskless_scope": true,
+        "launch_constraints_no_option_lookup": true,
+        "mandatory_defaults": true,
+        "native_hash_cache": true,
+        "non_diagnostic_role": true,
+        "ordinary_path": true,
+        "privilege_dispatch": true,
+        "restricted_startup_controls": true,
+        "reviewed_compatibility_symbols_absent": true,
+        "reviewed_privilege_exception_absent": true,
+        "signature_before_page_derivation": true,
+        "stack_shift": true,
+        "startup_failure_dispatch": true,
+        "startup_registered": true
+      },
+      "dependencies": 41,
+      "encoding": "__thread_starts",
+      "expected_digest_checked": true,
+      "failed": [],
+      "identity": {
+        "policy_bodies": {
+          "_cs_init": "5ad97185f7d02d618df6f48bf5fdab67d25fbcd222e2d04ce058c0a856f4790b",
+          "_cs_validate_page": "a5a3fc81f11d17b291f41d9d73d011726ddcca1add4d9533466795e9f8030bbf",
+          "_mac_proc_check_launch_constraints": "9534af76a6a4e40b34430ea2b7103ca358a69bb77ae4d30873133a8b12b567c4",
+          "_priv_check_cred": "33350908f5e418f3e627010ce6f221848bc9802ac5b6a40e15c704c58460fa47",
+          "_ubc_cs_blob_add": "201ede6e462d8b1528898c1f12123707cdab4aa6beffa608fd64b062c68fac98"
+        },
+        "sections": {
+          "__BOOTDATA/__init_entry_set": "df8768a7e10d2734fc912d3bcb82ed66f33764a0285c90345fba78a4aebac7b9",
+          "__DATA_CONST/__const": "e90da687fcbe2be2271417589bd6da41398f4770e5af12d792b6955a5db8f383"
+        },
+        "strings": "37c1108838b5c12678cb9a8fec3dce920d4bebbc64a93a2c9c2cae0bd292d8a2",
+        "symbols": "f5d9ee1580083ae813e715de310d16ef194c6078fc2e8a7b754c47744eecce11",
+        "uuid": "a2258769-52d8-3288-a160-fa4e112ffd76"
+      },
+      "initial_values": [
+        1,
+        1,
+        1
+      ],
+      "physical_handoff": "HOLD",
+      "role": "standalone",
+      "runtime_checked": false,
+      "sha256": "cfdf60db7c5ddf056f651dfd85c1b7fff9ff85806ac883d7767d6b71b1ee7121",
+      "startup_control_calls": 2,
+      "static_match": true,
+      "text_sha256": "37bdd97fe1821c2041d4312b6d08d4a86db0a099418a0d3847d9d4d4c4ef418e",
+      "undefined": 0,
+      "user_space_authorized": false
+    }
+  },
+  "receipt_sha256": "604ba5ee14382858119fb420e550602829330cb2b52bb9cb8b097526a2c4e2f5",
+  "relationships": {
+    "defaults_agree": true,
+    "distinct_products": true,
+    "pre_ctf_pair": true,
+    "standalone_distinct_uuid": true
+  },
+  "revision": "b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7",
+  "runtime_checked": false,
+  "scope": "three unstripped native inputs only",
+  "status": "STATIC_EVIDENCE_MATCH",
+  "user_space_authorized": false
+}

@@ -1,0 +1,188 @@
+{
+  "apple": "ac9718fb1af618d5ce8678d0dc6e8a58f252216f",
+  "boot_demonstrated": false,
+  "fileset_bindings_matched": 5169,
+  "fileset_sha256": "413d4610e93230d8d84853f4080f8498171bc68b013d1796f60d8adad45217af",
+  "inputs": {
+    "consumer_symbol_pairs": 1185,
+    "declaration_delta": {
+      "new_exact_declarations": 0,
+      "required_declarations": 176,
+      "symbol_sets": 9,
+      "unrelated_metadata_sha256": "2b24a1e2a8317e5ffa3c58bf30cc75fc7986001afa57f0ecc6efd7133e817d3a"
+    },
+    "direct_requirements": {
+      "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib": {
+        "com.apple.kpi.iokit": "7.0",
+        "com.apple.kpi.libkern": "8.0.0d0",
+        "com.apple.kpi.private": "8.0.0b1"
+      },
+      "com.apple.driver.AppleEffaceableStorage": {
+        "com.apple.kpi.iokit": "8.0",
+        "com.apple.kpi.libkern": "8.0"
+      },
+      "com.apple.driver.AppleMobileFileIntegrity": {
+        "com.apple.kpi.iokit": "15.0",
+        "com.apple.kpi.libkern": "8.0.0",
+        "com.apple.kpi.private": "8.0.0"
+      },
+      "com.apple.filesystems.apfs": {
+        "com.apple.kpi.iokit": "15.0",
+        "com.apple.kpi.libkern": "15.0",
+        "com.apple.kpi.private": "15.0"
+      },
+      "com.apple.iokit.CoreAnalyticsFamily": {
+        "com.apple.kpi.iokit": "15.0.0",
+        "com.apple.kpi.libkern": "15.0.0",
+        "com.apple.kpi.private": "15.0.0"
+      },
+      "com.apple.iokit.IOCryptoAcceleratorFamily": {
+        "com.apple.kpi.iokit": "8.0",
+        "com.apple.kpi.libkern": "8.0"
+      },
+      "com.apple.iokit.IOStorageFamily": {
+        "com.apple.kpi.iokit": "8.0",
+        "com.apple.kpi.libkern": "8.0",
+        "com.apple.kpi.private": "8.0"
+      },
+      "com.apple.kec.corecrypto": {
+        "com.apple.kpi.iokit": "8.0",
+        "com.apple.kpi.libkern": "11.2",
+        "com.apple.kpi.private": "11.2"
+      },
+      "com.apple.kext.CoreTrust": {
+        "com.apple.kpi.libkern": "17.5",
+        "com.apple.kpi.private": "8.0.0"
+      },
+      "com.apple.security.AppleImage4": {
+        "com.apple.kpi.iokit": "18.0.0",
+        "com.apple.kpi.libkern": "18.0.0",
+        "com.apple.kpi.private": "18.0.0"
+      },
+      "com.apple.security.Image4": {
+        "com.apple.kpi.iokit": "15.0",
+        "com.apple.kpi.libkern": "8.0.0",
+        "com.apple.kpi.private": "8.0.0"
+      }
+    },
+    "groups": {
+      "com.apple.kpi.iokit": {
+        "compatible_version": "7.0",
+        "declared_minima": [
+          "15.0",
+          "15.0.0",
+          "18.0.0",
+          "7.0",
+          "8.0"
+        ],
+        "native_version": "25.5.0",
+        "of_which_aliases": 0,
+        "platform_lines": 258,
+        "selected": 120,
+        "selected_names_sha256": "92ab8123c1997f13a662285edb4429e34c7683c9d17993e5ded6cc41efebb21a",
+        "stock_version": "27.3.0",
+        "unique_unresolved_targets": 0,
+        "unlisted": 120,
+        "unselected_lines_without_target": 0
+      },
+      "com.apple.kpi.libkern": {
+        "compatible_version": "8.0.0d0",
+        "declared_minima": [
+          "11.2",
+          "15.0",
+          "15.0.0",
+          "17.5",
+          "18.0.0",
+          "8.0",
+          "8.0.0",
+          "8.0.0d0"
+        ],
+        "native_version": "25.5.0",
+        "of_which_aliases": 10,
+        "platform_lines": 142,
+        "selected": 40,
+        "selected_names_sha256": "2b2a15f6f9b1cc68db553c8dd34893980339deb4e9a79f63784f1074d821c6ab",
+        "stock_version": "27.3.0",
+        "unique_unresolved_targets": 9,
+        "unlisted": 40,
+        "unselected_lines_without_target": 10
+      },
+      "com.apple.kpi.private": {
+        "compatible_version": "8.0.0b1",
+        "declared_minima": [
+          "11.2",
+          "15.0",
+          "15.0.0",
+          "18.0.0",
+          "8.0",
+          "8.0.0",
+          "8.0.0b1"
+        ],
+        "native_version": "25.5.0",
+        "of_which_aliases": 0,
+        "platform_lines": 49,
+        "selected": 16,
+        "selected_names_sha256": "8e70fe5759257ef007f3bb6b71928e63787968caa08f59942c783e8d2b4c00eb",
+        "stock_version": "27.3.0",
+        "unique_unresolved_targets": 3,
+        "unlisted": 16,
+        "unselected_lines_without_target": 3
+      }
+    },
+    "kpi_edges": 63,
+    "missing_externals": 0,
+    "required_by_consumer_sha256": "edd5b045d7dac5aeda698ceaa485f477fa9d11496d52be402130c12b0ea64009",
+    "selected_unique": 176,
+    "unlisted": 176,
+    "versions_checked": 81
+  },
+  "native_sha256": "74c1945cf5881438be55d9679e17c8a1116a98a3ec69b048e9ac273c25ec80af",
+  "new_kpi_authorization": false,
+  "observation": "STATIC_CONSUMER_COMPARISON",
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "prelink_admission_changed": false,
+  "private_declarations": {
+    "count": 16,
+    "headers": {
+      "bsd/sys/buf.h": 1,
+      "bsd/sys/codesign.h": 10,
+      "bsd/sys/csr.h": 1,
+      "libkern/libkern/crypto/aesxts.h": 4
+    },
+    "sha256": "8fdde71be777cd32340b26887195ead34a664f9e935493ccae772732780276c9"
+  },
+  "private_semantics": "UNVERIFIED",
+  "runtime_checked": false,
+  "signature_validated": false,
+  "source_bindings": {
+    "dispatch_consumers": 9,
+    "private_consumer_pairs": 17,
+    "private_direct": 17,
+    "reserved_direct": 5056,
+    "same_name_reserved": 159,
+    "selected_sites": 5169,
+    "stock_dispatch_between_reserves": 96
+  },
+  "status": "HOLD",
+  "stock_sha256": "d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9",
+  "vtables": {
+    "contiguous_targets": 993,
+    "primary_tables": {
+      "__ZTV11OSMetaClass": 30,
+      "__ZTV12IOUserClient": 306,
+      "__ZTV13IOEventSource": 59,
+      "__ZTV15IORegistryEntry": 131,
+      "__ZTV15OSMetaClassBase": 21,
+      "__ZTV18IOMemoryDescriptor": 77,
+      "__ZTV8OSNumber": 58,
+      "__ZTV8OSObject": 39,
+      "__ZTV9IOService": 272
+    },
+    "reserved_positions": 160,
+    "reserved_positions_sha256": "da1fbe31f5bd9e4a99f80ff2cbf0782c047b9eaff65fca896ec7b638f4e1999e",
+    "same_named_targets": 981,
+    "unnamed_stock_destructors": 12
+  },
+  "xnu_version": "12377.121.6"
+}

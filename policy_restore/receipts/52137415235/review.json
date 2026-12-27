@@ -1,0 +1,410 @@
+{
+  "boot_demonstrated": false,
+  "code_signature_qualified": false,
+  "fileset_created": false,
+  "filesets": {
+    "apfs": {
+      "bytes": 142573568,
+      "chain_slots": 143515,
+      "excluded_stock_code_members": 350,
+      "holes": [
+        {
+          "after": "__TEXT_EXEC",
+          "nonzero": 1864630,
+          "size": 6012928
+        }
+      ],
+      "kernel_policy": {
+        "dependencies": 41,
+        "failed": [],
+        "initial_values": [
+          1,
+          1,
+          1
+        ],
+        "startup_registered": true,
+        "static_match": true
+      },
+      "kext_retargeted": 13947,
+      "kext_slots": 26411,
+      "mapping_sha256": "12398f31376190b761dff55af50ea7d4f89af8772fea2a49e1eb413476ddf855",
+      "members": 12,
+      "missing_outside_closure": 139,
+      "named_targets": 3717,
+      "native_slots": 117104,
+      "omitted_personalities": [
+        "com.apple.iokit.CoreAnalyticsFamily",
+        "com.apple.security.Image4"
+      ],
+      "ordinary_map_differences": 1,
+      "registered_closure_exact": true,
+      "replaced_by_embedded_text": [
+        "com.apple.filesystems.lifs",
+        "com.apple.filesystems.nfs",
+        "com.apple.filesystems.smbfs",
+        "com.apple.filesystems.tmpfs",
+        "com.apple.filesystems.udf",
+        "com.apple.filesystems.webdav",
+        "com.apple.kext.mcx.alr",
+        "com.apple.kext.triggers"
+      ],
+      "residual_text": {
+        "nonzero": 41628178,
+        "same_as_stock": true,
+        "unowned_bytes": 45293748
+      },
+      "sha256": "413d4610e93230d8d84853f4080f8498171bc68b013d1796f60d8adad45217af",
+      "split_records": 444004,
+      "stack_import_difference": true,
+      "uuid": "b2ca9932-beed-62e1-bc2b-0ee46b32c72d"
+    },
+    "pair": {
+      "bytes": 142573568,
+      "chain_slots": 130468,
+      "excluded_stock_code_members": 354,
+      "holes": [
+        {
+          "after": "__TEXT_EXEC",
+          "nonzero": 1840898,
+          "size": 6012928
+        }
+      ],
+      "kernel_policy": {
+        "dependencies": 41,
+        "failed": [],
+        "initial_values": [
+          1,
+          1,
+          1
+        ],
+        "startup_registered": true,
+        "static_match": true
+      },
+      "kext_retargeted": 5024,
+      "kext_slots": 13364,
+      "mapping_sha256": "12398f31376190b761dff55af50ea7d4f89af8772fea2a49e1eb413476ddf855",
+      "members": 8,
+      "missing_outside_closure": 139,
+      "named_targets": 3717,
+      "native_slots": 117104,
+      "omitted_personalities": [
+        "com.apple.iokit.CoreAnalyticsFamily",
+        "com.apple.security.Image4"
+      ],
+      "ordinary_map_differences": 1,
+      "registered_closure_exact": true,
+      "replaced_by_embedded_text": [
+        "com.apple.filesystems.lifs",
+        "com.apple.filesystems.nfs",
+        "com.apple.filesystems.smbfs",
+        "com.apple.filesystems.tmpfs",
+        "com.apple.filesystems.udf",
+        "com.apple.filesystems.webdav",
+        "com.apple.kext.mcx.alr",
+        "com.apple.kext.triggers"
+      ],
+      "residual_text": {
+        "nonzero": 43141929,
+        "same_as_stock": true,
+        "unowned_bytes": 46965220
+      },
+      "sha256": "2f28925eb377af34ed1d100b537dfba3510d75a49addab127f54bb7e45b54840",
+      "split_records": 444004,
+      "stack_import_difference": true,
+      "uuid": "b2ca9932-beed-62e1-bc2b-0ee46b32c72d"
+    }
+  },
+  "holds": [
+    "declared_kpi_incomplete",
+    "omitted_personalities",
+    "stack_import_difference",
+    "unowned_stock_executable_bytes"
+  ],
+  "inputs": {
+    "apfs": {
+      "closure": [
+        "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
+        "com.apple.driver.AppleEffaceableStorage",
+        "com.apple.driver.AppleMobileFileIntegrity",
+        "com.apple.filesystems.apfs",
+        "com.apple.iokit.CoreAnalyticsFamily",
+        "com.apple.iokit.IOCryptoAcceleratorFamily",
+        "com.apple.iokit.IOStorageFamily",
+        "com.apple.kec.corecrypto",
+        "com.apple.kext.CoreTrust",
+        "com.apple.kpi.bsd",
+        "com.apple.kpi.dsep",
+        "com.apple.kpi.iokit",
+        "com.apple.kpi.libkern",
+        "com.apple.kpi.mach",
+        "com.apple.kpi.private",
+        "com.apple.kpi.unsupported",
+        "com.apple.security.AppleImage4",
+        "com.apple.security.Image4"
+      ],
+      "executable": {
+        "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib": {
+          "kpi_unlisted": 112,
+          "registration": [],
+          "strong": 315,
+          "strong_imports_sha256": "01dc3ec4e118f728dbb218aa9730bb88ef3d048bcc318630517ea827ea392ea0",
+          "unlisted_sha256": "ab78d55418b56ad17ccf6069e93d83c6dc79ecc8d2ca908dd8e4f55cc2c8dfb4",
+          "uuid": "7fd6ccb8-9d61-3f09-9a9c-dc2a1112fb89",
+          "version": "1.0.0",
+          "weak": 0
+        },
+        "com.apple.driver.AppleEffaceableStorage": {
+          "kpi_unlisted": 128,
+          "registration": [],
+          "strong": 364,
+          "strong_imports_sha256": "ff2d13d9aa9ec010029e75db3aadd6965ad50e924a65d19919a90d95704a83d8",
+          "unlisted_sha256": "334ad6a4f8c0566582b898ce6db1cadc7582977ac0952aea7ead0d752f1241bd",
+          "uuid": "4d4a9d72-7fc9-34d1-acf0-348d214cfbbc",
+          "version": "1.0",
+          "weak": 0
+        },
+        "com.apple.driver.AppleMobileFileIntegrity": {
+          "kpi_unlisted": 139,
+          "registration": [
+            "_amfi_interface_register",
+            "_amfi_core_entitlements_register"
+          ],
+          "strong": 643,
+          "strong_imports_sha256": "39e6768eb271cc6fcb32f559c290c8175475d2dc5d24dd5128a28d6a9023157f",
+          "unlisted_sha256": "c2cfa3b6f487f7e13efa40fc66fdc66441c1088ffd375b0bb8832581e887785a",
+          "uuid": "7f801ed8-bced-3049-a63e-8db71f0ba765",
+          "version": "1.0.5",
+          "weak": 1
+        },
+        "com.apple.filesystems.apfs": {
+          "kpi_unlisted": 157,
+          "registration": [],
+          "strong": 1271,
+          "strong_imports_sha256": "e8e416a58b90a826c055204b59b531c777b0252ce89111712e13495781c65968",
+          "unlisted_sha256": "dc980b929ae14c2bb2bd549b61368a2c80b5f50487b92dedee5f2c7c48878944",
+          "uuid": "133843f6-f6ce-3b8b-9ebc-45e9b7e6b15f",
+          "version": "3288.60.7",
+          "weak": 0
+        },
+        "com.apple.iokit.CoreAnalyticsFamily": {
+          "kpi_unlisted": 136,
+          "registration": [],
+          "strong": 417,
+          "strong_imports_sha256": "be8d3f9cd3fd99565e1811d7bdddb3fd15faf2ab78efecb6a729b652af370dcc",
+          "unlisted_sha256": "1a7aa6e3f520c64294149e6a8335c601771ed0023c63b0ac2ea91b32264dfc3d",
+          "uuid": "23b1531e-9182-34fa-8cef-85aa562c0989",
+          "version": "1",
+          "weak": 0
+        },
+        "com.apple.iokit.IOCryptoAcceleratorFamily": {
+          "kpi_unlisted": 128,
+          "registration": [],
+          "strong": 386,
+          "strong_imports_sha256": "6f98a87034a4595aa8615995ec54b2dd88f6526136bb00b646f961b2fc13dbe7",
+          "unlisted_sha256": "334ad6a4f8c0566582b898ce6db1cadc7582977ac0952aea7ead0d752f1241bd",
+          "uuid": "0bfd9afd-269d-3d4a-b003-91a9022acdb1",
+          "version": "1.0.1",
+          "weak": 0
+        },
+        "com.apple.iokit.IOStorageFamily": {
+          "kpi_unlisted": 129,
+          "registration": [],
+          "strong": 501,
+          "strong_imports_sha256": "e2457f96844e0073e3dfb0ad01f6db1eae96804f39bfd3e30d33012796d54057",
+          "unlisted_sha256": "f1284510ab82414c91dc2c68e8359b59c3f06154129b074846b8b6b947fc96a0",
+          "uuid": "54e3c7bf-e852-3e9c-806d-5a5953dc52a6",
+          "version": "2.1",
+          "weak": 0
+        },
+        "com.apple.kec.corecrypto": {
+          "kpi_unlisted": 0,
+          "registration": [],
+          "strong": 37,
+          "strong_imports_sha256": "9dc69755bc5ac8f8d4f1b15f7cd913c8a3ee8c719a8e2ef19ea7742c5e41d704",
+          "unlisted_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "uuid": "3c2dd778-ef71-38be-ab61-559b8e8856bc",
+          "version": "27.0",
+          "weak": 0
+        },
+        "com.apple.kext.CoreTrust": {
+          "kpi_unlisted": 0,
+          "registration": [],
+          "strong": 36,
+          "strong_imports_sha256": "d80bb80e9ac2d497c8d1fe1184cff6e4fa25ce468c1a08be44c116280aa9b00f",
+          "unlisted_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "uuid": "a6166dc6-75d4-39a9-91ad-1bb22f3dff9d",
+          "version": "1",
+          "weak": 0
+        },
+        "com.apple.security.AppleImage4": {
+          "kpi_unlisted": 128,
+          "registration": [
+            "_img4_interface_register"
+          ],
+          "strong": 457,
+          "strong_imports_sha256": "312daae54008d28178100fc8e4453859debd639d1ea4b9e720d2315a00ee861d",
+          "unlisted_sha256": "334ad6a4f8c0566582b898ce6db1cadc7582977ac0952aea7ead0d752f1241bd",
+          "uuid": "6f527b7b-e975-3b03-a4d0-3bf0a56a0665",
+          "version": "7.0.0",
+          "weak": 7
+        },
+        "com.apple.security.Image4": {
+          "kpi_unlisted": 128,
+          "registration": [
+            "_image4_v2_interface_register"
+          ],
+          "strong": 406,
+          "strong_imports_sha256": "219977cf6e50a55b707debe4f4d85095a8e9bd1bc32d6b73996fc528225d265e",
+          "unlisted_sha256": "334ad6a4f8c0566582b898ce6db1cadc7582977ac0952aea7ead0d752f1241bd",
+          "uuid": "de9662b9-378f-34c1-a93b-ce69f6272ae5",
+          "version": "1.0.0",
+          "weak": 7
+        }
+      },
+      "kpi_sets": 7,
+      "missing_strong": 0,
+      "strong_unique": 1704,
+      "undeclared_kpi_by_stock_set": {
+        "com.apple.kpi.iokit": 120,
+        "com.apple.kpi.libkern": 40,
+        "com.apple.kpi.private": 16
+      },
+      "undeclared_kpi_sha256": "72ec2958943a833f71e7a24f93f971963efa0967725a25613846a8b7df5d65a6",
+      "undeclared_kpi_unique": 176,
+      "version_edges": 81
+    },
+    "pair": {
+      "closure": [
+        "com.apple.driver.AppleMobileFileIntegrity",
+        "com.apple.iokit.CoreAnalyticsFamily",
+        "com.apple.iokit.IOCryptoAcceleratorFamily",
+        "com.apple.kec.corecrypto",
+        "com.apple.kext.CoreTrust",
+        "com.apple.kpi.bsd",
+        "com.apple.kpi.dsep",
+        "com.apple.kpi.iokit",
+        "com.apple.kpi.libkern",
+        "com.apple.kpi.mach",
+        "com.apple.kpi.private",
+        "com.apple.kpi.unsupported",
+        "com.apple.security.AppleImage4",
+        "com.apple.security.Image4"
+      ],
+      "executable": {
+        "com.apple.driver.AppleMobileFileIntegrity": {
+          "kpi_unlisted": 139,
+          "registration": [
+            "_amfi_interface_register",
+            "_amfi_core_entitlements_register"
+          ],
+          "strong": 643,
+          "strong_imports_sha256": "39e6768eb271cc6fcb32f559c290c8175475d2dc5d24dd5128a28d6a9023157f",
+          "unlisted_sha256": "c2cfa3b6f487f7e13efa40fc66fdc66441c1088ffd375b0bb8832581e887785a",
+          "uuid": "7f801ed8-bced-3049-a63e-8db71f0ba765",
+          "version": "1.0.5",
+          "weak": 1
+        },
+        "com.apple.iokit.CoreAnalyticsFamily": {
+          "kpi_unlisted": 136,
+          "registration": [],
+          "strong": 417,
+          "strong_imports_sha256": "be8d3f9cd3fd99565e1811d7bdddb3fd15faf2ab78efecb6a729b652af370dcc",
+          "unlisted_sha256": "1a7aa6e3f520c64294149e6a8335c601771ed0023c63b0ac2ea91b32264dfc3d",
+          "uuid": "23b1531e-9182-34fa-8cef-85aa562c0989",
+          "version": "1",
+          "weak": 0
+        },
+        "com.apple.iokit.IOCryptoAcceleratorFamily": {
+          "kpi_unlisted": 128,
+          "registration": [],
+          "strong": 386,
+          "strong_imports_sha256": "6f98a87034a4595aa8615995ec54b2dd88f6526136bb00b646f961b2fc13dbe7",
+          "unlisted_sha256": "334ad6a4f8c0566582b898ce6db1cadc7582977ac0952aea7ead0d752f1241bd",
+          "uuid": "0bfd9afd-269d-3d4a-b003-91a9022acdb1",
+          "version": "1.0.1",
+          "weak": 0
+        },
+        "com.apple.kec.corecrypto": {
+          "kpi_unlisted": 0,
+          "registration": [],
+          "strong": 37,
+          "strong_imports_sha256": "9dc69755bc5ac8f8d4f1b15f7cd913c8a3ee8c719a8e2ef19ea7742c5e41d704",
+          "unlisted_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "uuid": "3c2dd778-ef71-38be-ab61-559b8e8856bc",
+          "version": "27.0",
+          "weak": 0
+        },
+        "com.apple.kext.CoreTrust": {
+          "kpi_unlisted": 0,
+          "registration": [],
+          "strong": 36,
+          "strong_imports_sha256": "d80bb80e9ac2d497c8d1fe1184cff6e4fa25ce468c1a08be44c116280aa9b00f",
+          "unlisted_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+          "uuid": "a6166dc6-75d4-39a9-91ad-1bb22f3dff9d",
+          "version": "1",
+          "weak": 0
+        },
+        "com.apple.security.AppleImage4": {
+          "kpi_unlisted": 128,
+          "registration": [
+            "_img4_interface_register"
+          ],
+          "strong": 457,
+          "strong_imports_sha256": "312daae54008d28178100fc8e4453859debd639d1ea4b9e720d2315a00ee861d",
+          "unlisted_sha256": "334ad6a4f8c0566582b898ce6db1cadc7582977ac0952aea7ead0d752f1241bd",
+          "uuid": "6f527b7b-e975-3b03-a4d0-3bf0a56a0665",
+          "version": "7.0.0",
+          "weak": 7
+        },
+        "com.apple.security.Image4": {
+          "kpi_unlisted": 128,
+          "registration": [
+            "_image4_v2_interface_register"
+          ],
+          "strong": 406,
+          "strong_imports_sha256": "219977cf6e50a55b707debe4f4d85095a8e9bd1bc32d6b73996fc528225d265e",
+          "unlisted_sha256": "334ad6a4f8c0566582b898ce6db1cadc7582977ac0952aea7ead0d752f1241bd",
+          "uuid": "de9662b9-378f-34c1-a93b-ce69f6272ae5",
+          "version": "1.0.0",
+          "weak": 7
+        }
+      },
+      "kpi_sets": 7,
+      "missing_strong": 0,
+      "strong_unique": 831,
+      "undeclared_kpi_by_stock_set": {
+        "com.apple.kpi.iokit": 104,
+        "com.apple.kpi.libkern": 32,
+        "com.apple.kpi.private": 11
+      },
+      "undeclared_kpi_sha256": "5a92d2a132d1bfe538731597eef10a29dab2890184073d65dfef0e300cc79273",
+      "undeclared_kpi_unique": 147,
+      "version_edges": 53
+    }
+  },
+  "intake": {
+    "attempt": 1,
+    "metadata_sha256": "a434a3184a6ab973b72e3e89934ab2ebf6feb493aa38024869d3c499dd7f424f",
+    "run_id": 52137415235
+  },
+  "kit_sha256": "63d3bc227ff88013e6998257b1bfbb78bad29f34dc972f7208cd2649fcfa1f4a",
+  "legacy_chain_admitted": false,
+  "native_failed": [],
+  "native_sha256": "74c1945cf5881438be55d9679e17c8a1116a98a3ec69b048e9ac273c25ec80af",
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "products": {
+    "collection": "d345b08f4fe12749c58ee63650893a9ab5169e0f91c20e4bc41927c238d63883",
+    "noctf": "74c1945cf5881438be55d9679e17c8a1116a98a3ec69b048e9ac273c25ec80af",
+    "standalone": "cfdf60db7c5ddf056f651dfd85c1b7fff9ff85806ac883d7767d6b71b1ee7121"
+  },
+  "profile_sha256": "6b1c6b053d768fb5a7d992f713fe115195f7d6cc4eb6bb922802fe423bfbbe80",
+  "report_sha256": "604ba5ee14382858119fb420e550602829330cb2b52bb9cb8b097526a2c4e2f5",
+  "revision": "b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7",
+  "runtime_abi": "NOT_TESTED",
+  "scope": "plaintext_static_review",
+  "signature_validation": "NOT_PERFORMED",
+  "status": "HOLD",
+  "stock_sha256": "d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9",
+  "user_space_authorized": false
+}

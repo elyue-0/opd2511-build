@@ -1,0 +1,58 @@
+{
+  "artifact_attempt": 1,
+  "decrypted": false,
+  "full_job_times_recorded": false,
+  "hashes": {
+    "artifacts": "a434a3184a6ab973b72e3e89934ab2ebf6feb493aa38024869d3c499dd7f424f",
+    "git_commit_bytes": "16fd35e1f472e4be30c63242e8eced8eadbcd8a55ab3d156fb149dd474677a34",
+    "git_tree_id": "be22a6c22307230ec3828ad81fe97933e50b8402",
+    "job": "a50f4695d32b5ef31cc4c45e9393a08a87697e10ac05fb545841756f230625ef",
+    "report": "604ba5ee14382858119fb420e550602829330cb2b52bb9cb8b097526a2c4e2f5",
+    "saved_intake": "30ea13daa3e02098f04ebf13db0ae87aa35708690bbc5d2eb57cdedc0b031afb",
+    "summary": "5417cffcdf4aaeb6306a3e405a887f45d99e50632a2e5e455fbd62861c9b8d60",
+    "workflow": "04c14b46865ce3dc72a008d25c773147eca0d3cc7859e82d75b59a622ed8f042"
+  },
+  "independent_run_attempt_recorded": false,
+  "independent_workflow_path_recorded": false,
+  "job_id": 161218166308,
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "plaintext_verified": false,
+  "remote_attestation": false,
+  "revision": "b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7",
+  "run_id": 52137415235,
+  "scope": "OFFLINE_ENFORCED_PROVENANCE",
+  "status": "SAVED_OBSERVATIONS_MATCH",
+  "successful_steps": 7,
+  "timeline": {
+    "commit_utc": "2026-12-27T16:21:47+00:00",
+    "final_excerpt": "2026-12-27T16:49:56.3040790Z",
+    "first_excerpt": "2026-12-27T16:26:16.1709780Z",
+    "summary": "2026-12-27T16:49:42.9063850Z",
+    "uploads": {
+      "link": {
+        "bytes": 51082179,
+        "finalized": "2026-12-27T16:49:51.5544270Z",
+        "id": 17988880794,
+        "sha256": "b4dd803d2dad461781933a9660d533433c217581fdd4b15afae26cbb49e23061",
+        "uploaded": "2026-12-27T16:49:51.5549030Z"
+      },
+      "prelink": {
+        "bytes": 24851184,
+        "finalized": "2026-12-27T16:49:56.3038530Z",
+        "id": 17988457674,
+        "sha256": "42696290f345061469989ed93ebd2f1e9537af58a315af5b8622e6d1fc7fc93a",
+        "uploaded": "2026-12-27T16:49:56.3040790Z"
+      },
+      "status": {
+        "bytes": 456,
+        "finalized": "2026-12-27T16:49:46.1934430Z",
+        "id": 17988855158,
+        "sha256": "e33d91904dd62fc0c03d9e123c22ee1b45751f0e4b3aca9e91b95223c5b387cc",
+        "uploaded": "2026-12-27T16:49:46.1938700Z"
+      }
+    },
+    "zip_dos_wall_clock_matches": 6
+  },
+  "workflow_id": 470527352
+}

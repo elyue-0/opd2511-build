@@ -55,3 +55,22 @@ python3 -B -m build_replay.intake.historical --evidence /mnt/e/OPD2511/evidence
 ~~~
 
 The second command verifies the three public envelope profiles in the frozen 52076903323 ZIPs. It requires the legacy archive layout, the old policy receipt and modified in-memory recipient identifiers to be rejected at their corresponding boundaries. It creates no replacement artifacts and never approves the historical run for import.
+
+## First successful encrypted set
+
+Run 52137415235, attempt 1, revision b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7 is a fixed positive fixture. The replay calls the existing verify entry point with the independently pinned digest of the saved artifacts.json. It writes no receipt. The optional receipts directory enables comparison against the two original public JSON files. The replay accounts for the single expected difference in report_written.
+
+~~~sh
+export OPD_ENFORCED_52137415235=/mnt/e/OPD2511/evidence/enforced-52137415235
+export OPD_ENFORCED_52137415235_RECEIPTS=../round4/main/enforced/52137415235
+python3 -B -m build_replay.intake.frozen \
+  --evidence "$OPD_ENFORCED_52137415235" \
+  --receipts "$OPD_ENFORCED_52137415235_RECEIPTS"
+python3 -B -m unittest -v build_replay.intake.test_frozen
+~~~
+
+Explicitly selecting the fixture makes its absence an error. Without the archive environment variable, discovery skips the fixture suite only if the default archive directory is absent. The CLI always requires the four archive inputs. Negative controls use temporary ZIP and JSON copies. Each altered ZIP must fail against the original metadata. Each altered manifest must fail against the original pin. The tests then isolate inner rejection with a separately hashed, test-only manifest. These cover exchanged status hashes, a trailing newline in only one receipt, and substitution of the collection envelope for the equal-length pre-CTF envelope.
+
+Keep the three original ZIPs, artifacts.json, intake.json and result.json byte-for-byte outside Git. The CLI emits a compact preservation note with artifact IDs, sizes, hashes, timestamps, path counts and scope. The original result contains eleven absolute Xcode tool and SDK paths. The note contains no paths or download URLs. The path inventory is specific to these pinned bytes and provides no general log-sanitization guarantee.
+
+All three metadata rows contain the fields required by intake. The saved listing has no total_count. Its workflow_run records omit the attempt and conclusion. Attempt 1 is recorded in all three artifact names. Keep separately captured run and job metadata when available, including revision, attempt, conclusion and execution times. Preserve the original listing unchanged. At capture, the earliest recorded artifact expiration was 2027-01-03 16:49:44 UTC. Expiration concerns remote availability. This replay uses only local files and establishes no runtime result.

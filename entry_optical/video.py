@@ -103,7 +103,7 @@ def _measure(src, quad, interval, profile):
                     break
             else:
                 try:
-                    marker = seq.colors(*view)
+                    marker = seq.locate(*view)
                 except ValueError:
                     marker = "other"
                 if not runs or marker != runs[-1]["marker"]:
@@ -133,6 +133,21 @@ def _original(path, digest):
         yield src
     with path.open("rb") as src:
         require(file_digest(src,"sha256").hexdigest() == digest.lower(), "video changed during inspection")
+
+
+def single_frame(path, digest, frame_index):
+    """One presentation frame for non-chronological diagnostics only."""
+    require(type(frame_index) is int and 0 <= frame_index < 36000, "frame index")
+    with _original(path, digest) as src, _stream(src) as (container, stream, tb, av):
+        for index, frame in _frames(container, stream, tb):
+            if index != frame_index:
+                continue
+            info = _metadata(frame)
+            raster, raster_hash = _raster(frame, digest=True)
+            return raster, dict(source_sha256=digest.lower(), video=info,
+                codec=stream.codec_context.name, time_base=str(tb), frame=index, pts=frame.pts,
+                rgb_sha256=raster_hash, pyav=av.__version__, libraries=av.library_versions)
+        raise ValueError("frame past end of video")
 
 
 def inspect(path, digest, quad, *, interval=None, profile=None):

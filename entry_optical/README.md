@@ -115,3 +115,24 @@ inside one allowed static bank. Real firmware allocations and the final map
 remain outside this optical check.
 
 [OPD2511 panel and touch inventory](panel/README.md) records the independent hardware checks and remaining dependencies.
+
+## Single-frame diagnostics
+
+The locator also recognizes coarse green, violet, cyan and mixed early colors.
+These observations are excluded from a strict orange-to-yellow interval.
+Use one original frame to preserve evidence of an incomplete or interrupted run.
+
+```sh
+python3 -B -m entry_optical.diagnose "$VIDEO" --sha256 "$VIDEO_SHA256" \
+  --candidate d6681808 --quad "${Q[@]}" --frame "$INDEX"
+```
+
+Exit 3 with **FRAME_DIAGNOSTIC_ONLY** always retains the hardware hold, even
+for a complete yellow reading. Exit 2 rejects the source or geometry. The edge
+map shows the 60 outer centers. Each hue requires agreement of 25 raw pixels.
+A question mark includes monochrome code bits, mixed pixels and unknown colors.
+The two halves of the 96-pixel tile span x=1648..1695 and x=1696..1743 in the
+historical GOP. A difference does not identify a physical display route, a CPU
+fault or its timing. Never merge partial frames. For older coded markers the
+separate **BINARY_ONLY** result retains internally consistent readings when the
+original color calibration refuses them. It never enters an accepted interval.

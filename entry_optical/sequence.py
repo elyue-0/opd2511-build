@@ -124,7 +124,7 @@ def oriented(w, h, read, quad):
     return width, height, sample, corners
 
 
-def colors(w, h, sample, quad):
+def _corners(w, h, sample, quad):
     """A coarse locator only. Never use it to accept a complete reading."""
     project = cc.project(w,h,quad)
     def center(x,y):
@@ -139,8 +139,22 @@ def colors(w, h, sample, quad):
             markers.add("yellow")
         else:
             markers.add(optical.chroma(rgb))
-    require(markers <= {"orange","yellow"}, "unrelated marker")
-    return "transition" if len(markers) == 2 else markers.pop()
+    return markers
+
+
+def locate(w, h, sample, quad):
+    """Navigation only, including early markers outside the orange-yellow pair."""
+    markers = _corners(w, h, sample, quad)
+    require(markers <= {"green", "violet", "cyan", "orange", "yellow"}, "unexpected marker")
+    if markers == {"orange", "yellow"}:
+        return "transition"
+    return next(iter(markers)) if len(markers) == 1 else "mixed"
+
+
+def colors(w, h, sample, quad):
+    phase = locate(w, h, sample, quad)
+    require(phase in ("orange", "yellow", "transition"), "unrelated marker")
+    return phase
 
 
 def read_marker(w, h, sample, quad, profile):

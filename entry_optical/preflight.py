@@ -53,26 +53,16 @@ def _one(raster, quad, phase, expected):
 
 
 def inspect(path, digest, frame_index, key, orange_quad, yellow_quad):
-    require(type(frame_index) is int and 0 <= frame_index < 36000, "frame index")
     require(key in reference.VM, "unknown reference")
     expected, _ = reference.reference_evidence(key)
-    with video._original(path, digest) as src, video._stream(src) as (container, stream, tb, av):
-        for index, frame in video._frames(container, stream, tb):
-            if index != frame_index:
-                continue
-            info = video._metadata(frame)
-            raster, raster_hash = video._raster(frame, digest=True)
-            orange = _one(raster, orange_quad, "orange", expected["takeover_appearance"])
-            yellow = _one(raster, yellow_quad, "yellow", expected["entry_appearance"])
-            ok = orange["accepted"] and yellow["accepted"]
-            return seq.NO_CLAIM | dict(
-                status="ARMVIRT_REFERENCE_EXPOSURE" if ok else "REFERENCE_REFUSED",
-                scope="One exposure of two virtual references. No board labels or timing accepted.",
-                reference_pair=key, source_sha256=digest.lower(), video=info,
-                codec=stream.codec_context.name, time_base=str(tb), frame=index, pts=frame.pts,
-                rgb_sha256=raster_hash, pyav=av.__version__, libraries=av.library_versions,
-                orange=orange, yellow=yellow)
-        raise ValueError("frame past end of video")
+    raster, metadata = video.single_frame(path, digest, frame_index)
+    orange = _one(raster, orange_quad, "orange", expected["takeover_appearance"])
+    yellow = _one(raster, yellow_quad, "yellow", expected["entry_appearance"])
+    ok = orange["accepted"] and yellow["accepted"]
+    return seq.NO_CLAIM | metadata | dict(
+        status="ARMVIRT_REFERENCE_EXPOSURE" if ok else "REFERENCE_REFUSED",
+        scope="One exposure of two virtual references. No board labels or timing accepted.",
+        reference_pair=key, orange=orange, yellow=yellow)
 
 
 def main():

@@ -2,6 +2,8 @@
 
 The development branch uses the original B42 sources at f7c51ab62e29886ec230e2493fc509680a3e8a8a. The diskless configuration targets early kernel entry. It leaves UFS, boot slot changes, persistent panic logging, the GPU add-on and the legacy display out of the kernel. No device image or flashing path is produced. Physical boot, partition writes and persistent firmware changes each require separate owner approval.
 
+The [UEFI display test](adt/README.md#uefi-text-console-and-high-memory) checks framebuffer takeover, XNU text and first-thread stack alignment. The [board checks](board/README.md) exercise one-core and eight-core metadata with explicit simulated inputs. The historical memory intersection establishes geometry only. Physical handoff stays on hold.
+
 ## Build and check the kernel
 
 The OPD2511 arm64e XNU build workflow runs on changes to m1, peripherals or its own workflow. It verifies the Apple compiler and reuses a sealed base of B35 through B42 inputs. The corecrypto provider is built separately from pinned sources. Inspect the individual M1_RESULT rows, build exit status, undefined symbol set, required providers and Mach-O audit. Check the four separate Apple peripheral compilations independently.

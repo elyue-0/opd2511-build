@@ -88,3 +88,33 @@ python3 -B -m unittest -v upstream_licenses.test_native_host
 ~~~
 
 单元测试使用这两份归档元数据和固定版本的工作流。归档缺失时会明确跳过依赖归档的用例。本轮实际运行 19 项，未跳过。反例覆盖作业错配、步骤跳过、缺失或失败，预检调用、比较值或异常路径被改动，以及主机构建号错误、编译器混淆、同构建号候选版、SDK 标识替换及链接摘要冲突。
+
+## 413d4610 与 8b7da3bc 的 ADT 和版本依赖
+
+**在这五份 ArmVirt 样本里，没有观察到两个内核集合的组件版本要求发生变化。** 启动时的内存与根盘条件不同。不能把历史恢复卷的结果当作严格构建得到的结果。
+
+| 固定样本 | 集合 SHA-256 前缀 | 最终 ADT SHA-256 前缀 | 最终字节数 | 窗口 | RAMDisk | 计时配置 |
+|---|---|---|---:|---:|---|---|
+| test-8ptae97v | 413d4610 | 67fe849ca62e | 10352 | 256 MiB | 无 | native19 |
+| test-6_b7wuta | 8b7da3bc | 7145ec3d5201 | 10404 | 768 MiB | 有 | native19 |
+| test-ljj0hj6t | 8b7da3bc | b3db34d51ddd | 10404 | 768 MiB | 有 | native19 |
+| test-mcuwef85 | 8b7da3bc | 71f6b959eeaa | 10404 | 768 MiB | 有 | native19 |
+| test-ukjspwvx | 8b7da3bc | ea9e383d9e87 | 10404 | 768 MiB | 有 | scaled24 |
+
+[离线核对程序](sample_versions.py)以五份 result.json 的完整 SHA-256 定位实验。从各自清单核对 layout.json 和 qemu.adt 的摘要、最终字节数与虚拟地址读回摘要，严格样本还核对运行号、尝试序号、审查记录和映射摘要。每次仅解析本地已保存的 QEMU ADT。表中数量取最终布局的 tree_bytes。初始 volatile_platform.adt_bytes 没有计入恢复样本增加的 52 字节 RAMDisk 属性。
+
+五份 ADT 的 30 个不同属性路径中，27 个值逐字节相同。差异仅有 /chosen/random-seed、/chosen/darwinboot-memory-size 和 /chosen/memory-map/RAMDisk。所有样本均有 4 GiB 客体内存、19.2 MHz 的 timebase-frequency。最后一例另有命令行参数 timebase-hz=24000000。仅后四例带有 offline-apfs-load=1 和 rd=md0。五份 ADT 都没有名称含 version 的属性，也没有 26C5035r、25.5.0、27.3.0、12377.121.6 或 13432.60.57 的文本。程序保留 adt_kpi_version 为 null。
+
+### 哪些版本可以在样本间对照
+
+- 本地 Git 在 [B42 原始提交](https://github.com/elyue-0/opd2511-build/tree/f7c51ab62e29886ec230e2493fc509680a3e8a8a/b42)、[普通构建](https://github.com/elyue-0/opd2511-build/tree/8ae7f35cf5b0754d7cc13f57c0aa614e3c6f4971/b42)和[严格构建](https://github.com/elyue-0/opd2511-build/tree/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/b42)下的 b42 树均为 8676396f93875bac18921c45063e594fb920374a。b35/locks.json 和 b36/providers.json 的 Git 对象也分别相同。这只能确认这三个源码输入。
+- 两份预链接审查记录中的 inputs 对象相同，覆盖五根和双根两种配方。表中只核对五根集合。历史 KPI 记录和[严格 KPI 记录](../policy_restore/receipts/52137415235/kpi-real.json)在 JSON 层面仅 fileset_sha256、native_sha256 不同。原厂输入均为 d1003b51…，版本检查共 81 条，其中 63 条 KPI 依赖。记录中列出的 IOKit、Libkern 和 Private 三组的本地版本均为 25.5.0，原厂版本均为 27.3.0。保留[原有接口声明缺口](../policy_restore/KPI.md)。
+- [原厂消费者记录](../policy_restore/PRIVATE_ABI.md)中三个模块和[独立的 IOHIDFamily 检查](../touch_input/FAMILY.md)均给出 SDK 构建号 26C5035p。恢复系统为 26C5035r。原厂内核部署标识为 macOS 27.3，本地为 iOS 27.0。宿主的 iphoneos 预检值 23F81a 属于另一项证据。
+- **触控有独立的依赖条件。** 两个五根集合的 18 项闭包中都有 CoreAnalyticsFamily，均缺 IOHIDFamily 和 IOReportFamily。五根闭包中对 com.apple.kpi.private 的最高请求为 18.0.0。原厂 IOHIDFamily 自身直接请求 22.0，同时要求 IOReportFamily 1.0。22.0 仍在历史诊断版本范围内，单凭这个数字不能判断 ABI 失败。触控报告中的 M1 是 f9c8e4f5…，与这里两份预链接输入均不同，19 条触控依赖检查不能代替对严格集合的实际模块验证。
+
+从原有 WSL 工程运行，默认工作区是当前仓库的父目录。需要已保存的 build-ci/chain、build-ci 的三次 Git 提交、两份严格记录、round4/a06 的三份历史或部署记录和 round4/a10 的触控报告。程序打印完整 ADT 和集合摘要，不读取内核、磁盘或固件。已归档记录的版本判断在本次复用，未重新测量二进制。退出成功只表示五份记录之间的对照完成，准入仍为 HOLD。
+
+~~~sh
+python3 -B -m upstream_licenses.sample_versions --workspace ..
+python3 -B -m unittest -v upstream_licenses.test_sample_versions
+~~~

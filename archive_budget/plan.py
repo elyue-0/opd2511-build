@@ -21,6 +21,8 @@ FIRST = PARENT + "/run-vGojFqqA"
 SECOND = PARENT + "/run-W7Phipb9"
 PE = "workspace/Build/Opd2511B28/DEBUG_CLANGPDB/AARCH64/"
 VM = "vm-ywmdxtsu"
+# chain.entry_poc.locate resolves DarwinEnter against this precise OUTPUT link map.
+LINK_MAP = PE + "Opd2511B22Pkg/Application/Qemu/OUTPUT/QemuEntryLogger.map"
 TRACE = "build-ci/chain/test-6_b7wuta"
 ESP = "build-ci/handoff/run-W3ZPE8/0/esp/EFI/BOOT"
 TRUST = "trust-evidence-26C5035r.tar.gz"
@@ -43,7 +45,7 @@ RUN = {"Board.i", "Qemu.i", "Board.pe.json", "Qemu.pe.json", "build.log", "ids.j
        "input.json", PE + "BoardEntryLogger.efi", PE + "QemuEntryLogger.efi"}
 # Relative *names* only. These baselines catch a missing trace replaced by an unrelated file.
 NAMES = {
-    FIRST: "ea2d94ff195f868e12634f76f1e92e7d5912d4a261469eaf9e053696ea0f5019",
+    FIRST: "011ee39f3511e13f39e5f241843c1b8d7f493b388cec00bccc2ef356e2c458bc",
     SECOND: "accb4b63075be6029e55a1a7d009532153b20d69fae9d8af6a60dc8b1c874d9a",
     TRACE: "a588928a6313dcb56394a2d20936d9d66bb81dbcfa3cd810c234e97661238449",
 }
@@ -143,7 +145,7 @@ def classify(root, path, info):
     if root in (FIRST, SECOND):
         if path in RUN or path == "tools/audit_stack.py" or parts[0] in ("Opd2511B22Pkg", "host-tests"):
             return "keep"
-        if root == FIRST and parts[0] == VM:
+        if root == FIRST and (parts[0] == VM or path == LINK_MAP):
             return "keep"
         return "build_intermediate" if parts[0] == "workspace" else "out_of_scope"
     if root == TRACE and len(parts) == 1 and path.endswith((

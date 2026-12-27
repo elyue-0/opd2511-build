@@ -55,6 +55,13 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(p.classify(p.FIRST, path, meta()), "keep")
         self.assertNotEqual(p.classify(p.SECOND, path, meta()), "keep")
 
+    def test_link_map_is_required_only_for_the_recorded_vm(self):
+        self.assertEqual(p.classify(p.FIRST, p.LINK_MAP, meta()), "keep")
+        self.assertEqual(p.classify(p.SECOND, p.LINK_MAP, meta()), "build_intermediate")
+        debug = p.LINK_MAP.replace("/OUTPUT/", "/DEBUG/")
+        self.assertEqual(p.classify(p.FIRST, debug, meta()), "build_intermediate")
+        self.assertEqual(p.classify(p.FIRST, p.LINK_MAP, meta(stat.S_IFLNK)), "link_or_special")
+
     def test_no_links_or_special_files(self):
         for info in (meta(n=2), meta(stat.S_IFLNK), meta(stat.S_IFIFO), meta(stat.S_IFSOCK),
                      meta(stat.S_IFBLK), meta(stat.S_IFCHR)):

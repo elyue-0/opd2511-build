@@ -42,3 +42,18 @@ python3 -B -m unittest -v entry_optical.panel.test_timing
 ```
 
 测试从上游代码截取纯算术表达式，在主机用存档的七档参数生成合成样本。上游驱动本身只提供 120 与 144 两个切换分支。其余五档只用于覆盖算式与判别器，均未在 macOS 上实测。主机测试开启 ASan 和 UBSan，覆盖全部 49 种双路组合、8,064 次单侧或双侧同步位翻转、缺失快照、未知前肩与压缩宽度。另用 Clang 22 交叉编译独立 arm64e Mach-O 对象并核对导出和未定义符号。
+
+## 触控方向与手势连续性
+
+`touch.c` 接收已解码的 NT36536 触点。它直接复用 [OnePlus Pad 2 Pro 的 TouchRotation.h](https://github.com/yzddmr6/onepluspad-2pro-macos/blob/8ba1bacd308cd8c9f370867ffa0f331450a854c4/drivers/common/include/TouchRotation.h)，主机测试从 [OPD2511 分支的 IcelandNvtProtocol.c](https://github.com/qqraise/OPPO-Pad-5-Pro-macOS/blob/1c42c75a3682133055f0293b48e55ff4772922c9/board/opd2511/package/touch/IcelandNvtProtocol.c#L358-L389) 提取坐标读取及其传输函数，用内存中的合成数据包验证。没有接入 SPI、触控固件、HID 发布或启动镜像。
+
+```sh
+python3 -B -m unittest -v entry_optical.panel.test_touch
+```
+
+测试读取同级 `round4/a10/panel/refs/TouchRotation.h`。其他工作区可设置 `OPD_TOUCH_ROTATION` 指向上面固定提交的原始头文件，SHA-256 为 `271c3a91b2d50f01b555c0203063b1517992f49c0bbafdd7959990954c8467da`。脚本不联网。所有编译只使用摘要核对过的上游输入。与时序测试相同，主机启用 ASan 和 UBSan，另核查 arm64e 对象的符号。
+
+- 将 `opd2511_touch` 初始化为全零。未成功标定前不输出触点。物理方向需要按 `opd2511_targets` 的四角与中心顺序取得独立证据。调用者指定每轴容差，当前设计限制在 0 至 120 像素。要求四种交换轴后的镜像方式中只有一种通过。这是方向判定，未拟合非线性或偏移误差。
+- 校准和重新校准只能在未共享状态且触点全部抬起时进行。显示观察者只传递已经生效的顺时针角度。只允许单个触控帧线程调用映射函数。拖动过程中新增手指继续用旧方向，全部抬起后的第一次接触采纳最新角度。
+- 将上游读取原始返回值和触点数量一起传递。读失败、重复编号、无效坐标或未标定时返回 0，调用者必须丢弃本次输出。成功返回 1，坐标和范围以十分之一像素为单位。成功的零点帧表示全部抬起，未使用槽清零。上游读取器会跳过部分无效状态，所以这里不能证明原始包完整性。实际依赖还包括包格式验证、通信错误恢复和取消悬挂触点的策略。
+- 主机合成用例覆盖四种安装方向、四种旋转、十个触点和边界值。该结果不证明本机实际方向、噪声抑制、十指并发能力、触控笔事件、输入延迟或任何硬件链路已经工作。

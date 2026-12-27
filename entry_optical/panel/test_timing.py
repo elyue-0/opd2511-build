@@ -36,7 +36,7 @@ def fixture(tmp):
 
 def compile_arm(tmp, module, symbols):
     obj = tmp / (module + "_arm64e.o")
-    subprocess.run(["clang-22", *ARM, "-c", HERE / (module + ".c"), "-o", obj], check=True)
+    subprocess.run(["clang-22", *ARM, "-I", tmp, "-c", HERE / (module + ".c"), "-o", obj], check=True)
     nm = lambda *args: subprocess.check_output(["llvm-nm-22", *args, obj], text=True).strip()
     need(not nm("-u"), "undeclared runtime dependency")
     need(set(nm("-g", "-j").splitlines()) == {"_" + x for x in symbols}, "object exports")

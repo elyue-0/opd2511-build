@@ -7,15 +7,19 @@ The terminal yellow diagnostic cannot substitute for this link.
 import argparse
 from bisect import bisect_right
 import json
+import runpy
 from pathlib import Path
 import struct
 
-from adt.ramlog import decode_kd
 from board_entry_memory import check as mem, prelog
 from board_entry_memory.check import need
 from bootstrap_trace.verify import digest
 from entry_board.replay import registers
 from m1.kernel_audit import audit_kernel
+
+# The historical runner imports adt.py as top-level "adt". Avoid interning
+# the same name as a namespace package when composing offline audits.
+decode_kd = runpy.run_path(str(mem.ROOT / "adt/ramlog.py"))["decode_kd"]
 
 HISTORY = mem.ROOT / "chain/test-gsws3hdj"
 RECEIPT = "057a8e12f367f32fac1e11b5dcdba4ba4ad235d8bcc67e84452f3b88e0bcfe6f"

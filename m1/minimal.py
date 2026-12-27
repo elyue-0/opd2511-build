@@ -6,6 +6,7 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "b35"))
 import bootstrap as b35
+import pseudo
 
 # Reverse order preserves each patch's context. 181 supplies the real sleep
 # hook expected by ArmCpu. Neither its sleep mode nor PSCI idle is requested.
@@ -80,6 +81,7 @@ def derive(uni, board, source):
         b35.need(b35.sha(source / name) == digest, "VM allocator drift " + name)
     apply(source, HERE / "stack-alignment.patch")
     changed.update({name: b35.sha(source / name) for name in allocator})
+    changed["config/MASTER"] = pseudo.configure(source)
     return changed
 
 

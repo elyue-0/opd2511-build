@@ -9,6 +9,7 @@ import time
 
 from minimal import HERE, armcpu, b35, configuration, derive
 from kernel_audit import audit_kernel
+import pseudo
 
 
 def run(args, cwd, env, log):
@@ -31,6 +32,9 @@ def names(path, flag):
 def invalidate(obj, changed):
     # The upstream Makefiles do not track every per-object command line change.
     stems = {Path(name).stem for name in changed if Path(name).suffix != ".h"}
+    if "config/MASTER" in changed:
+        stems.remove("MASTER")
+        stems.add("ioconf")
     stems.update(("KernelConfigTables", "IOUserClient", "IOKitBSDInit"))
     removed = []
     for path in obj.glob("*/DEVELOPMENT/*"):
@@ -119,16 +123,26 @@ def main(rd, evidence):
                 "_sheng_sched_has_active_gpu_render", "_sheng_system_sleeping"}
     b35.need(excluded <= prior - remaining and "_arm64_platform_sleep_hook" in remaining, "WFI imports")
     report["armcpu"] = {"sha256": b35.sha(cpu), "removed": sorted(prior - remaining)}
+    bsd = obj / "bsd/DEVELOPMENT"
+    prior_table = (bsd / "ioconf.c").read_text()
+    pseudo.expected(prior_table)
     report["invalidated"] = invalidate(obj, derived["source_changes"])
+    # Regenerate the machine-specific configuration in the disposable CI work
+    # tree, even when the decoded cache timestamps have only second precision.
+    (bsd / "Makefile").unlink()
     report["links"] = {}
     classic = subprocess.run(["xcrun", "--sdk", "iphoneos", "--find", "ld-classic"]).returncode == 0
     for mode in (["collection", "standalone"] if classic else ["collection"]):
         row = {"status": "HOLD"}
         try:
             attempt(uni, obj, env, evidence, mode, row)
+            if row["status"] == "PASS":
+                row["devices"] = pseudo.audit(obj, prior_table, names)
+                print("M1_DEVICES", mode, json.dumps(row["devices"],sort_keys=True), flush=True)
         except Exception as e:
             import traceback
             traceback.print_exc()
+            row["status"] = "HOLD"
             row["reason"] = str(e)
         report["links"][mode] = row
         print("M1_RESULT", mode, json.dumps(row, sort_keys=True), flush=True)

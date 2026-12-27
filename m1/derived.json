@@ -6,6 +6,7 @@
     "bsd/kern/kern_exit.c": "8572420f1394ee915fb44f554aa18a7c80e85d79793dcb30e40db34fcc96a501",
     "bsd/kern/kern_shutdown.c": "0059e8e03df1798c355385ec8afb850d030d4ceed0beb5cdc1a11c094df6c822",
     "bsd/vfs/vfs_syscalls.c": "caef525c94055469d9341bfe14e8dcf508e70e4855a92842b9aafdf50f484612",
+    "config/MASTER": "e9c0d80c20e87238d8ae475bdc177420b61fd2359666af2351514e78926c510a",
     "iokit/Kernel/IOPMrootDomain.cpp": "91a54179f37e1ecb2c400fb6cc57e122cc6faf7908e7c5cda7377877ee99da12",
     "osfmk/arm/pmap/pmap.c": "33dab402ad052edcfa5647b8c8c3401b875306048f0c93f250757eec6d3c2c39",
     "osfmk/arm64/sleh.c": "7e7560b3d0e666847c1167b83fe83da686ab171e0f48df9574db97f81e569402",

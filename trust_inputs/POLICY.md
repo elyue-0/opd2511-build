@@ -63,3 +63,11 @@ The checker compiles the common eager and lazy XNU input predicate from the pinn
 All 640 executable pages lie wholly inside the signed range. Four partial pages and the six additional 4 KiB pages beyond codeLimit in the last signed blocks belong to read-only __LINKEDIT. The predicate rejects seven inconsistent scalar records per slice. These checks cover structural prerequisites. They do not exercise VM faults, assign permissions, or authenticate a boot.
 
 The third capture test-6_b7wuta records the first subtype for each file. Both MACF return values are EPERM. The replay binds the images to one exec attempt and checks the error-path bytes of the loaded project XNU. This path exits before the 4 KiB preparation call. The static, loadable and engineering cache counts are all zero at both fallback and panic. These observations establish the order of the failure. They cannot identify every policy reason or predict the outcome of a future authenticated boot.
+
+## Six kernel queries compared to the original recovery cache
+
+In the initialized, integrated checkout run `python3 -B -m trust_inputs.lookups`. This command needs the saved ADT source reference and the test-6_b7wuta directory. It uses the original observation code with the saved translation records. It checks the HMP register pairs, recorded instruction bytes, call nesting, CDHashes, returns and final exec context against the 18 snapshots.
+
+The two requested CDHashes match rows 755 and 41 of the unmodified rtsc companion, counted from zero. For each file the guest issued queries 1, 2 and 3. Every query returned [KERN_NOT_FOUND (56)](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/osfmk/mach/kern_return.h#L338-L340). Both MACF calls then returned EPERM.
+
+The [pinned Apple header](https://github.com/apple-oss-distributions/xnu/blob/aca3beaa3dfbd42498b42c5e5ce20a938e6554e5/EXTERNAL_HEADERS/TrustCache/Types.h#L241-L253) groups engineering caches with static caches for selector 1. Selector 2 queries loadable caches. In that version 3 is the enum end marker. The project's Darwin 26 adaptation permits newer interface versions to handle additional selectors. The capture does not name selector 3 or prove an interface version. The guest's failure to find a match leaves recovery authorization unresolved.

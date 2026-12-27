@@ -17,6 +17,8 @@ is the synchronized mapping return in `_initialize_screen`. Resolve the
 VA from X0 or the later published `_vinfo.v_baseaddr` and check the
 descriptors before access. Never adopt an address from a different run.
 
+See the [delayed-stack 3392 × 2400 experiment](PANEL.md) for the separate full-size virtual raster and text decoder.
+
 ## Evidence boundaries
 
 The comparison is confined to a diskless, single-CPU QEMU virt machine

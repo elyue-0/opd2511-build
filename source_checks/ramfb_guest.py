@@ -1,4 +1,4 @@
-"""Bounded direct ArmVirt observer. Requires a private 512 MiB cgroup."""
+"""Bounded direct ArmVirt observer. Requires a private, size-limited cgroup."""
 from contextlib import contextmanager
 import importlib.util
 import json
@@ -21,19 +21,26 @@ EXTRA = {"_initialize_screen", "_vinfo", "_kernel_map", "_ml_io_map_unmappable",
          "_PE_create_console", "_gc_enable", "_ExceptionVectorsBase", "_virtual_space_start",
          "_pmap_map_bd_with_options"}
 LIMIT = 512 << 20
+PANEL_LIMIT = 1024 << 20
+PANEL_BASE = 0xfc800000
+PANEL_TOP = 0x887a24000
+PANEL_END = 0xff300000
+PANEL_WIDTH, PANEL_HEIGHT = 3392, 2400
+PANEL_SIZE = PANEL_WIDTH*PANEL_HEIGHT*4
 SETUP = "0c9be3b55ef4259fa8c7ddf37f2998ba6a3b8b4b57f396829cca5b78a3d6c164"
 
 
-def budget():
+def budget(*, panel=False):
+    limit = PANEL_LIMIT if panel else LIMIT
     domain = Path("/proc/self/cgroup").read_text().strip()
     need(domain.startswith("0::/") and "\n" not in domain, "require a private cgroup v2")
     folder = Path("/sys/fs/cgroup")/domain[4:]
     def get(key):
         return (folder/("memory."+key)).read_text().strip()
-    need(get("max") == str(LIMIT) and get("swap.max") == "0", "memory limit or swap")
+    need(get("max") == str(limit) and get("swap.max") == "0", "memory limit or swap")
     events = {k: int(v) for k, v in (row.split() for row in get("events").splitlines())}
     need(not any(events[k] for k in ("oom", "oom_kill", "max")), "memory cap reached")
-    return dict(peak=int(get("peak")), limit=LIMIT, swap=0, events=events)
+    return dict(peak=int(get("peak")), limit=limit, swap=0, events=events)
 
 
 def prepare(archive, work=None):
@@ -103,19 +110,29 @@ def transport(name, source):
     return getattr(module, name)
 
 
+def panel_command():
+    cmd = COMMAND.copy()
+    original = f"loader,file=frame.bin,addr={FB:#x},force-raw=on"
+    need(cmd.count(original) == 1, "unexpected virtual display loader")
+    cmd[cmd.index(original)] = f"loader,file=frame.bin,addr={PANEL_BASE:#x},force-raw=on"
+    cmd[0] = "/usr/bin/qemu-system-aarch64"
+    return cmd
+
+
 @contextmanager
-def guest(work, dest):
-    budget()
+def guest(work, dest, *, panel=False):
+    budget(panel=panel)
+    command = panel_command() if panel else COMMAND
     RSP = transport("RSP", "entry/rsp.py")
     QMP = transport("QMP", "handoff/observe.py")
     # Confirm the actual virtual machine model exposes the MMIO layout used in ramfb.S.
-    dt = [*COMMAND[:COMMAND.index("-device")+2]]
+    dt = [*command[:command.index("-device")+2]]
     dt[2] += ",dumpdtb=virt.dtb"
     subprocess.run(dt, cwd=work, timeout=10, check=True, stderr=subprocess.PIPE)
     reg = subprocess.check_output(["fdtget", "-tx", "virt.dtb", "/fw-cfg@9020000", "reg"], cwd=work)
     need(reg.split() == [b"0", b"9020000", b"0", b"18"], "virtual fw-cfg range")
     with (dest/"qemu.log").open("xb") as log:
-        proc = subprocess.Popen(COMMAND, cwd=work, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+        proc = subprocess.Popen(command, cwd=work, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
     try:
         deadline = time.monotonic()+8
         while not all((work/name).exists() for name in ("q", "g")):

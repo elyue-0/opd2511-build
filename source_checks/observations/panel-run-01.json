@@ -1,0 +1,350 @@
+{
+  "board_access": false,
+  "boot_demonstrated": false,
+  "budget": {
+    "events": {
+      "high": 0,
+      "low": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_group_kill": 0,
+      "oom_kill": 0
+    },
+    "limit": 1073741824,
+    "peak": 656588800,
+    "swap": 0
+  },
+  "cold_stops": 18,
+  "command": [
+    "/usr/bin/qemu-system-aarch64",
+    "-machine",
+    "virt,accel=tcg,secure=off,virtualization=off,gic-version=3,memory-backend=ram",
+    "-cpu",
+    "max,lpa2=off,cntfrq=19200000",
+    "-m",
+    "34816",
+    "-smp",
+    "1",
+    "-nodefaults",
+    "-object",
+    "memory-backend-ram,id=ram,size=34G,reserve=off,prealloc=off,dump=off",
+    "-icount",
+    "shift=0,align=off,sleep=on",
+    "-display",
+    "none",
+    "-monitor",
+    "none",
+    "-serial",
+    "none",
+    "-nic",
+    "none",
+    "-no-reboot",
+    "-device",
+    "ramfb",
+    "-device",
+    "loader,file=payload.bin,addr=0x886004000,force-raw=on",
+    "-device",
+    "loader,file=frame.bin,addr=0xfc800000,force-raw=on",
+    "-device",
+    "loader,file=fb.bin,addr=0x40400000,cpu-num=0,force-raw=on",
+    "-S",
+    "-gdb",
+    "unix:g,server=on,wait=off",
+    "-qmp",
+    "unix:q,server=on,wait=off"
+  ],
+  "full_frame_comparisons": 5,
+  "inputs": {
+    "adt_sha256": "d14eca9270cedef4e964c4c7690e52e5bbeedf649a8da2ce5b606f74760e9660",
+    "boot_args_sha256": "035d12e7e43f77764b0bf7c077700443983d067b28f840aaa0ec3c032d858dba",
+    "build": 52161155235,
+    "frame_sha256": "e2872660d71c37131c396fca583d11622583e097d77c984cb3530a488ce7199d",
+    "geometry": {
+      "access_authorized": false,
+      "base": "0xfc800000",
+      "end_exclusive": "0xfe70e000",
+      "gop_sha256": "63b1804f334583adb98d29211577dc044ee513b8b1fd18e49cc3c4308921030d",
+      "height": 2400,
+      "pitch": 13568,
+      "plane_bytes": 32563200,
+      "reserved_end_exclusive": "0xff300000",
+      "reserved_extra_bytes": 12525568,
+      "source": "historical_geometry_only",
+      "tile_pages": 108,
+      "width": 3392
+    },
+    "linked": {
+      "bytes": 1052,
+      "linked_sha256": "26c5f59b762e7966ec817d5623bdb52a1a6ce18393b1c16e905ce07e4a3f96d8",
+      "relocations": 20,
+      "runtime_checked": false,
+      "text_sha256": "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41"
+    },
+    "payload_sha256": "cf823c2cc6cb9727c94b6b9705dbf262c65fc5974d8d2f849c26700d8952ab8b",
+    "setup_sha256": "531935ef2ac04b53e177019ebd34b6826cd7879077aa2ee21195761da80abb9c",
+    "strict_kernel_sha256": "25823ff329c2b112811f044e6c437ed876562373fc3d4cfaeb82449391726c78"
+  },
+  "mapped_bytes": 32563200,
+  "mapped_pages": 7950,
+  "mapped_va": "0xfffffff04f200000",
+  "physical_handoff": "HOLD",
+  "qemu_sha256": "b488eab6024f00b2485256042f7d817732b8fc280f8d0a01b8728cb604699ad5",
+  "scope": "DIRECT_TCG_HISTORICAL_GEOMETRY_ONLY",
+  "single_store": {
+    "after_sha256": "699f1b73aa867543d04ca3b42f082d04723a32d231dd31e041188f07c8a451fd",
+    "before_sha256": "fbb08e588dca4d24ca45a0919ee84ba267994e76a993822385f26dae9e2c68a5",
+    "bytes": 32,
+    "offset": 15636928,
+    "pixels": 8
+  },
+  "stage_count": 38,
+  "stages": {
+    "after_sync": {
+      "mapped_pages": 7950,
+      "pc": "0xfffffff007522c24",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    },
+    "after_tlbi": {
+      "pc": "0xfffffff007522bfc",
+      "translation": true
+    },
+    "arm_init": {
+      "mapped_pages": 0,
+      "pc": "0xfffffff007c2a0ac",
+      "raster": "unchanged",
+      "tables": [
+        2,
+        2,
+        0
+      ],
+      "translation": true
+    },
+    "arm_vm_init": {
+      "mapped_pages": 0,
+      "pc": "0xfffffff0075432b8",
+      "tables": [
+        2,
+        2,
+        0
+      ],
+      "translation": true
+    },
+    "before_mmu": {
+      "mapped_pages": 0,
+      "pc": "0x88654f40c",
+      "tables": [
+        2,
+        2,
+        0
+      ],
+      "translation": false
+    },
+    "before_sync": {
+      "pc": "0xfffffff007522c1c",
+      "translation": true
+    },
+    "before_tlbi": {
+      "mapped_pages": 7950,
+      "pc": "0xfffffff007522bf8",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    },
+    "bias": {
+      "pc": "0x88654f43c",
+      "translation": true
+    },
+    "call_map": {
+      "mapped_pages": 0,
+      "pc": "0xfffffff007513488",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    },
+    "cold_return": {
+      "pc": "0x88654f438",
+      "translation": true
+    },
+    "create_console": {
+      "mapped_pages": 0,
+      "pc": "0xfffffff007b848b8",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    },
+    "entry": {
+      "pc": "0x88654d490",
+      "raster": "unchanged",
+      "translation": false
+    },
+    "exception_kva": {
+      "pc": "0x88654f448",
+      "translation": true
+    },
+    "exception_pa": {
+      "pc": "0x88654f0a4",
+      "translation": false
+    },
+    "first": {
+      "pc": "0x88654f05c",
+      "translation": false
+    },
+    "first_store": {
+      "mapped_pages": 0,
+      "pc": "0xfffffff007522a88",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    },
+    "gc_enable": {
+      "mapped_pages": 7950,
+      "pc": "0xfffffff007515dc8",
+      "raster": "unchanged",
+      "tables": [
+        1,
+        48,
+        58
+      ],
+      "translation": true
+    },
+    "high_synced": {
+      "mapped_pages": 0,
+      "pc": "0x88654f468",
+      "tables": [
+        2,
+        2,
+        0
+      ],
+      "translation": true
+    },
+    "initialize_screen": {
+      "mapped_pages": 0,
+      "pc": "0xfffffff0075132bc",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    },
+    "install_high": {
+      "pc": "0x88654f460",
+      "translation": true
+    },
+    "kept_low": {
+      "pc": "0x88654f340",
+      "translation": false
+    },
+    "low_synced": {
+      "pc": "0x88654f078",
+      "translation": false
+    },
+    "map_bd": {
+      "pc": "0xfffffff0075228cc",
+      "translation": true
+    },
+    "map_return": {
+      "mapped_pages": 7950,
+      "pc": "0xfffffff00751348c",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    },
+    "mmu_synced": {
+      "mapped_pages": 0,
+      "pc": "0x88654f414",
+      "tables": [
+        2,
+        2,
+        0
+      ],
+      "translation": true
+    },
+    "one_page": {
+      "mapped_pages": 1,
+      "pc": "0xfffffff007522a8c",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    },
+    "pixel_after": {
+      "pc": "0xfffffff007516170",
+      "translation": true
+    },
+    "pixel_watch": {
+      "pc": "0xfffffff00751616c",
+      "translation": true
+    },
+    "publish": {
+      "pc": "0xfffffff00751352c",
+      "translation": true
+    },
+    "published": {
+      "pc": "0xfffffff007513530",
+      "translation": true
+    },
+    "ret": {
+      "pc": "0x88654f470",
+      "translation": true
+    },
+    "select_map": {
+      "pc": "0x88654f314",
+      "translation": false
+    },
+    "select_vector": {
+      "pc": "0x88654f328",
+      "translation": false
+    },
+    "stacks_kva": {
+      "pc": "0x88654f450",
+      "translation": true
+    },
+    "stacks_pa": {
+      "pc": "0x88654f0b4",
+      "translation": false
+    },
+    "sync_isb": {
+      "pc": "0xfffffff007522c20",
+      "translation": true
+    },
+    "tcr": {
+      "pc": "0x88654f298",
+      "translation": false
+    },
+    "vm_return": {
+      "mapped_pages": 0,
+      "pc": "0xfffffff007c2ab20",
+      "tables": [
+        1,
+        48,
+        38
+      ],
+      "translation": true
+    }
+  },
+  "trace_sha256": "43be70ae4b85014a0377ae466bb24f4cd318dd377f968329e2e9a8862a7b94ae",
+  "uefi": false
+}

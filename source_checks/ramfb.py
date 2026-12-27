@@ -9,6 +9,7 @@ import subprocess
 import tempfile
 import zlib
 
+from . import ramfb_guest as cfg
 from .compile import M1
 from .compare import EXEC, find_call
 from .ramfb_guest import (FB, PA, PLANE, ARGS, LINK, SETUP, LIMIT, COMMAND, HERE,
@@ -90,8 +91,12 @@ def compare_archived_regs(archive, rows):
              (int(row["cpsr"], 16) ^ int(saved["cpsr"], 16)) & 0x3cf == 0, "archive state "+name)
 
 
-def scan_tables(read, root0, root1, va, expected):
+def scan_tables(read, root0, root1, va, expected, *, panel=False):
     """Walk every reachable TTBR1 table, and the bootstrap TTBR0 or the late empty root."""
+    base, end, top = ((cfg.PANEL_BASE, cfg.PANEL_END, cfg.PANEL_TOP) if panel
+                      else (FB, FB+COVER, TOP))
+    size = cfg.PANEL_SIZE if panel else COVER
+    need(type(expected) is int and 0 <= expected <= size//PAGE, "framebuffer extent")
     counts, aliases = Counter(), {}
     def walk(table, prefix, level):
         need(sum(counts.values()) < 256 and PA <= table < PA+(256 << 20) and table % PAGE == 0,
@@ -107,23 +112,24 @@ def scan_tables(read, root0, root1, va, expected):
                 walk(pa, address, level+1)
                 continue
             need(pa % (1 << shift) == 0 and (level != 2 or desc & 2), "invalid leaf")
-            if pa < FB+COVER and pa+(1 << shift) > FB:
+            if pa < end and pa+(1 << shift) > base:
                 need(level == 2 and desc == pa | FB_BITS and address not in aliases,
                      "unexpected framebuffer alias or attributes")
                 aliases[address] = pa
-    need(root0 in (ROOT, TOP) and root1 in (ROOT+PAGE, TOP+PAGE), "unexpected root")
-    if root0 == TOP:
+    need(root0 in (ROOT, top) and root1 in (ROOT+PAGE, top+PAGE), "unexpected root")
+    if root0 == top:
         need(not any(read(root0)), "expected empty initial TTBR0")
     else:
         walk(root0, 0, 0)
     walk(root1, 0xffffff8000000000, 0)
-    need(aliases == {va+i*PAGE: FB+i*PAGE for i in range(expected)}, "framebuffer coverage")
+    need(aliases == {va+i*PAGE: base+i*PAGE for i in range(expected)}, "framebuffer coverage")
     return dict(tables=[counts[k] for k in range(3)], mapped_pages=len(aliases))
 
 
 class Trace:
     """Record and replay only selected registers, bounded data and page-table observations."""
-    def __init__(self, folder, recorded=None, *, live=None):
+    def __init__(self, folder, recorded=None, *, live=None, panel=False):
+        self.panel = panel
         self.folder, self.live = folder, live
         self.saved = {} if recorded is None else recorded
         self.rows = {}
@@ -180,8 +186,10 @@ class Trace:
 
     def blob(self, addr, size):
         screen = addr is None
-        need((screen and size == len(PPM)+800*600*3) or
-             (addr == FB and size == PLANE) or
+        fb, plane, display = ((cfg.PANEL_BASE, cfg.PANEL_SIZE, len(b"P6\n3392 2400\n255\n")+cfg.PANEL_SIZE*3//4)
+                              if self.panel else (FB, PLANE, len(PPM)+800*600*3))
+        need((screen and size == display) or
+             (addr == fb and size == plane) or
              (addr == ROOT and size == 34*PAGE) or
              (not screen and PA <= addr < PA+(256 << 20) and addr % PAGE == 0 and size == PAGE),
              "out-of-scope physical observation")

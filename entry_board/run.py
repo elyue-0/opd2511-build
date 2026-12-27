@@ -45,6 +45,13 @@ def profile(work, src, digest_hex, expected, input_sha256):
     meta = json.loads(raw)
     check(meta["kernel_sha256"] == digest_hex and meta["offsets"]["PRE_MMU_LOG"] == 1,
           "wrong diagnostic input")
+    check("handoff_profile" not in meta or meta["handoff_profile"] == "guarded-v1",
+          "unknown service stack and exception profile")
+    guarded = "handoff_profile" in meta
+    if guarded:
+        from entry_cpu import audit as path_audit
+    else:
+        path_audit = entry_paths
     data, review = kernel.admit(src, digest_hex)
     r, buf = kernel.prepare(data, review, probe.LOW_DRAM)
     check(digest(FW.read_bytes()) == FW_SHA256, "firmware drift")
@@ -54,7 +61,7 @@ def profile(work, src, digest_hex, expected, input_sha256):
         pe = work/REL/(target+"EntryLogger.efi")
         check(not pe.is_symlink() and pe.resolve().is_relative_to(work), "invalid binary")
         blob = pe.read_bytes()
-        paths[target] = entry_paths.review(blob, ref, target, review["audit"], pe_digest=expected[target])
+        paths[target] = path_audit.review(blob, ref, target, review["audit"], pe_digest=expected[target])
         out = read(work/(target+".pe.json"))
         check(digest(blob) == expected[target] == out["pe_sha256"] and
               pe_audit.parse(blob)[:2] == (out["entry_rva"], out["image_bytes"]), "bad PE metadata")
@@ -63,7 +70,8 @@ def profile(work, src, digest_hex, expected, input_sha256):
     check(all(bound["targets"][target]["pe_sha256"] == h for target,h in expected.items()),
           "label audit disagrees with expected images")
     return dict(meta=meta, review=review, r=r, buf=buf, images=images, paths=paths, labels=bound,
-                work=work, kernel=src, expected=expected)
+                work=work, kernel=src, expected=expected, guarded=guarded,
+                context_bytes=80*4096 if guarded else CONTEXT_BYTES)
 
 
 def arguments(image, d, name):
@@ -124,17 +132,34 @@ def capture(d, p, g, q):
     frame("green")
     worker = efi("worker")
     c = words[2] = worker["x0"]
-    check(VIRT_RAM <= c <= 2*VIRT_RAM-CONTEXT_BYTES and c%4096 == 0,
+    check(VIRT_RAM <= c <= 2*VIRT_RAM-p["context_bytes"] and c%4096 == 0,
           "context outside guest")
     dump(q,d/"pre.bin",c+WITNESS,288)
+    if p["guarded"]:
+        # Capture both firmware callbacks at the same callsite. Each returns
+        # to Capture before the corresponding map is checked by Worker.
+        for phase, loc in (("initial",c+entry_paths.MAP),("late",base+sites["map_scratch"])):
+            if phase == "late":
+                efi("late_map")
+            at(phase+"_call",base+sites["final_map"])
+            emit(d/(phase+"_abi.json"),{name:g.read(name) for name in ("x2","x3","x4","x9","x19")})
+            at(phase+"_return",base+sites["final_map_return"])
+            efi("map_checked" if phase=="initial" else "late_captured")
+            dump(q,d/(phase+"_map.bin"),loc,entry_paths.WINDOW-entry_paths.MAP)
+        efi("late_checked")
     before = efi("exit")
     dump(q,d/"map.bin",c+entry_paths.MAP,entry_paths.WINDOW-entry_paths.MAP)
     dump(q,d/"ownership.bin",c+entry_paths.WINDOW,40)
     emit(d/"call.json", {name:g.read(name) for name in ("x8","x19")})
     frame("violet")
     efi("raw")
-    efi("status")
-    efi("mask")
+    if p["guarded"]:
+        efi("mask")
+        efi("vbar")
+        efi("status")
+    else:
+        efi("status")
+        efi("mask")
     efi("post")
     at("cyan_dwell",base+cyan)
     frame("cyan")

@@ -52,7 +52,7 @@ def inherit(work):
     return ids
 
 
-def stage(work, kernel, digest):
+def stage(work, kernel, digest, *, guarded=False):
     need(work.parent == OUT and not work.stat().st_mode & 0o077, "private build directory")
     need(digest != KERNEL_SHA, "ordinary kernel cannot be staged")
     observed = verify(kernel, audit_kernel(kernel, require_standalone=True))
@@ -97,6 +97,14 @@ def stage(work, kernel, digest):
     patch(c, stage_ladder.ENTRY_TITLE, "OPD_ENTRY    Orange to yellow    Manual restart")
     patch(c, "OPD_PANEL_ARMVIRT_ONLY TAKEOVER", "OPD_ARMVIRT_ONLY XNU_COLD")
     need(c.read_text().count("->ExitBootServices(") == 1, "exit sites")
+    if guarded:
+        from entry_windows.stage import harden as service_stack
+        from entry_cpu.stage import harden as install_vectors
+        need(not {ids["board"] & 0xfffffff, ids["virt"] & 0xfffffff} &
+             {0x9f319bc, 0x7c855df}, "reuse of frozen diagnostic label")
+        service_stack(work)
+        install_vectors(work)
+        meta["handoff_profile"] = "guarded-v1"
     meta["review_sha256"] = REVIEW
     meta["ids"] = ids
     meta["log_ids"] = {k: (v & 0xfffffff) | (0xb0000000 if k == "board" else 0x50000000)
@@ -110,5 +118,7 @@ if __name__ == "__main__":
     cli.add_argument("work", type=Path)
     cli.add_argument("--kernel", type=Path, required=True)
     cli.add_argument("--sha256", required=True)
+    cli.add_argument("--guarded", action="store_true",
+                     help="reserve the larger service stack, revalidate the final map and own EL1 vectors")
     args = cli.parse_args()
-    stage(args.work.resolve(), args.kernel.resolve(), args.sha256)
+    stage(args.work.resolve(), args.kernel.resolve(), args.sha256, guarded=args.guarded)

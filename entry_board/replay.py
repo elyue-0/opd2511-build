@@ -20,7 +20,7 @@ def registers(d, name, pc=None):
     return vals
 
 
-def memory_map(d, key, alloc, base, size, plane, r):
+def memory_map(d, key, alloc, base, size, plane, r, *, context_bytes=CONTEXT_BYTES):
     data = (d/"map.bin").read_bytes()
     actual,n,stride,version = struct.unpack_from("<3QI",data)
     check(actual==key and version==1 and 0<n<=256 and 40<=stride<=64 and stride%8==0 and
@@ -43,7 +43,7 @@ def memory_map(d, key, alloc, base, size, plane, r):
     inv = win ^ 0xffffffffffffffff
     check(struct.unpack("<5Q",(d/"ownership.bin").read_bytes())==
           (win,r["pa"],limit,win,inv),"allocation record")
-    for a,b,kind in ((base,base+size,1),(alloc,alloc+CONTEXT_BYTES,2),
+    for a,b,kind in ((base,base+size,1),(alloc,alloc+context_bytes,2),
                      (plane,plane+0x300000,0),(win,limit,2)):
         check((a,b,kind,0,8) in occupied, "unconfirmed ArmVirt memory range "+hex(a))
     return n,fnv
@@ -109,23 +109,31 @@ def verify(out,p,*,recorded=None):
     check((d/"loader.text").read_bytes()==text,"code in memory")
     sites=p["paths"]["Qemu"]["sites"] | {"cyan_dwell":cyan,"orange_dwell":orange}
     stops=("worker","exit","raw","status","mask","post","cyan_dwell","orange_dwell")
+    if p["guarded"]:
+        stops=("worker","exit","raw","mask","vbar","status","post","cyan_dwell","orange_dwell")
+    context_bytes=p["context_bytes"]
     regs={n:registers(d,n,base+sites[n]) for n in stops}
     c=regs["worker"]["x0"]
     gate=regs["exit"]
     before=regs["orange_dwell"]
     raw=regs["raw"]["cpsr"]&0x3c0
-    check(c%4096==0 and regs["worker"]["sp"]==c+CONTEXT_BYTES-16 and read(d/"call.json")["x19"]==c,
+    check(c%4096==0 and regs["worker"]["sp"]==c+context_bytes-16 and read(d/"call.json")["x19"]==c,
           "owned stack or context")
     for name,z in regs.items():
-        check(c+40*4096<=z["sp"]<c+CONTEXT_BYTES and not z["sp"]%16 and
+        check(c+40*4096<=z["sp"]<c+context_bytes and not z["sp"]%16 and
               z["SCTLR"]&0x1005==0x1005 and z["TCR_EL1"]==gate["TCR_EL1"] and
               z["ESR_EL1"]==gate["ESR_EL1"],"inconsistent EFI state "+name)
-    check(all(regs[n]["x0"]==0 and regs[n]["cpsr"]&0x3c0==raw for n in ("raw","status","mask")) and
-          regs["status"]["x20"]==regs["mask"]["x20"]==raw and regs["post"]["x1"]==raw and
-          regs["post"]["x0"]==c and all(regs[n]["cpsr"]&0x3c0==0x3c0 for n in stops[5:]),
-          "EBS status, first MRS or mask")
+    extra = {}
+    if p["guarded"]:
+        from entry_board import guarded
+        extra["service_boundary"] = guarded.verify(d,p,base,c,regs,registers)
+    else:
+        check(all(regs[n]["x0"]==0 and regs[n]["cpsr"]&0x3c0==raw for n in ("raw","status","mask")) and
+              regs["status"]["x20"]==regs["mask"]["x20"]==raw and regs["post"]["x1"]==raw and
+              regs["post"]["x0"]==c and all(regs[n]["cpsr"]&0x3c0==0x3c0 for n in stops[5:]),
+              "EBS status, first MRS or mask")
     r=p["r"]
-    n,fingerprint=memory_map(d,gate["x1"],c,base,size,plane,r)
+    n,fingerprint=memory_map(d,gate["x1"],c,base,size,plane,r,context_bytes=context_bytes)
     check(f"B28 GATE FF {n:04X} {fingerprint:016X}" in log.splitlines() and
           f"B28 XNU_READY {r['pa']-PREFIX:016X} {r['entry']:016X}" in log.splitlines(),
           "UART and final map disagree")
@@ -140,7 +148,7 @@ def verify(out,p,*,recorded=None):
     words=[None,None,c,base,size,None,None,None,before["SCTLR"],before["TCR_EL1"]]
     initial=registers(d,"start",r["entry"])
     poc=entry_poc.validate(d,pe,words,r["args"],r["entry"],r["pa"]-PREFIX,
-                           len(p["buf"])+PREFIX,initial)
+                           len(p["buf"])+PREFIX,initial,stack_pages=context_bytes//4096)
     check(int(poc["loaded_pc"],16)==base+sites["darwin"], "different DarwinEnter")
     sequence,last=screens(d,tag,log_id)
     check(sequence["return_daif"]==raw and sequence["worker_daif"]==gate["cpsr"]&0x3c0 and
@@ -165,4 +173,4 @@ def verify(out,p,*,recorded=None):
                 screens=["green","violet","cyan","orange","yellow"],l2_blocks_each=cold["l2_blocks_each"],
                 table_sha256=cold["table_sha256"],tcr=hex(before["TCR_EL1"]),
                 scope="Diskless TCG only. Terminal before enabling XNU translations or entering arm_init.",
-                physical_handoff="HOLD")
+                physical_handoff="HOLD",**extra)

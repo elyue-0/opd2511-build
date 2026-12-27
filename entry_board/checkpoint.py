@@ -2,6 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 import json
+import sys
 from entry_board.run import OUT, profile, read, check
 from entry_board.replay import verify
 from entry_board.reproduce import compare
@@ -18,7 +19,7 @@ VIRTUAL = "5304753d3ae418707450585dfa8e53267f2358b1eb82560d1d7ffd6646042c9d"
 WITNESS = "601d4205166ff5a310e930b9d7d18f51079aa559555b9d07445b08502ec1e16b"
 
 
-def witness(path):
+def sealed_capture(path, expected_count, expected_hash):
     check(path.is_dir() and not path.is_symlink(), "unavailable capture")
     h = sha256()
     count = 0
@@ -29,25 +30,33 @@ def witness(path):
         check(p.is_file(), "non-file capture member")
         h.update(p.relative_to(path).as_posix().encode()+b"\0"+sha256(p.read_bytes()).digest())
         count += 1
-    check(count == 57 and h.hexdigest() == WITNESS, "record set drift")
+    check(count == expected_count and h.hexdigest() == expected_hash, "record set drift")
 
 
-def main():
-    witness(CAPTURE)
+def witness(path):
+    sealed_capture(path, 57, WITNESS)
+
+
+def replay_checkpoint(spec):
+    spec.witness(spec.CAPTURE)
     # Derive the original name only from a fully pinned capture. It is
     # never used for file I/O or to launch a guest.
-    argv = read(CAPTURE/"Qemu/args.json")
+    argv = read(spec.CAPTURE/"Qemu/args.json")
     firmware = Path(argv[argv.index("-bios")+1])
     recorded = firmware.parents[5]
     check(recorded.is_absolute() and ".." not in recorded.parts, "invalid archived root")
-    images = dict(Board=BOARD,Qemu=VIRTUAL)
-    p = profile(SOURCE, MACH, KERNEL, images, MANIFEST)
-    check(sha256((COPY/"input.json").read_bytes()).hexdigest() == COPIED, "rebuild source drift")
-    compare(SOURCE, COPY, MANIFEST, BOARD, VIRTUAL, after=True, recorded=recorded)
-    proof = verify(CAPTURE, p, recorded=recorded)
-    check(json.loads(json.dumps(proof)) == read(CAPTURE/"result.json"), "derived result drift")
-    witness(CAPTURE)
-    print(json.dumps(dict(images=p["labels"],observation=proof,capture_sha256=WITNESS),indent=2))
+    images = dict(Board=spec.BOARD,Qemu=spec.VIRTUAL)
+    p = profile(spec.SOURCE, spec.MACH, spec.KERNEL, images, spec.MANIFEST)
+    check(sha256((spec.COPY/"input.json").read_bytes()).hexdigest() == spec.COPIED, "rebuild source drift")
+    compare(spec.SOURCE, spec.COPY, spec.MANIFEST, spec.BOARD, spec.VIRTUAL, after=True, recorded=recorded)
+    proof = verify(spec.CAPTURE, p, recorded=recorded)
+    check(json.loads(json.dumps(proof)) == read(spec.CAPTURE/"result.json"), "derived result drift")
+    spec.witness(spec.CAPTURE)
+    return dict(images=p["labels"],observation=proof,capture_sha256=spec.WITNESS)
+
+
+def main():
+    print(json.dumps(replay_checkpoint(sys.modules[__name__]),indent=2))
 
 
 if __name__ == "__main__":

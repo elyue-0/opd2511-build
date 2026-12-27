@@ -61,7 +61,7 @@ def lines(ctr, pc):
     return stride, range(pc & -stride, pc+SIZE, stride)
 
 
-def validate(out, image, words, args, entry, pa, count, initial):
+def validate(out, image, words, args, entry, pa, count, initial, *, stack_pages=48):
     pc, code = locate(image, words)
     check((out/"poc-code.bin").read_bytes() == code, "entry code differs in RAM")
     frames = json.loads((out/"poc-stops.json").read_text())
@@ -74,7 +74,9 @@ def validate(out, image, words, args, entry, pa, count, initial):
     check([r["pc"]-pc for r in rows] == offsets, "entry instruction coverage")
     old, new = words[8], words[8] & ~0x1005
     sp = rows[0]["sp"]
-    check(40*4096 <= sp-words[2] < 48*4096 and sp % 16 == 0, "entry stack")
+    check(type(stack_pages) is int and stack_pages in (48,80) and
+          (stack_pages == 48 or image.name == "QemuEntryLogger.efi") and
+          40*4096 <= sp-words[2] < stack_pages*4096 and sp % 16 == 0, "entry stack")
     for i, r in enumerate(rows):
         check([r["x"+str(j)] for j in range(4)] == [args, entry, pa, count] and
               r["sp"] == sp and r["TCR_EL1"] == words[9], "entry argument drift")

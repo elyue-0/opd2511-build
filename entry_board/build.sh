@@ -9,6 +9,11 @@ export PYTHONDONTWRITEBYTECODE=1
 export PYTHON_COMMAND=python3
 export PATH="$EDK_TOOLS_PATH/BinWrappers/PosixLike:$EDK_TOOLS_PATH/Source/C/bin:$CLANG_BIN:$PATH"
 umask 077
+profile=()
+if [[ "${1:-}" == --guarded ]]; then
+    profile=(--guarded)
+    shift
+fi
 ref=()
 if [[ "${1:-}" == --reproduce ]]; then
     [[ $# -ge 5 ]] || { echo "expected reference, manifest, Board and Qemu SHA-256" >&2; exit 2; }
@@ -22,7 +27,7 @@ set -- --kernel "$(realpath "$2")" --sha256 "$4"
 mkdir -p "$ws/m1-work/entry-integration"
 out=$(mktemp -d "$ws/m1-work/entry-integration/run-XXXXXXXX")
 echo "$out"
-python3 -B "$here/stage.py" "$out" "$@"
+python3 -B "$here/stage.py" "$out" "$@" "${profile[@]}"
 if (( ${#ref[@]} )); then
     python3 -B "$here/reproduce.py" stage "$out" "${ref[@]}"
 fi

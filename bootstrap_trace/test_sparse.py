@@ -12,9 +12,23 @@ from entry_board import checkpoint as pin
 
 HERE = mem.ROOT.parent / "round4/a04/sparse-02"
 RECEIPT = "fa912612981a3270554dad549795c797cab3639f5c02c367616e61bc8eb8f42f"
+CARRY = HERE.parent / "sparse-carry-01"
+CARRY_RECEIPT = "0d92350196c13bb80ea9af10521739732224c1ca1832e695e807a750d443bbf1"
 
 
 class Model(unittest.TestCase):
+    def test_pa32_carry(self):
+        r = dict(pa=s.CROSSING+mem.PREFIX, root=0x8fffb7000)
+        tables = s.tables(r)
+        inj = s.fault("lost_carry", r, tables)
+        self.assertEqual(inj["address"], 0x8fffba000)
+        self.assertEqual(inj["old"], 0x900000000 | prelog.LEAF)
+        self.assertEqual(inj["new"], 0x800000000 | prelog.LEAF)
+        with self.assertRaisesRegex(ValueError, "unsupported direct guest PA"):
+            s.command(dict(pa=r["pa"]+mem.BLOCK))
+        with self.assertRaisesRegex(ValueError, "unexpected case"):
+            s.fault("truncated_leaf", r, tables)
+
     def test_bounds(self):
         good = dict(peak_bytes=1, max_bytes=s.LIMIT, swap_max=0, events=dict(max=0, oom=0, oom_kill=0))
         s.budget_check(good)
@@ -24,7 +38,7 @@ class Model(unittest.TestCase):
                 s.budget_check(good | {key: value})
 
     def test_faults_preserve_flags(self):
-        r = dict(root=0x8861b7000, args=0x887a24000)
+        r = dict(pa=s.BASE+mem.PREFIX, root=0x8861b7000, args=0x887a24000)
         tables = s.tables(r)
         root = s.fault("truncated_root", r, tables)
         self.assertEqual(root["new"], 0x861b7000)
@@ -46,6 +60,19 @@ class Evidence(unittest.TestCase):
 
     def test_review(self):
         self.assertEqual(s.receipt(HERE, self.inputs), self.result)
+
+    @unittest.skipUnless((CARRY/"result.json").is_file(), "carry record required")
+    def test_carry_capture(self):
+        pinned = json.loads(mem.sealed(CARRY/"result.json", CARRY_RECEIPT))
+        crossing = s.prepare(crossing=True)
+        result = s.receipt(CARRY, crossing)
+        self.assertEqual(result, pinned)
+        for part in ("entry", "cold"):
+            self.assertEqual(result["loaded_range_hashes"][part], self.result["loaded_range_hashes"][part])
+        with self.assertRaisesRegex(ValueError, "command drift"):
+            s.receipt(CARRY, self.inputs)
+        with self.assertRaisesRegex(ValueError, "command drift"):
+            s.receipt(HERE, crossing)
 
     def test_mutations(self):
         for case, name, index, reason in (

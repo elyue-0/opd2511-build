@@ -196,3 +196,30 @@ systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
   --working-directory="$PWD" -- python3 -B -m bootstrap_trace.sparse \
   --capture ../round4/a04/new-high
 ~~~
+
+### Carry across 0x900000000
+
+The second sparse placement starts at 0x8ffe00000, one 2 MiB block before
+a 4 GiB boundary. The table root at 0x8fffb7000 lies below that boundary,
+while __start at 0x90034d490, the low vectors, logger and arguments
+at 0x901824000 lie above it. The identity map requires two child pages.
+With the KVA child and both roots there are five used pages and 259 nonzero
+descriptors. The independently predicted 34-page buffer matched in full.
+The linked entry and cold code hashes also matched the first placement.
+The synthetic VM tag 0x56aa0402 decoded with CRC 0x4a54. The guest
+reached PARK at 0x90034f6f0 with the full expected record and pixels.
+
+A separate paused-guest test cleared just PA[32] of the first descriptor
+in the second identity L2 page. At 0x90034f4ec the CPU compared the actual
+0x800000000 with the expected 0x900000000. The rejection at 0x90034f6f8
+left the scratch area zero and every pixel unchanged. The simulated RAM
+bank was 36 GiB, under the same 512 MiB cgroup ceiling. The captured peak
+through guest shutdown was 218,226,688 bytes.
+
+~~~sh
+python3 -B -m bootstrap_trace.sparse --crossing --replay ../round4/a04/sparse-carry-01 \
+  --sha256 0d92350196c13bb80ea9af10521739732224c1ca1832e695e807a750d443bbf1
+~~~
+
+For a deliberate new run use the same bounded capture command with
+--crossing and another fresh directory.

@@ -67,3 +67,5 @@ OPD_STACK_CHAIN="$CHAIN" OPD_STACK_KERNEL="$STANDALONE" OPD_DEFAULTS_HISTORY=1 \
 ~~~
 
 These observations do not exercise the warm trampoline, actual exception delivery or Android hardware. The direct observer stops before executing arm_init. The firmware observer stops at entry to arm_vm_init.
+
+The [complete strict link and four-capture comparison](STRICT_PAIR.md) records the later Apple job and the two distinct ArmVirt firmware experiments. The archived source-only result above remains unchanged.

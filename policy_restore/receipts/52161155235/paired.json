@@ -1,0 +1,99 @@
+{
+  "delayed": {
+    "continuation": {
+      "adt_without_seed_sha256": "153452b7474f6c0041cf1c303581219d0654e9375179b38fc34c6745707a93ac",
+      "arm_init": "0xfffffff007c2a0ac",
+      "boot_sha256": "618823b8f54c7081421925435326ccc51ace642a2f295aad5bc00817d5820194",
+      "c_sp": "0xfffffff007ee4000",
+      "capture": "test-bc40wfjq",
+      "initial_sp": "0x48ee4000",
+      "panic_caller": "0xfffffff007c59d18",
+      "post_vm_stops": 14,
+      "receipt_sha256": "ca663ffb55c6a3258d381d0ec1b52405634f21d941fc12674230c4b6e72fc14e",
+      "tables_sha256": "09e5732d5635df40843f687b70a7729ecab92f147ec5663ebe7cf8e11085a69b",
+      "tcr_write_pc": "0x4854f298",
+      "transition": {
+        "bootstrap_roots": [
+          "0x481b7000",
+          "0x481b8000"
+        ],
+        "post_vm_tcr": "0x80022a5192511",
+        "stack_samples_below_top": [
+          208,
+          288
+        ],
+        "vm_return_pc": "0xfffffff007c2ab20",
+        "vm_roots": [
+          "0x49a24000",
+          "0x49a25000"
+        ]
+      }
+    },
+    "early": {
+      "adt_without_seed_sha256": "153452b7474f6c0041cf1c303581219d0654e9375179b38fc34c6745707a93ac",
+      "arm_init": "0xfffffff007c2a0ac",
+      "banked_sp_stops": 18,
+      "boot_sha256": "ec3857b6c5fa6542b1691aa2d38c44ae746a7444f1efabfa0aae7af43c2dd9e3",
+      "c_sp": "0xfffffff007ee4000",
+      "capture": "test-zhmhm76u",
+      "initial_sp": "0x48ee4000",
+      "initializer_reads": 12,
+      "receipt_sha256": "3005e9a12dc22f11fd14fff9c4deec2346c33eb10679c160a507f55e91a5f16b",
+      "tables_sha256": "09e5732d5635df40843f687b70a7729ecab92f147ec5663ebe7cf8e11085a69b",
+      "tcr_write_pc": "0x4854f298"
+    },
+    "kernel_sha256": "25823ff329c2b112811f044e6c437ed876562373fc3d4cfaeb82449391726c78",
+    "writes_oslar": false
+  },
+  "kernel_boot_complete": false,
+  "message": "no fileset or user processes in these guests",
+  "original": {
+    "continuation": {
+      "adt_without_seed_sha256": "153452b7474f6c0041cf1c303581219d0654e9375179b38fc34c6745707a93ac",
+      "arm_init": "0xfffffff007c2a08c",
+      "boot_sha256": "618823b8f54c7081421925435326ccc51ace642a2f295aad5bc00817d5820194",
+      "c_sp": "0xfffffff007ee4000",
+      "capture": "test-5rt9skmo",
+      "initial_sp": "0xfffffff007ee4000",
+      "panic_caller": "0xfffffff007c59cf8",
+      "post_vm_stops": 14,
+      "receipt_sha256": "117c970624429a86649412d15c6f16c834d36a770a8c400ba88f0e4f94b92dde",
+      "tables_sha256": "09e5732d5635df40843f687b70a7729ecab92f147ec5663ebe7cf8e11085a69b",
+      "tcr_write_pc": "0x4854f2a8",
+      "transition": {
+        "bootstrap_roots": [
+          "0x481b7000",
+          "0x481b8000"
+        ],
+        "post_vm_tcr": "0x80022a5192511",
+        "stack_samples_below_top": [
+          208,
+          288
+        ],
+        "vm_return_pc": "0xfffffff007c2ab00",
+        "vm_roots": [
+          "0x49a24000",
+          "0x49a25000"
+        ]
+      }
+    },
+    "early": {
+      "adt_without_seed_sha256": "153452b7474f6c0041cf1c303581219d0654e9375179b38fc34c6745707a93ac",
+      "arm_init": "0xfffffff007c2a08c",
+      "boot_sha256": "ec3857b6c5fa6542b1691aa2d38c44ae746a7444f1efabfa0aae7af43c2dd9e3",
+      "c_sp": "0xfffffff007ee4000",
+      "capture": "test-6bpxziwq",
+      "initial_sp": "0xfffffff007ee4000",
+      "initializer_reads": 12,
+      "receipt_sha256": "f7c134ec2c4246aef5860a72a14129a7e616827d8d0c4146ae6487b9ff5e5c6f",
+      "tables_sha256": "09e5732d5635df40843f687b70a7729ecab92f147ec5663ebe7cf8e11085a69b",
+      "tcr_write_pc": "0x4854f2a8"
+    },
+    "kernel_sha256": "cfdf60db7c5ddf056f651dfd85c1b7fff9ff85806ac883d7767d6b71b1ee7121",
+    "writes_oslar": true
+  },
+  "physical_handoff": "HOLD",
+  "pid1": "HOLD",
+  "scope": "four standalone ArmVirt observations",
+  "terminal": "image4 interface not available @kern_trustcache.c:592"
+}

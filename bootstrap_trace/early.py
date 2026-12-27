@@ -128,17 +128,19 @@ def plan(kernel=mem.KERNEL, expected=mem.KERNEL_SHA):
                 tcr_write_offset=int(audit["tcr_write_va"], 16)-mem.LINK, boot_tcr=int(audit["boot_tcr"], 16))
 
 
-def transitions(p, regs, pa, args, top, tree_bytes):
+def transitions(p, regs, pa, args, top, tree_bytes, *, delayed=False):
     """Input snapshots must be authenticated separately by the caller."""
     s, off = p["symbols"], p["offsets"]
     root = pa+off["_bootstrap_pagetables"]
     stack = mem.LINK+off["_intstack_top"]
+    need(type(delayed) is bool and (not delayed or p["startup_writes_oslar"] is False), "cold profile")
+    initial_stack = pa+off["_intstack_top"] if delayed else stack
     before, after = regs["before_tcr"], regs["after_tcr"]
     need(before["pc"] == pa+p["tcr_write_offset"] == after["pc"]-4 and
          before["x1"] == after["TCR_EL1"] == p["boot_tcr"] != before["TCR_EL1"], "TCR transition")
     for row in (before, after):
         need(row["x30"] == s["_arm_init"] and row["x20"] == args and row["x23"] == pa and
-             row["x25"] == root and row["sp"] == stack and row["VBAR"] == pa+off["_LowExceptionVectorBase"]
+             row["x25"] == root and row["sp"] == initial_stack and row["VBAR"] == pa+off["_LowExceptionVectorBase"]
              and not row["SCTLR"] & 0x1005, "pre-MMU context")
     target = regs["arm_init_target"]
     need(target["x0"] == mem.LINK+args-pa and target["pc"] == target["x30"] == s["_arm_init"]

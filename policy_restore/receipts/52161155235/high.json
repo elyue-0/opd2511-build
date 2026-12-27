@@ -1,0 +1,42 @@
+{
+  "adt": false,
+  "full_standalone": true,
+  "host_budget": {
+    "events": {
+      "high": 0,
+      "low": 0,
+      "max": 0,
+      "oom": 0,
+      "oom_group_kill": 0,
+      "oom_kill": 0
+    },
+    "max_bytes": 536870912,
+    "peak_bytes": 483225600,
+    "swap_max": 0
+  },
+  "kernel_pa": "0x886004000",
+  "linked_instructions": {
+    "bytes": 1052,
+    "linked_sha256": "26c5f59b762e7966ec817d5623bdb52a1a6ce18393b1c16e905ce07e4a3f96d8",
+    "relocations": 20,
+    "runtime_checked": false,
+    "text_sha256": "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41"
+  },
+  "observation": {
+    "arm_init_executed": false,
+    "arm_init_target": "0xfffffff007c2a0ac",
+    "high_after_stacks": true,
+    "low_through_mmu_sync": true,
+    "physical_handoff": "HOLD",
+    "registers_sha256": "e0086347a9d2a019b686a4fca10bd9356997249acc21287cfdea20b99a432e23",
+    "stops": 18,
+    "table_sha256": "0a419a229ad0fa0216ccf1590afcc3387f5dd77d865c73d4e65e9fe8590e35b8"
+  },
+  "physical_handoff": "HOLD",
+  "placement": "high",
+  "report_sha256": "ed7def87a059a3905fcd3b77110e7222fb13d1fbffee2e0fda4a238ad7ca7236",
+  "revision": "86ad2de0e0c33f1ba6623807ff0bdcbf68f4bf3a",
+  "roots_pa": "0x8861b7000",
+  "standalone_sha256": "25823ff329c2b112811f044e6c437ed876562373fc3d4cfaeb82449391726c78",
+  "uefi": false
+}

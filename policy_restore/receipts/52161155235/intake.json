@@ -1,0 +1,61 @@
+{
+  "artifacts": {
+    "link": {
+      "digest": "sha256:b132fdd3ccd0e92f47b2d64448dbe43aa7a588b8312c50ae97bd040ee610288d",
+      "id": 17996984780,
+      "name": "opd2511-enforced-link-52161155235-1",
+      "size_in_bytes": 51082509
+    },
+    "prelink": {
+      "digest": "sha256:47a9a6847150b821f6baecb084562e76b77fd1e8e941f435a53693b3cc05952d",
+      "id": 17997960243,
+      "name": "opd2511-enforced-prelink-52161155235-1",
+      "size_in_bytes": 24851514
+    },
+    "status": {
+      "digest": "sha256:68ea956fbfbb0575a06fcef500fedd453d6a156ded0ec3fd1a833bea24e27621",
+      "id": 17996569286,
+      "name": "opd2511-enforced-status-52161155235-1",
+      "size_in_bytes": 456
+    }
+  },
+  "attempt": 1,
+  "code_signature_qualified": false,
+  "decrypted": false,
+  "metadata_sha256": "0a5d7ea7da110e13ec9ddf3847b36762ffb9d698d7ec97e9de950763b5c3d914",
+  "physical_handoff": "HOLD",
+  "plaintext_verified": false,
+  "products": {
+    "collection": {
+      "bytes": 24838080,
+      "certificate_sha256": "b56987f3a5ac591e3c0264757b8b68e967872f6c9974b21eb0093eb56d448f8f",
+      "encrypted_bytes": 24838662,
+      "encrypted_sha256": "5c165bfbc482555e0abb83d260c3136ab78061a8abe807193a7e79183b7b16f7",
+      "recipients": 1,
+      "sha256": "0b4dc735b650dd6b80f17067e7dd36a7ab922cacc740d794c9637fc6d4e9fb2a"
+    },
+    "noctf": {
+      "bytes": 24838080,
+      "certificate_sha256": "b56987f3a5ac591e3c0264757b8b68e967872f6c9974b21eb0093eb56d448f8f",
+      "encrypted_bytes": 24838662,
+      "encrypted_sha256": "3758d510bf9b87ddf006eaedc102ffc3437c86a71307b9d0cdc30442151acc21",
+      "recipients": 1,
+      "sha256": "4506b442c2db424474ba7348802d9cc4210a9fd3568c4e8dd81a5526814aaf43"
+    },
+    "standalone": {
+      "bytes": 26222360,
+      "certificate_sha256": "b56987f3a5ac591e3c0264757b8b68e967872f6c9974b21eb0093eb56d448f8f",
+      "encrypted_bytes": 26222934,
+      "encrypted_sha256": "8a922195d8279cdcf134facad75522aea49600eeee73ae1916aa2a59e7db9489",
+      "recipients": 1,
+      "sha256": "25823ff329c2b112811f044e6c437ed876562373fc3d4cfaeb82449391726c78"
+    }
+  },
+  "report_sha256": "ed7def87a059a3905fcd3b77110e7222fb13d1fbffee2e0fda4a238ad7ca7236",
+  "report_written": true,
+  "revision": "86ad2de0e0c33f1ba6623807ff0bdcbf68f4bf3a",
+  "run_id": 52161155235,
+  "runtime_trust": "UNVERIFIED",
+  "status": "ENCRYPTED_PACKAGES_MATCH",
+  "user_space_authorized": false
+}

@@ -89,3 +89,36 @@ The CLI accepts --evidence, --receipts and --repository. For the test suite, the
 The check binds the commit and workflow bytes, job identity, all seven step outcomes, workflow upload names and member layouts, recorded compiler summary, both upload lines per artifact, the original intake and all outer and inner package checks. It compares UTC upload times to the second with the saved artifact records. For this capture, subtracting the declared seven days from each expiration lands between the previous stage and the corresponding artifact creation at whole-second resolution. Six DOS member dates match the summary's two-second wall-clock bucket in both local headers and central directories. ZIP timestamps have no timezone and serve only as a consistency check.
 
 A successful result means the saved observations agree. The saved job is a reduced record with a verified_commit field and selected log lines. Its first and last timestamps bound only the excerpt. Its run_number is distinct from the run_attempt expression used by the three artifact names. Independent run attempt, full execution times and server-side workflow path are absent. The Git commit time is a recorded timestamp, with no external time attestation. No live service, standalone binary, signing material, extra job log or device is accessed.
+
+## Restore without a Git checkout
+
+Run the portable verifier on WSL with Python 3.11+, Git, PyYAML, cryptography, pyasn1 and pyasn1_modules. It requires the original three encrypted ZIPs, artifacts.json and job.json in one directory, plus the checkpoint-20261228-0022 copy of opd2511-final.bundle. The three tracked receipt copies under policy_restore/receipts/52137415235 are included in the runtime set. The original bundle predates the verifier and receipts. Keep that runtime set alongside the archival inputs.
+
+The standalone invocation from a directory containing the 36 files in runtime.sha256 needs no .git, project checkout, runner workspace, private key, Apple SDK or plaintext kernel. Its three inputs default to the recovered local paths. The receipts directory defaults to the tracked copies.
+
+~~~sh
+python3 -B -m build_replay.intake.portable --bundle "$bundle" --evidence "$evidence"
+~~~
+
+To prepare the 36 files from a trusted integrated source snapshot, use an empty destination and the separately verified runtime.sha256 manifest. In Bash the following example checks source and destination digests. The manifest has SHA-256 1f4338036bddd0a34c584efcac2fb635e92529e5821292c11eb36edc18b2daf3 for this specific verifier revision.
+
+~~~bash
+set -euo pipefail
+manifest=$PWD/build_replay/intake/runtime.sha256
+printf '%s  %s\n' 1f4338036bddd0a34c584efcac2fb635e92529e5821292c11eb36edc18b2daf3 "$manifest" | sha256sum -c -
+sha256sum --quiet --strict -c "$manifest"
+stage=$(mktemp -d)
+cut -c67- "$manifest" | tar -cf - --verbatim-files-from -T - | tar -xf - -C "$stage"
+(cd "$stage" && sha256sum --quiet --strict -c "$manifest")
+(cd "$stage" && python3 -B -m build_replay.intake.portable --bundle "$bundle" --evidence "$evidence")
+~~~
+
+Use absolute paths for bundle and evidence. In this WSL configuration the runtime files total 336,318 bytes. They include 30 Python files, five JSON files and the pinned public recipient certificate. All 36 single-file omissions failed in separate isolated interpreter runs. This is an observed minimum for the unchanged verifier and its imports in this environment.
+
+The tool checks the exact length, pinned SHA-256 and v2 header before Git sees any pack data. It indexes the original pack in an empty temporary bare repository, runs strict full fsck, and selects only the original commit, root tree, .github tree, workflows tree and workflow blob. The complete temporary store is removed before the five-object view is opened. Each selected object must match the original path resolution, ID, type and uncompressed SHA-256. The view has no refs, alternates, network or checkout and cannot serve as general repository recovery. Both stores are temporary.
+
+The original provenance gates remain in force. Portable replay additionally compares the freshly generated admission record with the byte-pinned public replay.json. A matching result establishes consistency of the saved observations only. Run the following restoration controls in the integrated source snapshot. OPD_ENFORCED_52137415235_BUNDLE and OPD_ENFORCED_52137415235 can override the two archive locations.
+
+~~~sh
+python3 -B -m unittest -v build_replay.intake.test_portable
+~~~

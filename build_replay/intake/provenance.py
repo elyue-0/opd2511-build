@@ -10,7 +10,7 @@ import struct
 
 from build_replay.catalog import ROOT, require
 from build_replay.source_inputs import offline
-from . import files, frozen
+from . import files, frozen, strict_equal
 
 JOB_HASH = 'a50f4695d32b5ef31cc4c45e9393a08a87697e10ac05fb545841756f230625ef'
 COMMIT_HASH = '16fd35e1f472e4be30c63242e8eced8eadbcd8a55ab3d156fb149dd474677a34'
@@ -125,7 +125,7 @@ def chronology(excerpt, committed, timeout, raw, zip_dates, rows, retention):
                 final_excerpt=stamps[-1], zip_dos_wall_clock_matches=len(zip_dates), uploads=result)
 
 
-def replay(folder, receipts, repo):
+def replay(folder, receipts, repo, *, expected_replay=None):
     require(receipts is not None, 'BOTH_SAVED_RECEIPTS_REQUIRED')
     saved = frozen.pinned(folder/'job.json', JOB_HASH)
     metadata = frozen.pinned(folder/'artifacts.json', frozen.METADATA)
@@ -136,6 +136,8 @@ def replay(folder, receipts, repo):
     # metadata and both local public JSON receipts remain mandatory.
     admission = frozen.replay(folder, receipts)
     require(admission['saved_intake_sha256'] == frozen.INTAKE, 'SAVED_INTAKE_MISSING')
+    if expected_replay is not None:
+        require(strict_equal(admission, expected_replay), 'SAVED_REPLAY_MISMATCH')
     summary, dates = zip_evidence(folder, selected)
     by_name = {item['name']: item for item in metadata['artifacts']}
     rows = {role: by_name[row['name']] for role, row in selected.items()}

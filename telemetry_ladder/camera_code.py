@@ -135,6 +135,12 @@ def _payload(cells):
                 payload_metrics=stats)
 
 
+def _locator(blue):
+    require(all(b-max(r,g)>25 and g-r>25 and b-r>=80 for r,g,b in blue),
+            "missing or uncertain blue locator")
+    require(all(max(ch)-min(ch)<=64 for ch in zip(*blue)), "unstable blue locator")
+
+
 def _read(w,h,sample,quad):
     coords = _centers(w,h,quad)
 
@@ -142,9 +148,7 @@ def _read(w,h,sample,quad):
         return [tuple(sample(*p)) for p in coords[point]]
 
     blue = pixels((0,0))
-    require(all(b-max(r,g)>25 and g-r>25 and b-r>=80 for r,g,b in blue),
-            "missing or uncertain blue locator")
-    require(all(max(ch)-min(ch)<=64 for ch in zip(*blue)), "unstable blue locator")
+    _locator(blue)
     edges = {}
     for name,points in SIDES.items():
         try:
@@ -170,7 +174,7 @@ def _read(w,h,sample,quad):
     return result
 
 
-def inspect(path, digest, quad):
+def _input(path, digest):
     """Require the full original file digest before decoding even a single pixel."""
     require(isinstance(digest,str) and re.fullmatch(r"[0-9a-fA-F]{64}",digest), "full SHA-256 required")
     path = Path(path)
@@ -186,7 +190,13 @@ def inspect(path, digest, quad):
         trailer = len(raw)-_jpeg_end(raw)
     w,h,sample = raster(path)
     require(path.read_bytes() == raw, "original changed during sampling")
-    return _read(w,h,sample,quad) | dict(sha256=digest.lower(),quad=list(quad),
+    return (w,h,sample), digest.lower(), trailer
+
+
+def inspect(path, digest, quad):
+    """Require the full original file digest before decoding even a single pixel."""
+    (w,h,sample), digest, trailer = _input(path, digest)
+    return _read(w,h,sample,quad) | dict(sha256=digest,quad=list(quad),
                                           raster_size=[w,h],jpeg_trailer_bytes=trailer)
 
 

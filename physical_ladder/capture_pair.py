@@ -91,6 +91,8 @@ def observe_twin(work, sites):
                         snapshot("violet")
                     if site=="returned":
                         snapshot("returned")
+                    if site in ("worker","returned","cyan_done","post") and "entry_mask" in sites:
+                        dump(site+".return",obs+280,8)
                     if site=="cyan_done":
                         snapshot("cyan")
                         dump("cyan.bin",obs,280)

@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 
-from stage_ladder import ROOT, TITLE, PHASE_TITLE, coded, prepare
+from stage_ladder import ROOT, TITLE, PHASE_TITLE, ENTRY_TITLE, coded, prepare, takes_over
 sys.path.insert(0,str(ROOT/"physical"))
 import panel as legacy
 sys.path.insert(0,str(ROOT/"observation"))
@@ -33,8 +33,16 @@ def plan(work,target):
     first,recheck,rewrite,written=calls("SnapshotReady")
     map_site,=find("Capture","Object","blr x9")
     ebs,=find("Worker","Post","blr x8")
+    takeover=takes_over(work)
+    status=ebs+8 if takeover else ebs+4
+    if takeover:
+        check(ins[ebs+4]=="mrs x20, DAIF" and ins[ebs+12]=="msr DAIFSet, #0xf" and
+              ins[ebs+16]=="isb" and ins[ebs+32]=="mov x0, x19" and ins[ebs+36]=="mov x1, x20" and
+              ins[ebs+40].startswith(f'bl {sym["Post"]:#x} ') and
+              [s for s in ins.values() if s.startswith("msr ")]==["msr PAR_EL1, x9", "msr DAIFSet, #0xf"],
+              "first return sample and OS entry")
     check(ins[map_site-32]=="ldr x9, [x0, #0x38]" and ins[ebs-4]=="ldr x8, [x8, #0xe8]" and
-          ins[ebs-8]=="ldr x1, [x19, #0x128]" and ins[ebs+4].startswith("cbnz x0, ") and
+          ins[ebs-8]=="ldr x1, [x19, #0x128]" and ins[status].startswith("cbnz x0, ") and
           capture<violet<ebs<first<cyan<recheck<rewrite<written,"map, key, or gate order")
     if coded(work):
         final, = find("Worker","Post","mrs x8, DAIF")
@@ -66,14 +74,17 @@ def plan(work,target):
         timer=[op for pc,op in ins.items() if cyan<pc<recheck and op.startswith("mrs ")]
         check(timer==["mrs x8, CNTFRQ_EL0","mrs x10, CNTVCT_EL0","mrs x12, CNTVCT_EL0"],
               "timer register assignment")
+    entry_sites=dict(raw_read=ebs+8,entry_mask=ebs+12,entry_barrier=ebs+16,entry_ready=ebs+20,
+                     post_entry=sym["Post"]) if takeover else {}
     return dict(worker=sym["Worker"],map=map_site,mapped=map_site+4,captured=capture+4,
-                violet_begin=violet,violet_done=violet+4,exit=ebs,returned=ebs+4,retention=first+4,
+                violet_begin=violet,violet_done=violet+4,exit=ebs,returned=ebs+4,**entry_sites,retention=first+4,
                 cyan_begin=cyan,cyan_done=cyan+4,dwell_end=recheck,rechecked=recheck+4,
                 rewrite=rewrite+4,rewritten=written+4,post=sym["Stop"])
 
 
 def audit(work):
-    result=legacy.audit(work)
+    takeover=takes_over(work)
+    result=legacy.audit(work,takeover=takeover)
     # Only run the pinned, host-side B28 COFF checker on the two Stack objects.
     for line in prepare.pinned("SHA256SUMS",prepare.M).decode().splitlines():
         digest,name=line.split(maxsplit=1)
@@ -104,7 +115,20 @@ def audit(work):
     files=[work/"Board.i",work/"Qemu.i",work/"ids.json"]
     if phase:
         result["phase_code"]=True
-    for target,title in (("Board",PHASE_TITLE if phase else TITLE),("Qemu",legacy.VIRT+(" PHASE" if phase else " LADDER"))):
+    if (work/"board-release").exists():
+        from debug_fields import verify_image
+        check(takeover and not (work/"board-release").is_symlink(), "unrecognized release")
+        for target in ("Board","Qemu"):
+            verify_image(work,target,legacy.BIN)
+            debug=(work/legacy.BIN/"Opd2511B22Pkg/Application"/target/"DEBUG")
+            files.extend(debug/(target+"PanelObserver."+extension) for extension in ("efi","pdb"))
+        files.append(work/"board-release")
+        result["board_release"]=True
+    if takeover:
+        result["takeover"]=True
+    board_title=ENTRY_TITLE if takeover else PHASE_TITLE if phase else TITLE
+    virt_title=legacy.VIRT+(" TAKEOVER" if takeover else " PHASE" if phase else " LADDER")
+    for target,title in (("Board",board_title),("Qemu",virt_title)):
         binary=legacy.binary(work,target)
         check(title.encode("utf-16le") in binary.read_bytes() and not binary.is_symlink(),"profile identity")
         check(subprocess.check_output(["gcc","-pipe","-E","-P","-I","host-tests",f"Opd2511B22Pkg/Application/{target}.c"],

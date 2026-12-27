@@ -51,7 +51,7 @@ def walk(ins, stop, start, blocked=()):
             if op in ("cbz", "cbnz", "tbz", "tbnz") or op.startswith("b."):
                 todo.append((target(line), stack))
             else:
-                check(op in ALLOWED or line == "ubfx w10, w10, #6, #4",
+                check(op in ALLOWED or line in ("ubfx w10, w10, #6, #4","bfxil w9, w8, #6, #4"),
                       f"unexpected transfer or opcode {pc:#x}: {line}")
             todo.append((pc+4, stack))
     return {pc for pc, _ in seen}
@@ -118,9 +118,14 @@ def review(d, sha256):
     stop = sym["Stop"]
     check(ins[stop] == "wfe" and ins[stop+4].startswith("b ") and target(ins[stop+4]) == stop,
           "unexpected stop")
-    check(ins[ebs-8] == "ldr x1, [x19, #0x128]" and ins[ebs+4].startswith("cbnz x0, "), "EBS key/status")
-    error = walk(ins, stop, target(ins[ebs+4]))
-    success = walk(ins, stop, ebs+8)
+    takeover = report.get("takeover",False)
+    check(type(takeover) is bool and takeover==("ReturnColor" in sym) and
+          (not takeover or report.get("phase_code") is True),"unrecognized entry profile")
+    branch = ebs+(8 if takeover else 4)
+    start = branch+4
+    check(ins[ebs-8] == "ldr x1, [x19, #0x128]" and ins[branch].startswith("cbnz x0, "), "EBS key/status")
+    error = walk(ins, stop, target(ins[branch]))
+    success = walk(ins, stop, start)
     check({owner(p) for p in error} == {"Worker", "Trace", "Text", "PostHold", "Stop"},
           "failure path leaves private hold code")
     check(stop in success and sym["Post"] in success, "missing Post or Stop")
@@ -143,17 +148,47 @@ def review(d, sha256):
     mask, = [p for p in success if owner(p)=="SnapshotReady" and ins[p]=="tst x8, #0xc0"]
     check(ins[mask-4] == "mvn w8, w8" and ins[mask+4].startswith("b.ne ") and
           ins[target(ins[mask+4])] == "mov w0, wzr", "SnapshotReady I/F requirement")
-    check([line for line in ins.values() if line.startswith("msr ")] == ["msr PAR_EL1, x9"],
+    writes=["msr PAR_EL1, x9"] + (["msr DAIFSet, #0xf"] if takeover else [])
+    check([line for line in ins.values() if line.startswith("msr ")] == writes,
           "unexpected system register write")
     gates = (snap, raw, daif)
     check(snap < raw < daif and ins[daif-8] == "cmp x8, x9" and
           ins[daif+4].endswith(", #0xfffffffffffffcff") and ins[daif+8].endswith(", #0xc0"),
           "post retention and DAIF checks")
+    extra={}
+    branches=[(snap+8,"b.eq"), (raw+8,"b.eq"), (daif-4,"b.ne"), (daif+12,"b.ne")]
+    if takeover:
+        # x20 is callee saved across Trace and holds the raw post-firmware
+        # value until the AAPCS64 x1 argument is passed into Post.
+        check(ins[ebs+4]=="mrs x20, DAIF" and ins[start]=="msr DAIFSet, #0xf" and
+              ins[start+4]=="isb" and ins[start+16].startswith(f'bl {sym["Trace"]:#x} ') and
+              ins[start+20]=="mov x0, x19" and ins[start+24]=="mov x1, x20" and
+              ins[start+28].startswith(f'bl {sym["Post"]:#x} ') and ins[sym["Post"]+36]=="mov x20, x1" and
+              not error.intersection((start, start+4, sym["Post"])) and
+              not stores.intersection(error), "invalid exit ownership branch")
+        # Both the old masked-I/F guard and the exact owner mask check
+        # must succeed before recording a raw value or writing either frame.
+        saved, = [p for p in success if ins[p]=="str x20, [x8, #0x118]"]
+        reads=sorted(p for p in success if owner(p)=="Post" and ins[p]=="ldr x8, [x8, #0x118]")
+        check(len(reads)==2 and daif<saved<reads[0]<reads[1] and
+              ins[daif+20]=="tst x20, #0xfffffffffffffc3f" and
+              ins[saved-16]=="ldr x9, [x8, #0x110]" and ins[saved-8]=="cmp x9, #0x3c0" and
+              all(ins[pc+4]=="cmp x8, x20" for pc in reads),"separate entry observations")
+        branches.extend([(saved-12,"b.ne"), (saved-4,"b.ne"), *((pc+8,"b.ne") for pc in reads)])
+        gates += (start,start+4,daif+20,saved-8,saved,reads[0])
+        orange, = [pc for pc in stores if owner(pc)=="Post"]
+        check(orange not in walk(ins,stop,start,{reads[1]}) and
+              {p for p in success if ins[p].startswith("bfxil ")}=={sym["ReturnColor"]+24} and
+              [ins[sym["ReturnColor"]+i] for i in (0,12,16,20,24)]==
+              ["ldr x8, [x0, #0x10]","add x9, x8, #0x20, lsl #12","ldr x8, [x9, #0x7118]",
+               "mov w9, #0x30","bfxil w9, w8, #6, #4"],"orange payload provenance")
+        extra.update(return_sample=hex(ebs+4), status_branch=hex(branch), entry_mask=hex(start),
+                     stored_raw=hex(saved), raw_rechecks=list(map(hex,reads)))
     # Both frame stores must be unreachable when any gate is removed. Check the
     # actual reject arms too, including the FinalTileHash comparison.
     for gate in gates:
-        check(not (stores & walk(ins, stop, ebs+8, {gate})), f"unguarded store through {gate:#x}")
-    for branch, cond in ((snap+8,"b.eq"), (raw+8,"b.eq"), (daif-4,"b.ne"), (daif+12,"b.ne")):
+        check(not (stores & walk(ins, stop, start, {gate})), f"unguarded store through {gate:#x}")
+    for branch, cond in branches:
         check(ins[branch].startswith(cond+" ") and
               (cond != "b.eq" or ins[branch-4] == "tst w0, #0xff"), "missing rejection")
         rejected = walk(ins, stop, target(ins[branch]))
@@ -161,7 +196,7 @@ def review(d, sha256):
               f"unsafe reject arm {branch:#x}")
     return dict(sha256=sha256, if_test=hex(mask), indirect_sites=len(sites), ebs=hex(ebs), stop=hex(stop),
                 error_reachable_pcs=len(error), success_reachable_pcs=len(success),
-                post_store_sites=sorted(map(hex, stores)), post_gate_sites=list(map(hex, gates)))
+                post_store_sites=sorted(map(hex, stores)), post_gate_sites=list(map(hex, gates)), **extra)
 
 
 if __name__ == "__main__":

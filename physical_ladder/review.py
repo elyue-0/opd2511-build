@@ -32,7 +32,36 @@ def phase_pixel(x,y,code,plain):
     return (b"\xff" if bits[n-1]=="1" else b"\0")*3
 
 
-def screens(folder,serial,label,pre,post,final=None):
+def persistent_orange(buf,label,raw):
+    from telemetry_ladder import optical
+    def sample(x,y):
+        at=3200*y+4*x
+        return buf[at:at+3][::-1]
+    # Verify every real pixel first. Only then present uniform marker
+    # metadata to the old payload reader. No image file is altered.
+    cells=optical.exact_grid(sample,352,252)
+    for y in range(16):
+        for x in range(16):
+            if (x in (0,15) or y in (0,15)) and (x or y):
+                want=phase_pixel(x*6,y*6,48+(raw>>6),b"\x00\x40\xff")
+                check(cells[y][x]==optical.EXACT[tuple(want[::-1])],"return edge mismatch")
+                cells[y][x]="orange"
+    return optical.decode_grid(cells,label)["post"]
+
+
+def check_entry(folder,regs,post):
+    raw=regs["returned"][33]&0x3c0
+    check(all(regs[k][20]==raw and regs[k][0]==0 for k in
+              ("raw_read","entry_mask","entry_barrier","entry_ready")) and
+          regs["post_entry"][0]==post.alloc and regs["post_entry"][1]==raw and
+          post.post_daif==0x3c0,"entry sample mismatch")
+    for k in ("worker","returned","cyan_done","post"):
+        value=0 if k in ("worker","returned") else raw
+        check((folder/(k+".return")).read_bytes()==value.to_bytes(8,"little"),"return slot drift")
+    return raw
+
+
+def screens(folder,serial,label,pre,post,final=None,raw=None):
     # Check all channels against QMP including the locator, unmodified data
     # modules and reserved bytes. Only endpoints carry distinct optical data.
     def read(stage):
@@ -40,7 +69,8 @@ def screens(folder,serial,label,pre,post,final=None):
         return (folder/(stage+".bgrx")).read_bytes()
     green=read("pre")
     orange=read("post")
-    evidence=pair(decode_ppm(folder/"pre.ppm"),decode_ppm(folder/"post.ppm"),label)
+    last=decode_ppm(folder/"post.ppm") if raw is None else persistent_orange(orange,label,raw)
+    evidence=pair(decode_ppm(folder/"pre.ppm"),last,label)
     for name,r in (("pre",pre),("post",post)):
         first=name=="pre"
         check(evidence[name]==dict(stage=1 if first else 2,tile_id=r.tile,mpidr=r.mpidr,hz=r.hz,
@@ -102,13 +132,17 @@ def replay(work):
     check([row["site"] for row in rows]==list(sites),"incomplete or reordered sampling")
     regs={}
     exited=False
+    takeover=report.get("takeover",False)
     for row in rows:
         name=row["site"]
         r=regs[name]=core(row)
         if name=="returned":
             exited=True
+        observed=c.post_daif if exited else a.pre_daif
+        if takeover and name in ("returned","raw_read","entry_mask"):
+            observed=regs["returned"][33]&0x3c0
         check(r[32]==base+sites[name] and a.alloc+40*4096<=r[31]<a.alloc+48*4096 and not r[31]%16
-              and r[33]&0x3cf==(c.post_daif if exited else a.pre_daif)|5,name+" CPU")
+              and r[33]&0x3cf==observed|5,name+" CPU")
         if name in ("captured","violet_done","retention","cyan_done","rechecked","rewrite","rewritten"):
             check(r[0]&255==1,name+" refused")
     for name,phase in (("violet",0),("cyan",1)):
@@ -133,7 +167,12 @@ def replay(work):
         final,=struct.unpack("<Q",(d/"final_daif.bin").read_bytes())
         check(final == regs["violet_begin"][33]&0x3c0, "final DAIF drift")
         report["final_daif"]=hex(final)
-    evidence,violet,changed=screens(d,log,a.tile,a,b,final)
+    raw=None
+    if takeover:
+        raw=check_entry(d,regs,c)
+        report["return_daif"]=hex(raw)
+        report["entry_daif"]=hex(c.post_daif)
+    evidence,violet,changed=screens(d,log,a.tile,a,b,final,raw)
     check(f'B28 FINAL {regs["exit"][31]-a.alloc:016X} {violet}' in log.splitlines(),"violet signature")
     report.update(qemu=evidence,scope="Only the ArmVirt twin ran the accepted path",
                   physical_handoff="HOLD",boot_demonstrated=False,physical_execution=False,

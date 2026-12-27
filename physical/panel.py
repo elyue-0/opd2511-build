@@ -26,7 +26,7 @@ def binary(work, target):
     return work/BIN/(target+"PanelObserver.efi")
 
 
-def audit(work):
+def audit(work, *, takeover=False):
     result = {}
     check(sha(FW) == FW_SHA256, "ArmVirt firmware drift")
     for target, wanted, forbidden in (("Board", [REJECT, ENTRY], [VIRT]),
@@ -49,7 +49,13 @@ def audit(work):
           "unexpected protocol call")
     asm = subprocess.check_output(["llvm-objdump-22", "-d", binary(work, "Board")], text=True)
     ops = re.findall(r"\s+(msr|at|smc|svc|hvc|dc|ic|tlbi|sys)\s+(\S+)", asm)
-    check(ops == [("at", "s1e1r,"), ("at", "s1e1w,"), ("msr", "PAR_EL1,")], "instruction audit")
+    wanted = [("at", "s1e1r,"), ("at", "s1e1w,"), ("msr", "PAR_EL1,")]
+    if takeover:
+        # The caller also checks the exact post-success instruction sequence.
+        check("OPD_ENTRY    Green Violet" in code and "RETURN_DAIF" not in code and
+              asm.count("DAIFSet, #0xf")==1, "entry-specific executable")
+        wanted.append(("msr", "DAIFSet,"))
+    check(ops == wanted, "instruction audit")
     ids = json.loads((work/"ids.json").read_bytes())
     check(ids["board"] >> 28 == 13 and ids["virt"] >> 28 == 4, "label namespace")
     for name, key in (("Board","board"), ("Qemu","virt")):

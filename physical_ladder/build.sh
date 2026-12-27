@@ -26,4 +26,11 @@ cd "$WORKSPACE"
 build -p Opd2511B22Pkg/Opd2511B22Pkg.dsc -a AARCH64 -b DEBUG -t CLANGPDB -n 2 > "$out/build.log" 2>&1 || { tail -30 "$out/build.log"; exit 1; }
 bin=Build/Opd2511B28/DEBUG_CLANGPDB/AARCH64
 python3 -B "$out/tools/audit_stack.py" "$bin"
+if test -f "$out/board-release"; then
+    # Keep the original debug file and PDB together in the module's DEBUG
+    # directory. Only this fresh build's board output is packaged for replay.
+    debug="$bin/Opd2511B22Pkg/Application/Board/DEBUG/BoardPanelObserver.efi"
+    cmp "$debug" "$bin/BoardPanelObserver.efi"
+    GenFw --zero -o "$bin/BoardPanelObserver.efi" "$debug"
+fi
 sha256sum "$bin/"*PanelObserver.efi

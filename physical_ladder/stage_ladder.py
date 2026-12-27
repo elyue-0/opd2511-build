@@ -14,6 +14,7 @@ FRAME = ROOT/"ebs_ladder/FrameStep.inc"
 TITLE = "OPD_LADDER   Green Violet   Cyan Orange   Manual restart"
 
 
+ENTRY_TITLE = "OPD_ENTRY    Green Violet   Cyan Orange   Manual restart"
 PHASE_TITLE = "OPD_PHASE    Green Violet   Cyan Orange   Manual restart"
 
 
@@ -45,7 +46,50 @@ def coded(work):
     raise ValueError("unknown optical program")
 
 
-def stage(work, *, phase=False):
+def takes_over(work):
+    path = work/"Opd2511B22Pkg/Application/ReturnTile.inc"
+    if not path.exists():
+        return False
+    if path.is_symlink() or path.read_bytes()!=(HERE/"ReturnTile.inc").read_bytes() or not coded(work):
+        raise ValueError("unrecognized interrupt entry profile")
+    return True
+
+
+def entry_sample(app):
+    """Opt-in OS entry. Keep the original passive observations unchanged."""
+    c = app/"Common.c"
+    (app/"ReturnTile.inc").write_bytes((HERE/"ReturnTile.inc").read_bytes())
+    patch(app/"witness.inc", '#include "Observation.h"', '''#define Color PayloadColor
+#include "Observation.h"
+#undef Color
+#include "ReturnTile.inc"''')
+    patch(c, PHASE_TITLE, ENTRY_TITLE)
+    patch(c, 'OPD_PANEL_ARMVIRT_ONLY PHASE', 'OPD_PANEL_ARMVIRT_ONLY TAKEOVER')
+    patch(c, 'STATIC VOID Post(B22_CONTEXT *)', 'STATIC VOID Post(B22_CONTEXT *,UINT64)')
+    patch(c, 'STATIC VOID Post(B22_CONTEXT *C){', 'STATIC VOID Post(B22_CONTEXT *C,UINT64 Raw){')
+    patch(c, ' if(!PostDaif(C))PostHold("HOLD POST_DAIF");', ''' if(!PostDaif(C))PostHold("HOLD POST_DAIF");
+ if(WIT(C)->PostDaif!=0x3c0ULL||(Raw&~0x3c0ULL))PostHold("HOLD ENTRY_DAIF");
+ RETURN_DAIF(C)=Raw;
+ if(RETURN_DAIF(C)!=Raw)PostHold("HOLD ENTRY_READ");''')
+    patch(c, ' if(!Trace("POST_CHANGE_BEGIN")',
+          ' if(RETURN_DAIF(C)!=Raw)PostHold("HOLD ENTRY_RECHECK");\n if(!Trace("POST_CHANGE_BEGIN")')
+    patch(c, ''' if(C->Bs->ExitBootServices(C->Image,C->Map.Key)!=EFI_SUCCESS)PostHold("HOLD EBS_FAILED");
+ if(!Trace("EBS_SUCCESS"))PostHold("HOLD EBS_TRACE");
+ Post(C);''', r''' {
+  UINT64 Raw;
+  EFI_STATUS Status=C->Bs->ExitBootServices(C->Image,C->Map.Key);
+  REG(Raw,DAIF);
+  if(Status!=EFI_SUCCESS)PostHold("HOLD EBS_FAILED");
+  /* Standard AArch64 OS entry. No calls or stack stores on the return edge. */
+  __asm__ __volatile__("msr DAIFSet, #15\nisb":::"memory");
+  if(!Trace("EBS_SUCCESS"))PostHold("HOLD EBS_TRACE");
+  Post(C,Raw);
+ }''')
+
+
+def stage(work, *, phase=False, takeover=False):
+    if takeover and not phase:
+        raise ValueError("coded frame required")
     if work.parent != OUT or not work.name.startswith("run-") or any(work.iterdir()):
         raise ValueError("expected a new private ladder build")
     saved = prepare.OUT
@@ -79,11 +123,19 @@ def stage(work, *, phase=False):
  if(!LadderMark(C,TRUE,&Stores))PostHold("HOLD CYAN");
  H=C->FinalTileHash;''')
     patch(c,"while(N-S<F/20ULL)","while(N-S<F)")
+    if takeover:
+        entry_sample(app)
 
 
 if __name__ == "__main__":
     cli=argparse.ArgumentParser(description=__doc__)
     cli.add_argument("work",type=Path)
     cli.add_argument("--phase", action="store_true")
+    cli.add_argument("--takeover", action="store_true", help="include --phase and standard OS exception mask after successful exit")
+    cli.add_argument("--release",action="store_true",help="clear debug metadata in the new board output only")
     args=cli.parse_args()
-    stage(args.work.resolve(),phase=args.phase)
+    if args.release and not args.takeover:
+        cli.error("--release requires --takeover")
+    stage(args.work.resolve(),phase=args.phase or args.takeover,takeover=args.takeover)
+    if args.release:
+        (args.work/"board-release").write_text("GenFw --zero\n")

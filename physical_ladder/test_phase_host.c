@@ -19,8 +19,15 @@ enum Fault { NONE, STALE, DROP, TAG, LATE_GATE, LATE_INTERIOR };
 static enum Stage target;
 static enum Fault fault;
 static B22_CONTEXT c, view;
+#ifdef TEST_RETURN_TILE
+typedef struct { UINT64 prior[33], PreDaif, PostDaif; } OBS;
+static struct { OBS obs; UINT64 first; UINT64 guard; } rw;
+#define sample rw.obs
+#define WIT(ctx) ((void)(ctx),&sample)
+#else
 static struct { UINT64 PreDaif, PostDaif; } sample;
 #define WIT(ctx) (&sample)
+#endif
 static B22_FRAME frame;
 static B25_REGION region;
 static UINT32 tile[4][9216], *buffer, *origin;
@@ -43,10 +50,18 @@ static BOOLEAN SnapshotReady(const B22_CONTEXT *p) {
            fake_sp>=p->Allocation+B25_DATA && fake_sp<p->Allocation+B25_BYTES &&
            !(fake_sp&15) && p->MapHash==OpdMapHash(p->Map.Rows,p->Map.Count);
 }
+#ifdef TEST_RETURN_TILE
+static UINT32 PayloadColor(const VOID *ctx,UINTN x,UINTN y,UINTN stage) {
+    assert(ctx==&c && x<96 && y<96 && (stage==1||stage==2));
+    return OpdTilePixel(x,y,stage,0x80000000,62500000,stage,sample.PostDaif*(stage==2)+sample.PreDaif*(stage==1));
+}
+#include "ReturnTile.inc"
+#else
 static UINT32 Color(const VOID *ctx,UINTN x,UINTN y,UINTN stage) {
     assert(ctx==&c && x<96 && y<96 && (stage==1||stage==2));
     return tile[stage==1?GREEN:ORANGE][y*96+x];
 }
+#endif
 static BOOLEAN raw_host(const B22_CONTEXT *p,const Pixel *pixels,UINT64 *hash) {
     assert(p==&c && !memcmp(&c.Frame,&frame,sizeof(frame)) &&
            !memcmp(&c.Region,&region,sizeof(region)));
@@ -125,6 +140,15 @@ static void reference(enum Stage s,UINT64 d) {
     }
     assert(bw==48*36 && solid==11*36 && blue==36 && inner==196*36);
 }
+#ifdef TEST_RETURN_TILE
+static void orange_reference(void) {
+    const UINTN bits[6]={1,1,!!(rw.first&512),!!(rw.first&256),!!(rw.first&128),!!(rw.first&64)};
+    for(UINTN k=0;k<2124;k++){
+        UINTN i=border[k],x=i%96/6,y=i/96/6,m=(!y||y==15)?x:y;
+        if(m>=1 && m<=12)tile[ORANGE][i]=bits[(m-1)/2]==(m%2)?0xffffff:0;
+    }
+}
+#endif
 static void samples(UINT64 before,UINT64 after) {
     c.Arch.Daif=before;
     sample.PostDaif=after;
@@ -132,6 +156,9 @@ static void samples(UINT64 before,UINT64 after) {
     reference(CYAN,after);
     for(UINTN i=0;i<9216;i++)
         tile[ORANGE][i]=OpdTilePixel(i%96,i/96,2,0x80000000,62500000,2,after);
+#ifdef TEST_RETURN_TILE
+    orange_reference();
+#endif
 }
 static Pixel pixel(UINT32 w) {
     return (Pixel){(UINT8)w,(UINT8)(w>>8),(UINT8)(w>>16),0};
@@ -145,7 +172,11 @@ static void check(enum Stage s) {
     UINT64 h;
     assert(raw_host(&c,c.Check,&h));
     if(s!=ORANGE)assert(RgbEqual(c.Pattern,c.Check) && h==c.FinalTileHash);
+#ifdef TEST_RETURN_TILE
+    if(s==GREEN)return;
+#else
     if(s!=VIOLET && s!=CYAN)return;
+#endif
     // Decode the four stripes from framebuffer samples, independently of tile[].
     const UINTN start[4]={3*96+9,93*96+9,9*96+3,9*96+93};
     for(UINTN edge=0;edge<4;edge++) {
@@ -156,6 +187,9 @@ static void check(enum Stage s) {
             assert((w==0||w==0xffffff) && w==((*at(a+stride)&0xffffff)^0xffffff));
             code=code*2+(w==0xffffff);
         }
+#ifdef TEST_RETURN_TILE
+        if(s==ORANGE){assert(code==0x30+rw.first/64);continue;}
+#endif
         assert(code==(s==VIOLET?0x10+c.Arch.Daif/64:0x20+sample.PostDaif/64));
     }
 }
@@ -191,7 +225,15 @@ static void rewrite(BOOLEAN success,UINTN expected) {
 }
 
 static void paths(void) {
+#ifdef TEST_RETURN_TILE
+    rw.guard=0xf0f0f0f0a5a5a5a5ULL;
+    for(UINTN pre=0;pre<16;pre++)for(UINTN raw=0;raw<16;raw++){
+        UINTN post=15;
+        RETURN_DAIF(&c)=raw*64;
+        assert(rw.first==raw*64);
+#else
     for(UINTN pre=0;pre<16;pre++)for(UINTN post=0;post<16;post++){
+#endif
         samples(pre<<6,post<<6);
         init(VIOLET);
         check(GREEN);
@@ -206,6 +248,10 @@ static void paths(void) {
         mark(TRUE,2124);
         step(ORANGE,NONE,0);
         rewrite(TRUE,9216);
+#ifdef TEST_RETURN_TILE
+        assert(sample.PreDaif==0x300 && sample.PostDaif==0x3c0 && rw.first==raw*64);
+        assert(rw.guard==0xf0f0f0f0a5a5a5a5ULL);
+#endif
         *at(0)^=1;
         UINT64 h;
         assert(!raw_host(&c,c.Check,&h));
@@ -328,7 +374,11 @@ static void geometry(BOOLEAN board) {
     for(UINTN i=0;i<9216;i++)*at(i)=guard;
     for(UINTN i=0;i<frame.Bytes/4+2;i++)assert(buffer[i]==guard);
     free(buffer);
+#ifdef TEST_RETURN_TILE
+    printf("HOST_OS_ENTRY %lux%lu worker_and_return_pairs=256 retained_DAIF=3c0 sides=4 "
+#else
     printf("HOST_PHASE %lux%lu DAIF_pairs=256 complete=64 blocked=192 sides=4 "
+#endif
            "border_faults=12744 extra_drops=2124 indistinguishable=576 B27_stale=9216\n",
            (unsigned long)frame.Width,(unsigned long)frame.Height);
 }

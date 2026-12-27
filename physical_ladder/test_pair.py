@@ -8,7 +8,7 @@ import tempfile
 from unittest.mock import patch
 
 from review import check, core, replay, verify_saved
-from stage_ladder import OUT, stage, coded
+from stage_ladder import OUT, stage, coded, takes_over
 
 
 def source_check(work):
@@ -16,7 +16,7 @@ def source_check(work):
     # random labels. Normalize only the two corresponding literal definitions.
     with tempfile.TemporaryDirectory(dir=OUT,prefix="run-") as tmp:
         generated=Path(tmp)
-        stage(generated,phase=coded(work))
+        stage(generated,phase=coded(work),takeover=takes_over(work))
         expected=json.loads((generated/"ids.json").read_bytes())
         actual=json.loads((work/"ids.json").read_bytes())
         for name in ("Opd2511B22Pkg","host-tests","tools"):
@@ -79,13 +79,37 @@ def controls(work):
     reject({d/"cyan_done.count":flip(d/"cyan_done.count",0)},"cyan count")
     if coded(work):
         reject({d/"final_daif.bin":flip(d/"final_daif.bin",0)},"final DAIF drift")
+    if takes_over(work):
+        for site in ("worker","returned","cyan_done","post"):
+            page=d/(site+".return")
+            reject({page:flip(page,0)},"return slot drift")
+        # Change a complementary pair on every edge, preserving the camera
+        # code's internal consistency. It must still match the register.
+        bp,pp=d/"post.bgrx",d/"post.ppm"
+        data,pixels=bytearray(bp.read_bytes()),bytearray(pp.read_bytes())
+        for y in range(96):
+            for x in range(96):
+                if ((x//6 in (11,12) and y//6 in (0,15)) or
+                    (y//6 in (11,12) and x//6 in (0,15))):
+                    pos=(252+y)*800+352+x
+                    for channel in range(3):
+                        data[4*pos+channel]^=255
+                        pixels[len(b"P6\n800 600\n255\n")+3*pos+channel]^=255
+        reject({bp:bytes(data),pp:bytes(pixels)},"return edge mismatch")
     wrong=work/"Board/serial.log"
     reject({wrong:wrong.read_bytes()+b"\nB28 BEGIN\n"},"wrong CPU not refused")
     # Simultaneously alter the GDB and monitor views. Reject by meaning.
     steps=d/"steps.jsonl"
-    for name,reg,mask,why in (("returned",0,1,"real map key or EBS status"),
-                              ("retention",33,0x80,"retention CPU"),
-                              ("dwell_end",12,0x02000000,"cyan hold time")):
+    mutations=[("returned",0,1,"real map key or EBS status"),
+               ("retention",33,0x80,"retention CPU"),
+               ("dwell_end",12,0x02000000,"cyan hold time")]
+    if takes_over(work):
+        mutations.extend([("raw_read",20,0x100,"entry sample mismatch"),
+                          ("entry_mask",33,0x100,"entry_mask CPU"),
+                          ("entry_barrier",33,0x100,"entry_barrier CPU"),
+                          ("entry_ready",0,1,"entry sample mismatch"),
+                          ("post_entry",1,0x100,"entry sample mismatch")])
+    for name,reg,mask,why in mutations:
         rows=[json.loads(line) for line in steps.read_text().splitlines()]
         row,=[r for r in rows if r["site"]==name]
         regs=core(row)

@@ -183,3 +183,24 @@ or imprecise quad may be rejected. Shifting a quad tests sensitivity within
 one image and does not produce independent camera observations. The criteria
 were calibrated using one photographed violet tile. They cannot establish
 exposure timing, the execution point after drawing or an exit status.
+
+## Reading the OS entry profile
+
+Use the explicitly separate `takeover` reader. Supply the independently
+reviewed image ID and original camera receipt. The camera mode reads one
+complete static file. It does not substitute a reference image or repair
+uncertain modules.
+
+```sh
+python3 -B -m telemetry_ladder.takeover --inspect "$P/Qemu/post.png" --tile-id "$TWIN_ID"
+python3 -B -m telemetry_ladder.takeover --camera "$CAMERA_FILE" --sha256 "$CAMERA_SHA256" \
+    --quad $CAMERA_QUAD --tile-id "$BOARD_ID"
+```
+
+For a valid orange frame, `return_daif` comes from four repetitions on the
+outer strips. Each encodes 11 followed by the four bits captured before the
+OS changed its mask. The later value in `post.daif` must be 0x3c0 and is
+checked with the interior CRC. The border uses complementary pairs and
+side agreement independently of that CRC. The earlier phase reader cannot
+validate a coded orange frame. No post-exit value can be recovered from a
+violet frame.

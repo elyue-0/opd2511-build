@@ -6,7 +6,7 @@ import subprocess
 import time
 
 from board_timing.check import need
-from entry.rsp import RSP
+from handoff.guest_rsp import RSP
 from handoff.observe import QMP
 
 LOAD, END, STACK = 0x40400000, 0x40500000, 0x41fe0000

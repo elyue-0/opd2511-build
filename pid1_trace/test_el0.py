@@ -9,7 +9,7 @@ import subprocess
 import tempfile
 import time
 
-from entry.rsp import RSP
+from handoff.guest_rsp import RSP
 from handoff.observe import QMP
 from . import el0
 

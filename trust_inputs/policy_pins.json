@@ -1,0 +1,34 @@
+{
+  "build": {
+    "b35/bootstrap.py": "82490a106e2dcad5545862b792b771517071fdad3d84cd41c4c08e3f424fe59e",
+    "b35/locks.json": "a910560709363121a5bc6eca09b3a1cc086f6d9523ba8fbb8fdd7127ec5b95e5",
+    "m1/derived.json": "adc4cfba30fb8868acb5404899ab8cf050a43718452247887360a91902996237",
+    "m1/link.py": "87b282e193aa0fb68d34d53f3ef7eee39993c8f135e301b43a375e450e973af4",
+    "m1/minimal.py": "9e51bb129d80136736f07293469857763401fec758ac26350ea8610871109e0b",
+    "m1/pseudo.py": "271c617c4fb2e31f3947c86d6a26c9c4046cdaea2002e915a4cfd214df50107c"
+  },
+  "records": {
+    "check-devices.log": "5a53eafcac0662f67898edfdcd2c92344d7455a23a60ac066d1352c3ebf60b62",
+    "check-devices/derived.json": "adc4cfba30fb8868acb5404899ab8cf050a43718452247887360a91902996237",
+    "check-devices/patch-apply.log": "1eaa3cd26845026c62db51bbbe9bf0a99c0f7249ead987f1a718ac35ce5ff123",
+    "check-devices/patch-list.txt": "8bba885b83c52ace04e39bf24db9637b1eeb25f1b7add623ac221fe8dc871aad",
+    "entry-integration/run-v8lmcOmz/input.json": "463b7242eb109ec594b939c4d10136723fc31d138063127ab07f6fdfe4123175",
+    "entry-integration/run-v8lmcOmz/vm-uiat_8u1/result.json": "3b7d44f66fc926bdd4575afd741883853360e092423537558edcfccbd9fd9c1e",
+    "kernel/52076903323/result.json": "57b4b0a0036d3f96467164ff1210e2f618df3f6d111e160ae191cef95b18d00c",
+    "root-prelink/apfs-w08yv6tg/summary.json": "1424f5c4ef21456a8ca8b59f27999d679ad8fda8ccba4a955414d365c47a07af"
+  },
+  "source": {
+    "bsd/kern/decmpfs.c": "d0663dd1268eed67e69e1f116694fc7e18d12430a124faf67148eb5d84aae8f6",
+    "bsd/kern/kern_cs.c": "4e5fddcc7f7a16c81992d2362c23370bb332abcd197287aadbe7dd92157022a2",
+    "bsd/kern/kern_priv.c": "f0e4f50292c093405b917037ddbca3e73e863c84a9a8ccf06eeef2d2b12d64d8",
+    "bsd/kern/ubc_subr.c": "a6b85227d038cc0299b799e89fbb4009de480c4878dc92e0a0dc8b599d811d90",
+    "config/MASTER.arm64.MacOSX": "2e8162981322711ca7f29e5736b80e4842661041d06bfc0658784bf39aefe244",
+    "config/MASTER.arm64.bcm2837": "ae27300e09116b6c6045e2e4adec6ed525c2cd00265c5a15be1a6cc76eaa95cd",
+    "config/MASTER.arm64.iPhoneOS": "b0b4913c03970ca793cd0d3fc319bce3fffef39b55ba2ecf1e6c430e2ce72f06",
+    "iokit/Kernel/IOUserClient.cpp": "b172644e537bc6e79ac53e90fb70e8317db5afba7d688f408abf9d02a1453b5e",
+    "osfmk/arm64/machine_routines.c": "cf834e617d3d6030f14135bf87dcd1f935378cae094938fda6282b4028b03c0f",
+    "osfmk/vm/vm_fault.c": "fc05ca539d4cc09dca813cd35a4e7ea411c33efaf248876d8e30e64ae8ed052b",
+    "security/mac_base.c": "d73eb6beee538263f8a6152e10e4d54a5734da2f77046f72282a76df8e9653fe",
+    "security/mac_process.c": "651d59fdfc0352c15ab7a67e0ea282ed913f499454c02a72995c2b9d5d427541"
+  }
+}

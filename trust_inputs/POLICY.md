@@ -1,0 +1,44 @@
+# Frozen M1 security review
+
+**Hold these binaries at their historical scope.** Preserve the M1 link results and the diskless cold diagnostic as evidence. None of the audited images qualifies for trusted user space. The review changes no kernel, grant, build control, boot argument or trust input.
+
+From the original build checkout on WSL, with the sealed lab and source-cache directories alongside it, run
+
+~~~sh
+python3 -B -m trust_inputs.policy
+python3 -B -m unittest -v trust_inputs.test_policy
+~~~
+
+The report command returns **2** after emitting the historical HOLD. An unrecognized input aborts before a report exists. The unit tests check the rejection as their expected outcome. A detached checkout can supply the saved capture directory with `--chain ../build-ci/chain` and set `OPD_TRUST_CHAIN=../build-ci/chain` for the tests. If active build scripts have since changed, use `--build` and `OPD_TRUST_BUILD` to point at a checkout of frozen commit 14ac1af. The historical checker cannot qualify another revision.
+
+## What ran
+
+| Evidence | Kernel SHA-256 prefix | Scope |
+|---|---|---|
+| Ordinary standalone from run 52076903323 | f9c8e4f5 | Linked, no user-space claim |
+| Collection and pre-CTF input | 25abfcdb and 17e4266d | Native M1 from 8ae7f35c |
+| Entry logger from run 52109868284 | 08f716fa | Same logger recovered byte for byte from Board and ArmVirt EFI. The archived ArmVirt positive control parks before arm_init. The Board control rejects the ArmVirt CPU. No Pad execution is evidenced. |
+| Two recorded APFS failures | 8b7da3bc | Native M1 kernel UUID matches the collection and pre-CTF input. Apple recovery volume, Apple-derived components, project fileset. Both runs show two PID 1 signature errors and an EL1 panic. |
+| Apple kernel collection input | d1003b51 | Distinct kernel UUID. Used for prelink inputs. The captures identify the project fileset. |
+
+The earlier M1 static link checks measured symbol resolution and structural properties. They made no runtime security guarantee. The logger embeds the later policy code, but the observed cold path ends before BSD, MACF and PID 1. Treat any fallthrough, different boot path or new kernel as a separate admission decision.
+
+## Findings
+
+The locked B35 plan and apply log agree on 185 patches. The saved derive log contains 11 reversal records. All 23 differential XNU files and 12 additional source files are pinned. The checker also reuses the independent doconf projection and ties CI digests to five actual XNU products. This is a targeted policy review of 14 patch records. It cannot exclude other exceptions.
+
+| B35 index | Frozen evidence | Decision |
+|---|---|---|
+| 15 | An unconditional work-interval privilege exception precedes the MACF check. All five binaries share the reviewed function prefix and still contain a later MACF call. | Blocks user-space qualification. |
+| 51, 52 | The IOKit sandbox exception helper has four direct calls in each XNU. The absent Adreno driver does not remove those calls. | Blocks qualification. No runtime grant is demonstrated. |
+| 53 | A conditional launch-constraint exception remains linked. Both saved input and captured argument structures and the two ADTs lack the reviewed option. | Blocks a general release. No evidence it decided either PID 1 failure. |
+| 57, 136, 151–153 | Signed text compatibility and revalidation logic remains linked. No corresponding opt-in labels appear in either archived command field or ADT. The scaled clock profile alone cannot establish a text change. | Require unmodified executable content and normal page authentication. No claim about the runtime contents of every page. |
+| 98 | File initializers for system, global process and global library enforcement are 1, 0 and 0. The two machine-profile declarations match Apple open-source macOS. Per-process policy and signature checks remain relevant. | Record a difference from the iOS template. This alone cannot establish relaxed macOS policy, an AMFI exemption or an active runtime value. |
+| 118 | Only one exit-tracing file was reversed. Exec selection and other changes remain in the derived sources. | Review independent of trust-cache provenance. |
+| 156 | All three sandbox-map files were reversed. | Exclude this patch from current findings. Other IOKit changes remain. |
+| 167 | Both macOS rule tables are linked. Source defaults allow selected process environment changes and post-processing of selected policy responses. The rules do not name launchd or dyld by path or signing identifier. | Blocks qualification. No successful use is evidenced. |
+| 172 | Owner data mount is absent in this build. The materialization function sits under that source guard and no corresponding named function was found in the five images. | No evidence of execution. Reassess if the storage profile changes. |
+
+Apple's [macOS profile](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/config/MASTER.arm64.MacOSX), [iPhoneOS profile](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/config/MASTER.arm64.iPhoneOS) and [code signing implementation](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/kern/kern_cs.c#L88-L117) define the source-level comparison. No binary equivalence with a shipping Apple kernel is assumed.
+
+A future trusted-user-space build needs a separate source and object-cache identity, preserved native denials, no policy-response substitution, and validated provenance for every boot input. It must demonstrate normal refusal paths as well as a successful authorized launch. This audit supplies no activation recipe and issues no boot authorization.

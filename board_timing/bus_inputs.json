@@ -1,0 +1,24 @@
+{
+  "repos": [
+    "oppo-source/android_kernel_modules_and_devicetree_oppo_sm8850 9c00d76025550b3e60b25ea1e210cf3160540f6c",
+    "oppo-source/android_kernel_oppo_sm8850 6e9dd7c9bc953b000eca61447debd4ac1350fae1",
+    "oppo-source/android_kernel_common_oppo_sm8850 f2684f691d2d585064cdb3aa5c1087b53943b946"
+  ],
+  "sha256": {
+    "1/drivers/interconnect/qcom/canoe.c": "7ff8bd19d024d45ed5df6f3200ec341b7ec474d3cf0a76eb73fc4e19276af836",
+    "1/drivers/interconnect/qcom/icc-rpmh.c": "b3cfab5c9d96c4d8260f697485b605304fb51395e73fcaa3728f65a2aeb7c274",
+    "2/drivers/interconnect/core.c": "adcb29a97c7eb51c68c0b8c2ff5bd000c9fd00b281cde99dfd0005e96ace61e7",
+    "0/vendor/qcom/opensource/display-drivers/msm/msm_smmu.c": "592df02895de6165c4fc71da7fb058b187c42a0b99cc7890fd742d37ffce9d77",
+    "0/vendor/qcom/opensource/display-drivers/msm/sde_power_handle.c": "aba14aeb2696a8b463061db2e97571ed602eeef91c2d8e410ba8ec0152d88140",
+    "0/vendor/qcom/opensource/display-drivers/msm/sde_power_handle.h": "147dae7d61034d8949ecf6676da597fa8c71b8808d0b25489c125cfb1fc52bad",
+    "1/drivers/interconnect/qcom/icc-rpmh.h": "d96b4869a17486bf1e8526a91c9bb2c3f4eee4ccabf2022619f7aee812c81da0",
+    "1/drivers/dma/qcom/msm_gpi.c": "5b7b87cf512634e72b3d8d4aa7bfd755822c86feab490504e3b4c7ef8c33e67d",
+    "1/include/linux/qcom-geni-se-common.h": "dfc0dea82807498b9eb9690bd9ff32000c42c2de971ca3257631b7ca1e315e98",
+    "0/vendor/qcom/opensource/display-devicetree/display/canoe-sde.dtsi": "85688cc8102963951c34ffc3204fe21c61720fa99e744447bb95531ee2c7697c",
+    "0/vendor/qcom/opensource/display-drivers/msm/sde_cesta.c": "1acb84c77e24d8005410eb834eaa8ec698031786701dff520c2cad9d76005d16",
+    "1/drivers/interconnect/qcom/bcm-voter.c": "adae86d4cef6905d20c2ac577b0e388a8aa20439dca6bee631ad30f6356db72d",
+    "0/vendor/qcom/opensource/display-devicetree/display/canoe-sde-common.dtsi": "7117fa03d6eba6b48c14f632c17e5be679ea16c5980cf952d03acaeef6abf238",
+    "2/include/dt-bindings/interconnect/qcom,icc.h": "52e95d158b1f9381e707f8e9e93722cafe83b366b136e08331fba43e5dd0523d",
+    "1/drivers/soc/qcom/crm-v2.c": "dbf49a9cb44cc74c8a57797bdf24ec051aeb0b00d963e263d5f5e64bf2a6efdf"
+  }
+}

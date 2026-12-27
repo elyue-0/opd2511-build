@@ -37,9 +37,10 @@ def geometry(dt, work, profile, cpus):
     gic = select(root, "arm,gic-v3")
     addrs = [dt.number(n.cells("reg")) for n in root.walk() if n.strings("device_type") == ["cpu"]]
     (gd, gs), (rd, rs) = dt.registers(gic)
-    need(gic.parent is root and gd + gs <= rd and rs >= 0x20000 * cpus
+    need(gic.parent is root and gd > 0 and gs >= 0x10000 and gd + gs <= rd and rs >= 0x20000 * cpus
          and rd + rs <= 0x40000000 and sorted(addrs) == list(range(cpus)), "virt layout")
-    need(all(rd + rs <= a or rd >= a + n for a, n in profile["gic"]["reg"]), "board overlap")
+    need(all(addr + length <= a or addr >= a + n for a, n in profile["gic"]["reg"]
+             for addr, length in ((gd, gs), (rd, rs))), "board overlap")
     events = [f"gicv3_{device}_{op}" for device in ("redist", "dist")
               for op in ("read", "write", "badread", "badwrite")]
     (work / "events").write_text("\n".join(events) + "\n")

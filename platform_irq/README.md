@@ -28,3 +28,16 @@ Only the boot CPU initializes the distributor. Shared maps are published after t
 Run `python3 -B -m platform_irq.objects` for a separate B31/B33 diagnostic. It compiles the baseline and proposed ArmCpu and PE translation units with a local arm64e kernel configuration. The BCM2837 macro follows the cached XNU header selection. It supplies no OPD2511 register values. The script checks the compiler, M1 symbol source, arm64e object subtype, header manifests (342 ArmCpu, 216 PE), global names and exact changes to imported symbols. The patched PE adds memcmp, memcpy and panic and drops strncmp. All three additions have names in the pinned M1 kernel. This is a name check only.
 
 The three other full clock publication units remain on **HOLD** under B31. Both source revisions must reproduce the same four-argument `__ptrauth` diagnostic in bsd/sys/ucred.h. Keep the authenticated-null qualifier intact. These files still require AppleClang validation. No object from this check enters the linked M1 kernel.
+
+## Virtual timer delivery
+
+~~~sh
+python3 -B -m platform_irq.delivery
+python3 -B -m unittest -v platform_irq.test_delivery
+~~~
+
+The harness extracts the patched ArmCpu selection, distributor initialization, wake, enable and timer methods, including their exact register accessors and poll loops. It supplies a minimal C++ object and a private EL1h vector table. The two 32 MiB TCG instances run serially and only access their own virtual controllers. The distributor and redistributor ranges must come from the synthetic FDT and be disjoint from both board ranges. The virtual timer interrupt cell flags in QEMU are 4. The archived OPD2511 flags are 0xff08. Both name PPI 11, giving INTID 27.
+
+The truncated case checks that the only controller access is a GICD_PIDR2 read. The full case checks the first three identification reads, the complete sequence of virtual MMIO writes, the mask enabling only SGI 0 and PPI 27, a single exception at VBAR_EL1 + 0x280 and a pending, enabled timer. The witness contains INTID, count, saved SPSR, ELR, CNTV_CTL, counter at IRQ, programmed deadline and final counter. QEMU must record the rising line, IAR1 read, falling line and matching EOIR1. The test steps ERET, verifies the restored PC, mode and masks, then checks the caller stack. Counter samples vary between runs. They do not measure hardware latency.
+
+This experiment exercises controller operations inside QEMU. The vector acknowledges the interrupt itself. It has no IOService registration, XNU interrupt dispatch, rtclock_intr, PSCI call or physical boot path. A pass keeps OPD2511 on **HOLD**.

@@ -1,5 +1,7 @@
 # OPD2511 arm64e XNU bring-up
 
+The latest [M3 startup observation](platform_lab/STARTUP.md) captured a successful memory-map lookup and a missing TrustCache property before six KERN_NOT_FOUND results. No successful user-space transition has been observed.
+
 **2026-12-27 · [Fourth physical trial / 第四次真机实验](trial4/README.md).** A single D6681808 / B6681808 transport and an external recording support real XNU cold entry after bootstrap table checks. The diagnostic intentionally stops before MMU enable and arm_init. The original RGB calibration failed. Two retrospective readers agree on the packets. Android returned with matching selected hashes and GPT endpoints. No additional physical attempt is authorized.
 
 The development branch uses the original B42 sources at f7c51ab62e29886ec230e2493fc509680a3e8a8a. The diskless configuration targets early kernel entry. It leaves UFS, boot slot changes, persistent panic logging, the GPU add-on and the legacy display out of the kernel. The project keeps the temporary diagnostic transport outside Git and provides no flashing path. Physical boot, partition writes and persistent firmware changes each require separate owner approval.

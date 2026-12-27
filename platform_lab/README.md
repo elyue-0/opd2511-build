@@ -1,5 +1,7 @@
 # Volatile QEMU platform input
 
+See the [pinned startup and PID 1 observation](STARTUP.md) for the subsequent ArmVirt capture.
+
 This opt-in input uses the locked UniXNU generator directly. No host NVRAM,
 guest disk, controller, credentials, device identity, platform policy or
 variable overrides are supplied. The 8 KiB CHRP v1 bank is initialized

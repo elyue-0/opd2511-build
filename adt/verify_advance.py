@@ -240,10 +240,13 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
         cpu=CpuTrace(data,meta)
         stops.update(cpu.sites)
     platform_io=None
+    startup = "startup_trace" in report
+    check(not startup or (plain and volatile and "platform_io" in report and
+          "trust_trace" in report.get("root_follow", {})), "incomplete startup trace scope")
     if "platform_io" in report:
         from platform_lab.runtime import Observation
         check(profile and fileset and firmware_verified, "unexpected IOKit observation")
-        platform_io=Observation(data,meta,volatile,plain if "page_trace" in report else None)
+        platform_io=Observation(data,meta,volatile,plain if "page_trace" in report else None, startup=startup)
         stops.update(platform_io.sites)
     if display:
         stops.update({k:vc[k] for k in scanout.VISIT})
@@ -415,6 +418,8 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
         root_follow.verify(folder,report,read,snapshot,data,meta,cpu,timers,symbols,buf,base)
     if platform_io:
         check(report["platform_io"]==platform_io.result(stages),"platform runtime drift")
+        if startup:
+            check(report["startup_trace"] == platform_io.startup.report(stages), "startup replay drift")
     if profile:
         if platform_io and platform_io.mapping:
             check(report["page_trace"]==platform_io.mapping.report(), "page trace drift")

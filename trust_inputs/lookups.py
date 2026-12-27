@@ -17,6 +17,8 @@ from .page_geometry import TRACE
 
 LAB = historical.ROOT.parent/"m1-work"
 CAPTURE = historical.ROOT/"chain/test-6_b7wuta"
+STARTUP_CAPTURE = historical.ROOT/"chain/test-ljj0hj6t"
+STARTUP_TRACE = "83b722d4aad7205d297c409075c80b93de83fcb047deeb6e6c17f8370c283fd2"
 COMPANION = LAB/"restore-inputs-jMztvhRm"/Path(inventory.COMPANION).name
 
 
@@ -49,7 +51,8 @@ def restore_rows(samples, resolved, mac, cache):
     return result
 
 
-def review():
+def review(*, startup=False):
+    capture, trace = (STARTUP_CAPTURE, STARTUP_TRACE) if startup else (CAPTURE, TRACE)
     # verify_advance imports the existing producer's source reference.
     check((historical.ROOT/"adt/out/unixnu-root").is_file(), "saved ADT checkout required")
     sys.path.insert(0, str(historical.ROOT/"adt"))
@@ -57,20 +60,20 @@ def review():
 
     explain()
     cache, _ = restore_code.cache(read(COMPANION, 23323, inventory.COMPANION_SHA))
-    doc = json.loads(read(CAPTURE/"result.json", 1 << 20, TRACE))
+    doc = json.loads(read(capture/"result.json", 1 << 20, trace))
     follow = doc["root_follow"]
     samples = follow["samples"]
     stages = follow["stages"]
     check(doc["kernel_sha256"] == prelink.COMPRESSED[0] and doc["guest_ram_bytes"] == 4 << 30 and
           doc["physical_handoff"] == "HOLD" and follow["stop"] == "_panic", "scope")
-    controls(CAPTURE, TRACE)
+    controls(capture, trace)
     data, _, _ = historical.image(historical.DEFAULT_KERNEL)
     member = historical.Mach(data, historical.Mach(data, 0, 12).files[historical.KERNEL][1], 2)
     names = historical.named(member, set(trust_trace.NAMES) | {"_panic"})
     probe = trust_trace.Probe(data, {"image_base": hex(historical.LINK)}, names)
 
     def raw(name):
-        return read(CAPTURE/name, 8 << 20, doc["files"][name])
+        return read(capture/name, 8 << 20, doc["files"][name])
 
     watch = {}
     seen = []
@@ -97,7 +100,7 @@ def review():
     mac = first_user.mac_results(seen[:seen.index("tc_mac_01_ret")+1], samples)
     resolved = identity.observe(raw, data, historical.LINK)
     result = restore_rows(samples, resolved, mac, cache)
-    return dict(trace_sha256=TRACE, original_rtsc_sha256=inventory.COMPANION_SHA,
+    return dict(trace_sha256=trace, original_rtsc_sha256=inventory.COMPANION_SHA,
                 replayed_snapshots=len(seen), results=result, query_return_name="KERN_NOT_FOUND",
                 selector_3_meaning_verified=False, guest_membership_established=False,
                 physical_handoff="HOLD", guest_started=False)

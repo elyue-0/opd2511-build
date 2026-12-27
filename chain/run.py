@@ -111,6 +111,7 @@ def test(opt):
               "RAMDisk requires APFS and interrupt observation on the 4 GiB guest")
     check(not opt.init_trace or (opt.md_trace and opt.ram_origin in ("resolute","macos","restore")),
           "init observation requires --md-trace with a reviewed mountable input")
+    check(not opt.startup_trace or opt.trust_trace, 'startup trace requires trust trace')
     if opt.trust_trace:
         from platform_lab import vfs
         check(opt.init_trace and origin=="restore" and opt.sha256==vfs.COMPRESSION,
@@ -322,7 +323,8 @@ def test(opt):
                             if opt.volatile_platform or opt.platform_trace:
                                 from platform_lab.runtime import Observation
                                 io=Observation(raw,meta,opt.volatile_platform,
-                                               opt.no_contiguous_hint if opt.page_trace else None)
+                                               opt.no_contiguous_hint if opt.page_trace else None,
+                                               startup=opt.startup_trace)
                             monitor=scanout.Monitor(raw,meta,fb,profile,io) if opt.scanout else None
                             if opt.cpu_trace:
                                 from offline.cpu_contract.trace import CpuTrace
@@ -335,6 +337,8 @@ def test(opt):
                                 proof["cpu_trace"]=monitor.cpu.result(late["stages"])
                             if io:
                                 proof["platform_io"]=io.result(late["stages"])
+                                if io.startup:
+                                    proof["startup_trace"]=io.startup.report(late["stages"])
                                 if io.mapping:
                                     proof["page_trace"]=io.mapping.report()
                             if profile:
@@ -411,6 +415,7 @@ if __name__=="__main__":
     cli.add_argument("--fileset",action="store_true",help="validate the paired KC and include --advance")
     cli.add_argument("--platform-trace", action="store_true", help="trace early IOKit options service on a control run")
     cli.add_argument("--volatile-platform", action="store_true", help="ArmVirt CHRP bank in RAM and explicit two-cell bus ranges")
+    cli.add_argument("--startup-trace", action="store_true", help="observe original Kdebug and DT lookup calls during recovery startup")
     cli.add_argument("--trust-trace", action="store_true", help="record XNU cache counts and PID 1 signature calls in ArmVirt")
     cli.add_argument("--init-trace", action="store_true", help="follow the kernel through its initial launchd lookup")
     cli.add_argument("--md-trace", action="store_true", help="observe the actual md0 selection and first mount return")

@@ -1,5 +1,7 @@
 # Image4 evidence for the 26C5035r ArmVirt failure
 
+The [later startup observation](../platform_lab/STARTUP.md) ties the missing DT property directly to both exec denials in one session.
+
 The two guest traces reached the trust runtime with both AMFI and AppleImage4
 interface pointers populated. The next recorded line reports a zero-length
 external trust-cache segment. In both runs the live device tree lists only

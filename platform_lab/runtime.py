@@ -18,11 +18,16 @@ ORDER = ["options_create", "options_start", "options_format", "chrp_image", "chr
 
 
 class Observation:
-    def __init__(self, data, meta, enabled, plain=None):
+    def __init__(self, data, meta, enabled, plain=None, *, startup=False):
         import advance
         self.enabled = enabled
         self.base = int(meta["image_base"], 16)
         names = (*METHODS.values(), GLOBAL)
+        self.startup = None
+        if startup:
+            from .startup_trace import Startup, NAMES
+            check(plain is True and enabled, 'unexpected startup observer')
+            names += NAMES
         symbols = advance._load_symbols(data, header=meta["kernel_header_offset"], extra=names)
         check(all(n in symbols for n in names), "platform symbol coverage")
         self.global_va = symbols[GLOBAL]
@@ -34,8 +39,17 @@ class Observation:
             from .mapping import Mapping
             self.mapping = Mapping(data, meta, plain)
             self.sites.update(self.mapping.sites)
+        if startup:
+            self.startup = Startup(data,meta,symbols)
+            check(not set(self.startup.sites.values()).intersection(self.sites.values()), 'startup collision')
+            self.sites.update(self.startup.sites)
 
     def check_stop(self, stage, regs, hmp, memory):
+        if self.startup:
+            self.startup.stop(stage,regs,hmp,memory)
+            self.sites.update(self.startup.sites)
+            if stage in self.startup.sites:
+                return
         if stage in ("_ConfigureIOKit", "options_create", "options_start", "options_start_ret", "_panic", "_bsd_init"):
             addr = int.from_bytes(memory.read(self.global_va, 8, "platform.options"), "little")
             self.service[stage] = addr
@@ -68,6 +82,8 @@ class Observation:
             check(self.image_sha == BANK_SHA, "CHRP image differs from initial ADT")
 
     def add_return(self, stage, watch):
+        if self.startup:
+            self.startup.arm(stage,watch)
         if self.mapping and stage == "_arm_vm_prot_finalize":
             pc = self.sites["vm_finalize_ret"]
             check(pc not in watch, "finalization return conflict")

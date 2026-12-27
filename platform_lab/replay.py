@@ -27,6 +27,9 @@ def profiles(report):
 
 def sequence(report, stages, late, plain):
     path = ["_img4_interface_register", "_amfi_interface_register", "_trust_cache_runtime_init"]
+    if "startup_trace" in report:
+        from .startup_trace import selected
+        stages = selected(stages)
     if "page_trace" in report:
         path += ["_arm_vm_prot_finalize"]
     if plain:

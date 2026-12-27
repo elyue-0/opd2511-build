@@ -260,7 +260,11 @@ def _product(report, mode):
     return row, row[MACH + ('.noctf' if mode == 'noctf' else '')]
 
 
-def _receipt(report, revision):
+def _cold_record(row, mode):
+    return row['prelink_cold_start' if mode == 'noctf' else 'cold_start']
+
+
+def _receipt(report, revision, *, cold_stacks=False):
     """Necessary provenance only. No receipt alone can yield a positive result."""
     need(re.fullmatch('[a-f0-9]{40}', revision) and report['revision'] == revision, 'revision mismatch')
     need(report['status'] == 'PASS' and report.get('scope') == 'ENFORCED_NATIVE_LINKS_ONLY' and
@@ -272,9 +276,15 @@ def _receipt(report, revision):
     need(report['probes']['meets_probe_contract'] is True and
          report['cold']['actions'] == 1086 and report['cold']['action_sha256'] == ACTIONS,
          'missing native tool or cold compile evidence')
+    need(type(cold_stacks) is bool and cold_stacks == ('cold_stacks' in report), 'wrong cold entry profile')
+    source = native.AFTER
+    if cold_stacks:
+        from build_replay.enforced import stacks
+        need(report['cold_stacks'] == stacks.PROFILE, 'cold source receipt mismatch')
+        source = stacks.TREE
     record = report['policy_restore']
     need(record['stage'] == 'OBJECTS_VERIFIED' and record['status'] == 'HOLD' and
-         record['source_sha256'] == native.AFTER and record['base_sha256'] == native.BEFORE and
+         record['source_sha256'] == source and record['base_sha256'] == native.BEFORE and
          record['headers_sha256'] == native.HEADERS and record['apple'] == native.d.APPLE and
          record['objects'] == record['invalidated'] == 1086 and record['groups'] == 8 and
          record['user_space_authorized'] is False and record['physical_handoff'] == 'HOLD' and
@@ -285,6 +295,15 @@ def _receipt(report, revision):
                  [record['object_manifest_sha256'], *objects.values()]), 'policy object record')
     for mode in ROLES:
         row, product = _product(report, mode)
+        if cold_stacks:
+            cold = _cold_record(row, mode)
+            need(set(cold) == {'bytes', 'relocations', 'text_sha256', 'linked_sha256', 'runtime_checked'}
+                 and type(cold['bytes']) is int and cold['bytes'] == 1052 and type(cold['relocations']) is int
+                 and cold['relocations'] == 20 and cold['text_sha256'] == stacks.cold.STAGED_SHA
+                 and cold['runtime_checked'] is False and re.fullmatch('[a-f0-9]{64}', cold['linked_sha256']),
+                 'unverified cold range ' + mode)
+        else:
+            need('cold_start' not in row and 'prelink_cold_start' not in row, 'unexpected cold range')
         evidence = row['prelink_static' if mode == 'noctf' else 'static']
         need(row['objects_sha256'] == record['object_manifest_sha256'] and
              row['status'] == 'PASS' and row['build_rc'] == 0 and row['policy']['runtime_checked'] is False and
@@ -295,20 +314,26 @@ def _receipt(report, revision):
              re.fullmatch('[a-f0-9]{64}', product['sha256']), 'product receipt mismatch ' + mode)
 
 
-def bundle(paths, report_path, revision, *, report_sha256=None):
+def bundle(paths, report_path, revision, *, report_sha256=None, cold_stacks=False):
     """Require all three plaintext products, the native build JSON and an independent revision."""
     need(set(paths) == set(ROLES), 'expected collection, standalone and pre-CTF paths')
     if report_sha256 is not None:
         need(re.fullmatch('[a-f0-9]{64}', report_sha256), 'invalid pinned receipt digest')
     raw = checked(Path(report_path), report_sha256)
     report = json.loads(raw)
-    _receipt(report, revision)
+    _receipt(report, revision, cold_stacks=cold_stacks)
     images = {}
     for mode in ROLES:
         row, product = _product(report, mode)
         item = audit(paths[mode], expected_sha256=product['sha256'], mode=mode)
         need(item['bytes'] == product['bytes'] and item['initial_values'] == row['policy']['initial_values'],
              'image/receipt mismatch ' + mode)
+        if cold_stacks:
+            from bootstrap_trace.linked_stacks import audit as cold_audit
+            data = _read(Path(paths[mode]))
+            need(digest(data) == product['sha256'], 'cold image drift')
+            item['cold_start'] = cold_audit(data)
+            need(item['cold_start'] == _cold_record(row, mode), 'cold image/receipt mismatch ' + mode)
         images[mode] = item
     relationships = compare(images)
     static_match = all(relationships.values()) and all(image['static_match'] for image in images.values())
@@ -320,6 +345,7 @@ def bundle(paths, report_path, revision, *, report_sha256=None):
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--cold-stacks', action='store_true', help='require the delayed cold entry on all products')
     cli.add_argument('--historical', action='store_true', help='recheck frozen rejection controls')
     cli.add_argument('--lab', type=Path, default=LAB)
     cli.add_argument('--archive', type=Path, default=ARCHIVE)
@@ -331,7 +357,7 @@ def main():
     paths = {key: getattr(args, key) for key in ROLES}
     native_args = [*paths.values(), args.report, args.revision]
     if args.historical:
-        if any(native_args) or args.report_sha256 is not None:
+        if any(native_args) or args.report_sha256 is not None or args.cold_stacks:
             cli.error('choose either frozen controls or native inputs')
     elif not all(native_args):
         cli.error('provide --collection --standalone --noctf --report --revision')
@@ -339,7 +365,8 @@ def main():
         if args.historical:
             result = historical(args.lab, args.archive)
         else:
-            result = bundle(paths, args.report, args.revision, report_sha256=args.report_sha256)
+            result = bundle(paths, args.report, args.revision, report_sha256=args.report_sha256,
+                            cold_stacks=args.cold_stacks)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, IndexError, struct.error, BadZipFile) as error:
         print(json.dumps(dict(status='HOLD', error=str(error), user_space_authorized=False,
                               physical_handoff='HOLD'), sort_keys=True))

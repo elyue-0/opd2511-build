@@ -100,12 +100,12 @@ The standalone invocation from a directory containing the 36 files in runtime.sh
 python3 -B -m build_replay.intake.portable --bundle "$bundle" --evidence "$evidence"
 ~~~
 
-To prepare the 36 files from a trusted integrated source snapshot, use an empty destination and the separately verified runtime.sha256 manifest. In Bash the following example checks source and destination digests. The manifest has SHA-256 1f4338036bddd0a34c584efcac2fb635e92529e5821292c11eb36edc18b2daf3 for this specific verifier revision.
+To prepare the 36 files from a trusted integrated source snapshot, use an empty destination and the separately verified runtime.sha256 manifest. In Bash the following example checks source and destination digests. The manifest has SHA-256 cf7eaab90da2aae8babdf763c5c4fb8a6ab8ba48b6a7b05e6605bfae54dfa562 for this specific verifier revision.
 
 ~~~bash
 set -euo pipefail
 manifest=$PWD/build_replay/intake/runtime.sha256
-printf '%s  %s\n' 1f4338036bddd0a34c584efcac2fb635e92529e5821292c11eb36edc18b2daf3 "$manifest" | sha256sum -c -
+printf '%s  %s\n' cf7eaab90da2aae8babdf763c5c4fb8a6ab8ba48b6a7b05e6605bfae54dfa562 "$manifest" | sha256sum -c -
 sha256sum --quiet --strict -c "$manifest"
 stage=$(mktemp -d)
 cut -c67- "$manifest" | tar -cf - --verbatim-files-from -T - | tar -xf - -C "$stage"
@@ -122,3 +122,7 @@ The original provenance gates remain in force. Portable replay additionally comp
 ~~~sh
 python3 -B -m unittest -v build_replay.intake.test_portable
 ~~~
+
+## Strict delayed-stack products
+
+Use --cold-stacks with both build_replay.intake and policy_restore.final_image when checking that explicit source profile in a complete checkout. The default commands continue to reject it. The new mode requires the specific changed source inventory, the three cold-range records and all existing policy and link checks. Only the separate local plaintext verifier can compare the actual instructions and symbol references with those records. The 36-file portable replay remains specific to the original frozen job. It does not import the new profile or accept its artifacts.

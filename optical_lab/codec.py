@@ -6,7 +6,7 @@ from . import synthetic as sim
 from .reader import Exposure, quantize, require, sequence
 
 
-def camera_frame(av, tile, idx):
+def camera_frame(av, tile, idx, *, row_at=None):
     """Limited-range synthetic YUV420P. One 336px square inside a neutral surround."""
     frame = av.VideoFrame(384, 384, "yuv420p")
     frame.pts, frame.time_base = idx, Fraction(1, 30)
@@ -19,8 +19,8 @@ def camera_frame(av, tile, idx):
     for y in range(12*size):
         start = (y0+y)*yplane.line_size+x0
         ramp = y//28-6
-        row = tile[y//size]
-        values = [(224 if cell else 139) + ramp + (-4 if i < 6 else 4)
+        row = tile[y//size] if row_at is None else row_at(y)
+        values = [round(139 + 85*cell) + ramp + (-4 if i < 6 else 4)
                   for i,cell in enumerate(row)]
         ybuffer[start:start+12*size] = b"".join(bytes([value])*size for value in values)
     yplane.update(ybuffer)
@@ -29,7 +29,7 @@ def camera_frame(av, tile, idx):
     return frame
 
 
-def read(frame):
+def read(frame,decode=quantize):
     require(frame.width == frame.height == 384 and frame.format.name == "yuv420p" and
             frame.color_range == frame.colorspace == 1 and not frame.is_corrupt,
             "synthetic stream format")
@@ -52,11 +52,11 @@ def read(frame):
                 # Nearest stored pixel centers for offsets -1/8, 0, 1/8.
                 samples = [round((.5+p)*sim.PITCH-.5) for p in sim.POINTS]
                 blocks.append([measure(x0+i, y0+j) for j in samples for i in samples])
-        rails.append(quantize(blocks, side))
+        rails.append(decode(blocks, side))
     return tuple(rails)
 
 
-def experiment(run, crf=28):
+def _transfer(count, crf, make_frame):
     import av
     enc = av.CodecContext.create("libx265", "w")
     dec = av.CodecContext.create("hevc", "r")
@@ -67,20 +67,22 @@ def experiment(run, crf=28):
     enc.thread_count = dec.thread_count = 1
     enc.options = {"preset":"ultrafast", "crf":str(crf),
                    "x265-params":"pools=none:frame-threads=1:log-level=error:repeat-headers=1:bframes=0:keyint=30"}
-    stream = []
-    def receive(frames):
-        for frame in frames:
-            i = len(stream)
-            require(frame.pts == i, "missing or reordered PTS")
-            pair = read(frame)
-            require(pair == sim.exact(run[i//12]), "undetected HEVC change")
-            stream.append(Exposure(i,i*1000000//30,*pair))
-    for i in range(120):
-        for packet in enc.encode(camera_frame(av, run[i//12], i)):
-            receive(dec.decode(packet))
+    for i in range(count):
+        for packet in enc.encode(make_frame(av,i)):
+            yield from dec.decode(packet)
     for packet in enc.encode():
-        receive(dec.decode(packet))
-    receive(dec.decode(None))
+        yield from dec.decode(packet)
+    yield from dec.decode(None)
+
+
+def experiment(run, crf=28):
+    import av
+    stream = []
+    for i,frame in enumerate(_transfer(120,crf,lambda av,i: camera_frame(av,run[i//12],i))):
+        require(frame.pts == i, "missing or reordered PTS")
+        pair = read(frame)
+        require(pair == sim.exact(run[i//12]), "undetected HEVC change")
+        stream.append(Exposure(i,i*1000000//30,*pair))
     require(len(stream) == 120, "truncated synthetic stream")
     return dict(status="SYNTHETIC_EXPERIMENT_ONLY", pyav=av.__version__, codec="HEVC", crf=crf,
                 real_capture_used=False, physical_handoff="HOLD", decoded=len(stream),

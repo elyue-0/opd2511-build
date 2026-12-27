@@ -2,6 +2,7 @@
 from itertools import product
 from dataclasses import replace
 import unittest
+import importlib.util
 
 from . import compact, reader, rolling, synthetic as sim
 
@@ -80,6 +81,22 @@ class Compact(unittest.TestCase):
                             pair()
                     elif model.name != "strong defocus":
                         self.assertEqual(pair(),compact.exact(tile))
+
+    @unittest.skipUnless(importlib.util.find_spec("av"), "optional PyAV")
+    def test_joint_rolling_and_compression(self):
+        from . import combined
+        for run in (1,2):
+            for offset in (0,15):
+                result = combined.profile(self.tiles[run],True,400,offset)
+                self.assertEqual(result["frames"],24)
+                self.assertEqual(result["direct"]["complete"],offset == 15)
+                for method in ("direct","hevc"):
+                    row = result[method]
+                    self.assertEqual(row["read"]+sum(row["rejected"].values()),24)
+                    self.assertEqual(len(row["dispersion"]),row["rejected"].get("sample dispersion",0))
+                    self.assertTrue(all(p["fraction"] > .30 for p in row["dispersion"]))
+                    if row["dispersion"] or offset == 0:
+                        self.assertFalse(row["complete"])
 
     def test_all_phases(self):
         rows = rolling.experiment(self.tiles,compact.profile)

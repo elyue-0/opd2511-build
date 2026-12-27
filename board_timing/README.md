@@ -54,3 +54,22 @@ On this configuration the continuous-hardware-clock flag is zero. The continuous
 Eight cases cover both frequencies on the board projection, a second projection with nonzero synthetic offsets and an explicit zero flag, each archived ADT, and a copy of each archived ADT with unchanged rates widened to 64 bits. The last controls place timebase, bus and CPU clock values at byte offsets 9644, 9724 and 9804 with strict alignment checks enabled. The TCG counter samples vary between runs. The test image and exact arithmetic can be checked independently.
 
 The freestanding fixture uses a relocated commpage with the MMU off, test offsets, a custom exception frame and one CPU. It does not execute XNU thread dispatch, a signed libsystem, PID 1 or sleep transitions. A direct EL0 counter read would still see the original hardware frequency. The timebase conversion is established only for these source-level wrappers. Keep physical handoff on **HOLD**.
+
+## Full cold clock observation
+
+`board_timing.cold_inputs` uses the unchanged, unstripped strict standalone link in single-core QEMU TCG. It starts at the physical XNU entry with a virtual boot_args structure, a copy of the pinned ArmVirt ADT, 34 GiB of sparse guest RAM and CNTFRQ_EL0 set to 19.2 MHz. There is no EFI, disk, network, host device assignment or guest user process. No function is called separately. The same cold code constructs the bootstrap mappings, enters arm_init and performs the early calls.
+
+The control has a 24 MHz bus and a 1 GHz CPU. The optional case removes those two ADT properties. Bootstrap and final page-table registers, the early call sites, all 200 clock bytes, two scale factors and the first DRAM page are checked at the corresponding stops. The archived virtual dram-base property starts at byte 548 and dram-size at 592. These are deliberately kept at their existing alignments.
+
+The two captures for run 52161155235 reach the same arm_vm_init return address. With the two properties absent the old bus-to-decrementer ratio reads 1/0 at all three stops. The checker marks this observation with `denominator_valid=false`. A successful replay means that the error was reproduced. The original samples in armvirt-inputs-delayed-0524 remain unchanged. An initial report labeled the load base as the entry. The corrected reports store both fields and match the separately recorded first PC.
+
+For a fresh capture on WSL use a new directory and supply independently pinned kernel and receipt paths, both SHA-256 values and the build revision. Use the combined profile switch only for the corresponding link. An existing capture can instead be checked by replacing `--capture` with `--expected-sha256` and the archived digest of record.json. The 512 MiB host memory cap is required for capture.
+
+~~~sh
+systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
+  -p UMask=0077 --working-directory="$PWD" -- python3 -B -m board_timing.cold_inputs \
+  "$RUN_FOLDER" --capture --case optional --kernel "$STANDALONE" --sha256 "$KERNEL_SHA" \
+  --report "$RECEIPT" --report-sha256 "$RECEIPT_SHA" --revision "$REV"
+OPD_CLOCK_RUNS="$OBSERVATIONS" OPD_DELAYED_KERNEL="$STANDALONE" \
+  python3 -B -Werror -m unittest -v board_timing.test_cold_inputs
+~~~

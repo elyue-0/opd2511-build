@@ -1,4 +1,4 @@
-"""Lab-only inspection for the strict 26C5035r two-root fileset. Never change guest pointers."""
+"""Lab-only inspection for the pinned 26C5035r filesets. Never change guest pointers."""
 import json
 import struct
 from adt import LINK, WINDOW, BLOCK, digest, check
@@ -7,6 +7,16 @@ from kernel_audit import _boot_tcr, audit_kernel
 BUNDLES = {"com.apple.security.AppleImage4","com.apple.driver.AppleMobileFileIntegrity",
            "com.apple.iokit.CoreAnalyticsFamily","com.apple.iokit.IOCryptoAcceleratorFamily",
            "com.apple.kec.corecrypto","com.apple.kext.CoreTrust","com.apple.security.Image4"}
+STORAGE = {"com.apple.filesystems.apfs", "com.apple.iokit.IOStorageFamily",
+           "com.apple.driver.AppleEffaceableStorage"}
+STORAGE_SHA = "d9adefc68a57694fb44e8f86d4ab80947b3b26199ca0d93e5689945fcfff2d04"
+STORAGE_INPUTS = {
+    STORAGE_SHA: ("3986b1308c3f79f3be26ca8582b0632a0b4b11ed0c03de784e02432c4d1efcdf",
+                  "7520d451c94a0e16ddf5382e87fa5a146e0f8069"),
+    "78d1b44e5ee750c3842ca9808468bf0f6ed487576a33b324f19b1c339f656c29":
+        ("17e4266d0fde2414db3f6cbe049fa1d4ad83cf7763cac1ccb9f931e3917c9fb2",
+         "8ae7f35cf5b0754d7cc13f57c0aa614e3c6f4971"),
+}
 STOCK = "d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9"
 
 
@@ -62,7 +72,16 @@ def audit_collection(path, data):
             pcs.append(entry(p,n))
         elif c==0x80000034:
             fixups.append(read("II",p+8))
-    check(set(members)==BUNDLES|{"com.apple.kernel"} and set(record["closure"])==BUNDLES|
+    bundles = BUNDLES
+    if record["candidate_sha256"] in STORAGE_INPUTS:
+        check(summary["roots"] == ["com.apple.security.AppleImage4", "com.apple.driver.AppleMobileFileIntegrity",
+                                    "com.apple.filesystems.apfs", "com.apple.iokit.IOStorageFamily"] and
+              summary["root_count"] == 4 and (summary["native_sha256"], summary["revision"]) ==
+              STORAGE_INPUTS[record["candidate_sha256"]] and
+              record["personalities_dropped"] == ["com.apple.iokit.CoreAnalyticsFamily", "com.apple.security.Image4"],
+              "unreviewed storage profile")
+        bundles = BUNDLES | STORAGE
+    check(set(members)==bundles|{"com.apple.kernel"} and set(record["closure"])==bundles|
           {"com.apple.kpi."+n for n in ("bsd","dsep","iokit","libkern","mach","private","unsupported")},
           "unexpected collection members")
     check(len(data)<WINDOW-BLOCK and rows[0][0]==0 and rows[0][3]==b"__TEXT","outer header")

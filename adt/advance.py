@@ -55,10 +55,10 @@ def load_symbols(data):
         runner.STOPS = saved
 
 
-def bind(data, meta, fixture, out, info, cntfrq, *, command=CMDLINE):
+def bind(data, meta, fixture, out, info, cntfrq, *, command=CMDLINE, volatile=False, method_source=None):
     """Prepare the command line before firmware or the direct loader reads the image."""
     check(not fixture and info["options"] == options(info["options"]), "expected icount standalone")
-    pa, args, buf, tree = adt.bind(data, meta, False, out, info, cntfrq)
+    pa, args, buf, tree = adt.bind(data, meta, False, out, info, cntfrq, volatile=volatile, method_source=method_source)
     offset = args - pa
     # pexpert/pexpert/arm64/boot.h: CommandLine[1024] follows deviceTreeLength.
     check(not any(buf[offset+0x28:offset+0x58]) and not any(buf[offset+0x6c:offset+0x46c]),
@@ -153,7 +153,13 @@ def panic_args(regs, memory):
     """Decode only known Darwin ARM64 stack varargs, before the panic prologue."""
     fmt = memory.cstr(regs["x0"], "format")
     record = {"format": fmt}
-    if fmt.endswith(" @%s:%d") and "%" not in fmt[:-7]:
+    if fmt == "%s":
+        ptr, = struct.unpack("<Q", memory.read(regs["sp"], 8, "varargs"))
+        text = memory.cstr(ptr, "panic_message")
+        check(0 < len(text) < 256 and all(c.isprintable() or c in "\n\t" for c in text),
+              "unexpected panic string")
+        record.update(text=text, message_ptr=hex(ptr))
+    elif fmt.endswith(" @%s:%d") and "%" not in fmt[:-7]:
         src, line = struct.unpack("<QQ", memory.read(regs["sp"], 16, "varargs"))
         name = memory.cstr(src, "file")
         check(name and 0 < line < (1 << 31), "invalid source location")
@@ -188,7 +194,9 @@ def observe(g, q, out, symbols, buf, base, stage, late, monitor=None):
         check(decode_bl(pc, memory.read(pc-4, 4, "caller")) == symbols["_arm_vm_init"],
               "return address is not after BL arm_vm_init")
         check(logs["kdebug"] == "EARLY_RECORDS", "missing early records")
-    if stage in ("_trust_cache_runtime_init", "_panic"):
+    if stage == "_bsd_init":
+        memory.read(regs["x30"]-4, 4, "caller")
+    if stage in ("_trust_cache_runtime_init", "_panic", "_bsd_init"):
         values = {}
         for key in ("_img4if", "_amfi"):
             values[key] = hex(int.from_bytes(memory.read(symbols[key], 8, key), "little"))
@@ -204,7 +212,15 @@ def observe(g, q, out, symbols, buf, base, stage, late, monitor=None):
         lr = regs["x30"]
         raw = memory.read(lr-4, 4, "caller")
         late["panic"]["caller"] = hex(lr-4)
-        if raw[3] >> 2 == 0x25:
+        if (monitor and monitor.platform_io and monitor.platform_io.enabled and
+                late["panic"]["format"] == "%s"):
+            # The return PC can belong to an out-of-line caller. Report the
+            # immediate branch destination separately from the actual panic PC.
+            dst = decode_bl(lr, raw)
+            check(raw == buf[lr-4-base:lr-base] and base <= dst < base+len(buf) and
+                  dst != pc, "unexpected panic link record")
+            late["panic"].update(direct_bl=False, branch_destination=hex(dst))
+        elif raw[3] >> 2 == 0x25:
             check(decode_bl(lr, raw) == pc, "panic BL target mismatch")
             late["panic"]["direct_bl"] = True
     if stage.startswith("sync_"):
@@ -212,7 +228,7 @@ def observe(g, q, out, symbols, buf, base, stage, late, monitor=None):
         fault["instruction"] = memory.read(int(fault["ELR_EL1"], 16), 4, "fault").hex()
         late["fault"] = fault
     if monitor is not None:
-        monitor.inspect(stage,memory)
+        monitor.inspect(stage,memory,regs)
     emit(out/(stage+"-translations.json"), dict(root=hex(memory.root), reads=memory.reads))
     late["stages"].append(stage)
     return regs
@@ -243,6 +259,10 @@ def advance(g, q, out, report, symbols, pa, base, args, buf, tree, *, command=CM
                 monitor.record_stops(stage,watch)
             del watch[g.read("pc")]
             regs = observe(g, q, out, symbols, buf, base, stage, late, monitor)
+            if monitor is not None and getattr(monitor,"cpu",None):
+                monitor.cpu.add_return(stage,watch)
+            if monitor is not None and monitor.platform_io:
+                monitor.platform_io.add_return(stage,watch)
             # A handled translation fault can be part of normal VM demand paging.
             # Record the first vector and require a hardware stop after the
             # exact faulting store. No change to registers, memory or PC.

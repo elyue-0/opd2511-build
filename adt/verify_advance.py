@@ -27,11 +27,12 @@ class Saved:
 
     def __init__(self, records, regs):
         self.items = records["reads"]
-        root = regs["TTBR1_EL1"] & PA_MASK & -PAGE
+        root = self.root = regs["TTBR1_EL1"] & PA_MASK & -PAGE
         tcr = regs["TCR_EL1"]
         check(root == int(records["root"], 16) and
               (tcr >> 30 & 3, tcr >> 16 & 63, tcr >> 59 & 1) == (2, 25, 0), "TTBR1 format")
         descriptors = {}
+        physical = {}
         for key, item in self.items.items():
             data = bytes.fromhex(item["raw"])
             check(0 < len(data) <= 16384 and digest(data) == item["sha256"], "read drift "+key)
@@ -49,6 +50,14 @@ class Saved:
                 pa = probe.translate(root, va, fetch)
                 check(next(path, None) is None and va == int(part["va"], 16) and
                       pa == int(part["pa"], 16) and count == part["size"] > 0, "page drift "+key)
+                # Compare overlapping bytes even across distinct virtual aliases.
+                lo = pa % PAGE
+                raw = data[len(data)-left:len(data)-left+count]
+                ranges = physical.setdefault(pa-lo, [])
+                for at, saved in ranges:
+                    a, b = max(at,lo), min(at+len(saved),lo+count)
+                    check(a >= b or raw[a-lo:b-lo] == saved[a-at:b-at], "inconsistent physical reads")
+                ranges.append((lo,raw))
                 left -= count
                 va += count
             check(not left, "short record")
@@ -125,12 +134,14 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
         return regs
 
     report, late, meta = read("result"), read("advance"), read("audit")
-    check(report["uefi_used"] is firmware_verified and report["status"]=="HOLD",
+    from platform_lab import replay, vfs
+    method, plain, terminal, outcome = replay.profiles(report)
+    check(report["uefi_used"] is firmware_verified and report["status"]==outcome,
           "wrong replay route or top-level status")
     check(report["advance"] == late and not report["boot_demonstrated"] and
           report["physical_handoff"] == "HOLD" and not report["synthetic_fixture"], "wrong scope")
-    check(late["status"] == "HOLD" and late["stop"] == "_panic" and "error" not in late and
-          late["physical_handoff"] == "HOLD" and not late["boot_demonstrated"], "not a complete panic capture")
+    check(late["status"] == outcome and late["stop"] == terminal and "error" not in late and
+          late["physical_handoff"] == "HOLD" and not late["boot_demonstrated"], "incomplete stop capture")
     names = {p.name for p in folder.iterdir() if p.is_file() and p.name != "result.json"}
     check(set(report["files"]) == names, "incomplete evidence list")
     for name in names:
@@ -169,7 +180,7 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     if display:
         check(firmware_verified,"display requires firmware evidence")
         from chain import scanout, timebase
-        command=timebase.command(scanout.COMMAND,profile)
+        command=timebase.command(scanout.COMMAND,profile,plain,apfs=vfs.command_requested(report))
         fb=scanout.verify_input(folder,blob,layout,(folder/"serial.log").read_text(errors="replace"),command)
         if profile:
             watching="driver-watch.json" in names
@@ -211,18 +222,40 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
           int(late["prior_ttbr1"], 16) == start["TTBR1_EL1"], "arm_vm_init call")
     stages = late["stages"]
     check(len(stages)==len(set(stages)) and stages[0]=="vm_return" and
-          not {"_amfi_interface_register","_bsd_init"}.intersection(stages),"stage sequence")
+          stages[-1] == terminal and ("_panic" in stages) == (not plain) and
+          ("_bsd_init" in stages) == plain and ("_amfi_interface_register" in stages) == method,
+          "stage sequence")
     stops=dict(symbols,vm_return=ret)
+    volatile = 'volatile_platform' in report
+    check(not volatile or 'platform_io' in report, 'missing platform observations')
+    cpu=None
+    if "cpu_trace" in report:
+        from offline.cpu_contract.trace import CpuTrace
+        check(plain,"unexpected ArmCpu trace")
+        cpu=CpuTrace(data,meta)
+        stops.update(cpu.sites)
+    platform_io=None
+    if "platform_io" in report:
+        from platform_lab.runtime import Observation
+        check(profile and fileset and firmware_verified, "unexpected IOKit observation")
+        platform_io=Observation(data,meta,volatile,plain if "page_trace" in report else None)
+        stops.update(platform_io.sites)
     if display:
         stops.update({k:vc[k] for k in scanout.VISIT})
     if profile:
-        check(tuple(k for k in stages if k in timebase.STAGES)==timebase.STAGES, "clock stage order")
+        labels=timebase.coverage(terminal)
+        check(tuple(k for k in stages if k in labels)==labels, "clock stage order")
+        matched={}
         if watching:
             timebase.validate_watch(timers,stages,read("driver-watch"))
             stops.update({k:timers[k] for k in timebase.WATCH})
     if fileset:
-        check(stages[-2:]==["_img4_interface_register","_panic"] and
-              "_trust_cache_runtime_init" not in stages,"unexpected KC stop")
+        if method:
+            check(watching, "missing driver watch")
+            replay.sequence(report,stages,late,plain)
+        else:
+            check(stages[-2:]==["_img4_interface_register","_panic"] and
+                  "_trust_cache_runtime_init" not in stages,"unexpected KC stop")
         check(("sync_sp0" in stages)==("after_store" in stages)==("fault" in late)==
               ("store_resumed" in late),"incomplete fault evidence")
         if "sync_sp0" in stages:
@@ -239,7 +272,11 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     for stage in stages:
         regs = snapshot(stage)
         memory = Saved(read(stage+"-translations"), regs)
-        if profile and stage in timebase.STAGES:
+        if plain and stage in timebase.WATCH:
+            pstate=re.search(r"\bPSTATE=([0-9a-fA-F]+)",(folder/(stage+".txt")).read_text())
+            check(pstate and regs["cpsr"]==int(pstate[1],16),"driver QMP PSTATE")
+            matched[stage]=timebase.sample(memory,timers,regs["cpsr"])
+        if profile and stage in labels:
             # Early clock-only captures predate the additional ArmCpu reads.
             present=["timer."+k in memory.items for k in timebase.DRIVER]
             detail=any(present)
@@ -248,6 +285,12 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
                 pstate=re.search(r"\bPSTATE=([0-9a-fA-F]+)",(folder/(stage+".txt")).read_text())
                 check(pstate and regs["cpsr"]==int(pstate[1],16),"QMP PSTATE at "+stage)
             samples[stage]=timebase.sample(memory,timers,regs["cpsr"] if detail else None)
+        if cpu:
+            cpu.check_stop(stage,regs,(folder/(stage+".txt")).read_text(),memory)
+            stops.update(cpu.sites)
+        if platform_io:
+            platform_io.check_stop(stage,regs,(folder/(stage+".txt")).read_text(),memory)
+            stops.update(platform_io.sites)
         pc = regs["pc"]
         check(pc == stops[stage] and
               memory.read(pc, 4, "pc") == buf[pc-base:pc-base+4], "PC "+stage)
@@ -256,11 +299,18 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
         logs = read(stage+"-ramlog")
         check(int(logs["pc"], 16) == pc, "wrong log PC")
         check_logs(folder, stage, logs, memory, symbols)
-        if stage in ("vm_return", "_panic"):
+        if stage in ("vm_return", "_panic", "_bsd_init"):
             lr = ret if stage == "vm_return" else regs["x30"]
             raw = memory.read(lr-4, 4, "caller")
-            check(raw == buf[lr-4-base:lr-base] and probe.decode_bl(lr, raw) ==
-                  symbols["_arm_vm_init" if stage == "vm_return" else "_panic"], "BL mismatch")
+            dst = probe.decode_bl(lr, raw)
+            check(raw == buf[lr-4-base:lr-base], "BL bytes changed")
+            if stage == "_panic" and volatile and not method:
+                # The immediate call is not a direct BL to _panic. Do not infer
+                # intervening control flow from the return address.
+                check((lr-4, dst) == (0xfffffff0095a48d0, 0xfffffff0095a864c) and
+                      dst != pc and base <= dst < base+len(buf), "unexpected panic caller")
+            else:
+                check(dst == symbols["_arm_vm_init" if stage == "vm_return" else stage], "BL mismatch")
         if stage == "vm_return":
             check(start["TTBR1_EL1"] != regs["TTBR1_EL1"] and logs["kdebug"] == "EARLY_RECORDS", "VM transition")
         if stage=="sync_sp0":
@@ -272,26 +322,50 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
                   all(regs[k]==resumed[k] for k in ("x0","x30")) and
                   bytes.fromhex(fault["instruction"])==memory.read(elr,4,"fault")==buf[elr-base:elr-base+4],
                   "fault mismatch")
-        if stage in ("_trust_cache_runtime_init", "_panic"):
+        if stage in ("_trust_cache_runtime_init", "_panic", "_bsd_init"):
             for key in ("_img4if", "_amfi"):
                 value=int.from_bytes(memory.read(symbols[key],8,key),"little")
                 check(hex(value)==late["interfaces"][stage][key],"interface read")
                 if fileset and key=="_img4if":
                     check(value==snapshot("_img4_interface_register")["x0"] and base<=value<base+len(buf),
                           "registered table mismatch")
+                elif method and key=="_amfi":
+                    replay.registered(snapshot,value,late,base,base+len(buf))
                 else:
                     check(value==0,"unexpected registration")
+        if method and stage == "_trust_cache_runtime_init":
+            replay.log_lines(logs,True)
+        if plain and stage in ("_trust_cache_runtime_init", "_bsd_init"):
+            scanout.verify_display(folder,fb,memory,vc,buf,base,stages,logs,fileset,checkpoint=stage!=terminal)
+            if stage==terminal:
+                replay.log_lines(logs,True)
         if stage == "_panic":
             if display:
                 scanout.verify_display(folder,fb,memory,vc,buf,base,stages,logs,fileset)
             negative_controls(read(stage+"-translations"), regs)
             panic = probe.panic_args(regs, memory)
-            for label in (("format","kind") if fileset else ("format","file")):
+            strings = ("format",) if volatile and not method else (("format","kind") if fileset else ("format","file"))
+            for label in strings:
                 item = memory.items[label]
                 offset = int(item["pages"][0]["va"], 16)-base
                 raw = bytes.fromhex(item["raw"])
-                check(0 <= offset <= len(buf)-len(raw) and buf[offset:offset+len(raw)] == raw, "string drift")
-            if fileset:
+                if method and label == "kind":
+                    # osfmk/kern/debug.c formats the runtime assertion in a
+                    # zero-initialized buffer. The format itself remains static.
+                    check(base+offset == 0xfffffff00c8c4328 and
+                          buf[offset:offset+256] == bytes(256) and
+                          raw == replay.ASSERTION.encode().ljust(256,b"\0"), "runtime assertion buffer")
+                else:
+                    check(0 <= offset <= len(buf)-len(raw) and buf[offset:offset+len(raw)] == raw, "string drift")
+            if method:
+                replay.log_lines(logs,True)
+                replay.assertion(panic,late,memory,regs,buf,base)
+            elif volatile:
+                check(panic == {"format": "%s", "message_ptr": hex(regs["sp"]+8),
+                                "text": "panic: non-sensical crypto hash method: "} and
+                      "abort_instruction" not in late, "unexpected volatile panic")
+                replay.log_lines(logs,False)
+            elif fileset:
                 check(panic["text"]=="Kernel data abort." and panic["esr"]==hex(regs["ESR_EL1"])=="0x96000004" and
                       panic["far"]=="0x0" and panic["x"][0]=="0x0","different data abort")
                 # Attribute the observed PC by the actual inner component VA.
@@ -324,13 +398,27 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
             else:
                 check(panic["format"]=="image4 interface not available @%s:%d" and
                       panic["file"]=="kern_trustcache.c","different standalone panic")
-            check(late["panic"]==dict(panic,caller=hex(lr-4),direct_bl=True) and
+            link = dict(caller=hex(lr-4),direct_bl=not volatile or method)
+            if volatile and not method:
+                link["branch_destination"] = hex(dst)
+            check(late["panic"]==dict(panic,**link) and
                   late["reason"]==panic["text"],"panic stack disagrees")
+    if cpu:
+        check(report["cpu_trace"]==cpu.result(stages),"ArmCpu trace drift")
+    if "root_follow" in report:
+        from platform_lab import root_follow
+        root_follow.verify(folder,report,read,snapshot,data,meta,cpu,timers,symbols,buf,base)
+    if platform_io:
+        check(report["platform_io"]==platform_io.result(stages),"platform runtime drift")
     if profile:
-        effective=timebase.validate(profile,samples)
+        if platform_io and platform_io.mapping:
+            check(report["page_trace"]==platform_io.mapping.report(), "page trace drift")
+        if plain:
+            check(matched==report["driver_samples"],"sampled driver state drift")
+        effective=timebase.validate(profile,samples,terminal)
         check(report["timer_samples"]==samples,"counter samples mismatch")
-        print("QEMU clock",profile,"CNTFRQ",layout["cntfrq"],"PE",effective,"timer irqs",samples["_panic"]["timer_irqs"])
-    print(folder.name, "QEMU evidence verified, HOLD:", late["reason"])
+        print("QEMU clock",profile,"CNTFRQ",layout["cntfrq"],"PE",effective,"timer irqs",samples[terminal]["timer_irqs"])
+    print(folder.name, "QEMU evidence verified", outcome, late.get("reason",terminal))
     return late
 
 

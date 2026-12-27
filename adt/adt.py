@@ -62,7 +62,7 @@ def platform(out, options=OPTIONS):
     return info
 
 
-def make_tree(info, cntfrq):
+def make_tree(info, cntfrq, *, volatile=False, method_source=None):
     check(0<cntfrq<1<<32 and info["apb_hz"]>0,"clock")
     u32=lambda n:struct.pack("<I",n)
     u64=lambda n:struct.pack("<Q",n)
@@ -73,16 +73,29 @@ def make_tree(info, cntfrq):
                      ("timebase-frequency",u32(cntfrq)),("bus-frequency",u32(info["apb_hz"])),
                      ("clock-frequency",u32(info["virtual_clock_hz"]))])
     intc=node("intc",[("compatible",b"arm,gic-v3\0"),("reg",struct.pack("<4Q",0,gs,rd-gd,rs))])
-    return node("device-tree",[("model",b"qemu-entry-fixture\0"),("compatible",b"linux,dummy-virt\0")],[
+    cells, bank, services = [], [], []
+    if volatile:
+        from platform_lab.volatile import qemu_inputs
+        bank, options_node = qemu_inputs(SCRIPTS.parent)
+        services = [options_node]
+        cells = [("#address-cells",u32(2)),("#size-cells",u32(2))]
+    if method_source is not None:
+        from platform_lab.source_method import extract
+        check(volatile, "algorithm input requires volatile platform")
+        bank = [*bank, extract(method_source)]
+    return node("device-tree",[("model",b"qemu-entry-fixture\0"),("compatible",b"linux,dummy-virt\0"),*cells],[
         node("chosen",[("random-seed",os.urandom(256)),("dram-base",u64(dram)),("dram-size",u64(size)),
-                       ("darwinboot-memory-size",u64(WINDOW))],[node("memory-map"),node("manifest-properties")]),
+                       ("darwinboot-memory-size",u64(WINDOW)),*bank],[node("memory-map"),node("manifest-properties")]),
         node("cpus",children=[cpu]),node("defaults",[("vmm-present",u32(1))]),
-        node("product",[("product-name",b"QEMU virt\0"),("model",b"linux,dummy-virt\0")]),
-        node("arm-io",[("device_type",b"qemu-virt\0"),("ranges",struct.pack("<3Q",0,gd,rd+rs-gd))],[intc])])
+        *services,node("product",[("product-name",b"QEMU virt\0"),("model",b"linux,dummy-virt\0")]),
+        node("arm-io",[("device_type",b"qemu-virt\0"),*cells,("ranges",struct.pack("<3Q",0,gd,rd+rs-gd))],[intc])])
 
 
-def bind(data,meta,fixture,out,info,cntfrq):
-    tree=make_tree(info,cntfrq)
+def bind(data,meta,fixture,out,info,cntfrq,*,volatile=False,method_source=None):
+    tree=make_tree(info,cntfrq,volatile=volatile,method_source=method_source)
+    if volatile:
+        from platform_lab.volatile import verify_adt
+        emit(out/"volatile.json",verify_adt(tree,method=method_source is not None))
     base=int(meta["image_base"],16)
     dram,size=info["ram"]
     pa,args,mem=load_image(data,meta,None,fixture,False,dram_size=size)

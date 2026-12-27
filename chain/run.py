@@ -101,6 +101,11 @@ def reservation(after,pa,n,*,window=WINDOW):
 
 def test(opt):
     from platform_lab import ram
+    if opt.measured_collection:
+        from policy_restore.measured import APFS
+        check(opt.fileset and not opt.fixture and opt.sha256 == APFS and opt.cpu_trace and
+              opt.timebase == "native19" and not opt.historic_pa and not opt.ram_fixture,
+              "strict collection requires the reviewed diskless ArmVirt diagnostic")
     origin = opt.ram_origin or "noble"
     window = ram.window_for(origin) if opt.ram_fixture else WINDOW
     check(origin!="restore" or opt.md_trace, "restore requires --md-trace")
@@ -147,7 +152,7 @@ def test(opt):
     if opt.fileset:
         sys.path.insert(0,str(ROOT/"adt"))
         from fileset import audit_collection
-        meta,symbols=audit_collection(kernel,raw)
+        meta,symbols=audit_collection(kernel,raw,measured=opt.measured_collection)
     else:
         meta = fixture_info(kernel) if opt.fixture else audit_kernel(kernel,require_standalone=opt.early_log)
     check(opt.fixture or meta["sha256"]==opt.sha256,"image changed")
@@ -395,6 +400,8 @@ def test(opt):
             if opt.advance:
                 proof["entry_status"]=proof["status"]
                 proof["status"]=late["status"]
+            if opt.measured_collection:
+                proof["strict_measurement"] = meta["strict_measurement"]
             proof["fileset"]=opt.fileset
             proof["guest_ram_bytes"]=dram_size
             proof["reservation"]=reservation(after,pa,payload_size,window=window)
@@ -427,6 +434,8 @@ if __name__=="__main__":
     cli.add_argument("--early-log",action="store_true",help="bind the QEMU ADT and follow standalone XNU to arm_vm_init")
     cli.add_argument("--advance",action="store_true",help="trace the headless guest past VM startup and return 2 on HOLD")
     cli.add_argument("--fileset",action="store_true",help="validate the paired KC and include --advance")
+    cli.add_argument("--measured-collection", action="store_true",
+                     help="require both strict layouts and all static holds for the selected ArmVirt image")
     cli.add_argument("--platform-trace", action="store_true", help="trace early IOKit options service on a control run")
     cli.add_argument("--volatile-platform", action="store_true", help="ArmVirt CHRP bank in RAM and explicit two-cell bus ranges")
     cli.add_argument("--startup-trace", action="store_true", help="observe original Kdebug and DT lookup calls during recovery startup")

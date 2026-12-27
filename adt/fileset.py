@@ -24,7 +24,7 @@ STORAGE_INPUTS = {
 STOCK = "d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9"
 
 
-def audit_collection(path, data):
+def audit_collection(path, data, *, measured=False):
     import advance
     from run import load_symbols
     folder=path.parent
@@ -77,12 +77,20 @@ def audit_collection(path, data):
         elif c==0x80000034:
             fixups.append(read("II",p+8))
     bundles = BUNDLES
-    if record["candidate_sha256"] in STORAGE_INPUTS:
-        extra = [ZLIB] if record["candidate_sha256"]==COMPRESSION else []
+    measured_scope = None
+    profiles = STORAGE_INPUTS
+    five_roots = (COMPRESSION,)
+    if measured:
+        from policy_restore import measured as strict
+        measured_scope = strict.provenance(path, data)
+        profiles = {strict.APFS: (strict.m.NOCTF, strict.m.REVISION)}
+        five_roots = (strict.APFS,)
+    if record["candidate_sha256"] in profiles:
+        extra = [ZLIB] if record["candidate_sha256"] in five_roots else []
         check(summary["roots"] == ["com.apple.security.AppleImage4", "com.apple.driver.AppleMobileFileIntegrity",
                                     "com.apple.filesystems.apfs", "com.apple.iokit.IOStorageFamily",*extra] and
               summary["root_count"] == 4+len(extra) and (summary["native_sha256"], summary["revision"]) ==
-              STORAGE_INPUTS[record["candidate_sha256"]] and
+              profiles[record["candidate_sha256"]] and
               record["personalities_dropped"] == ["com.apple.iokit.CoreAnalyticsFamily", "com.apple.security.Image4"],
               "unreviewed storage profile")
         bundles = BUNDLES | STORAGE | set(extra)
@@ -155,7 +163,10 @@ def audit_collection(path, data):
     tcr,msr=_boot_tcr(data,start-LINK,sum(code))
     check(hex(tcr)==original["boot_tcr"],"boot TCR drift")
     check(read("I",symbols["_unixnu_kernel_stack_shift"]-LINK)[0]==14,"initial stack ABI")
-    return dict(status="QEMU_FILESET_LAYOUT_ONLY",sha256=digest(data),image_base=hex(LINK),
+    result = dict(status="QEMU_FILESET_LAYOUT_ONLY",sha256=digest(data),image_base=hex(LINK),
                 entry_va=hex(pc),first_cpu_va=hex(start),arm_init_va=hex(symbols["_arm_init"]),
                 tcr_write_va=hex(LINK+msr),boot_tcr=hex(tcr),kernel_header_offset=h,fixups=total,unmapped_ranges=holes,
-                segments=len(rows),members=sorted(members),physical_handoff="HOLD",boot_demonstrated=False),symbols
+                segments=len(rows),members=sorted(members),physical_handoff="HOLD",boot_demonstrated=False)
+    if measured_scope is not None:
+        result["strict_measurement"] = measured_scope
+    return result, symbols

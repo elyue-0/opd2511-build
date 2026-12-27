@@ -155,7 +155,10 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     fileset=report.get("fileset",False)
     if fileset:
         from fileset import audit_collection
-        actual,symbols=audit_collection(kernel,data)
+        measured = "strict_measurement" in report
+        check(not measured or firmware_verified and report["strict_measurement"] == meta.get("strict_measurement"),
+              "measured profile requires complete firmware provenance")
+        actual,symbols=audit_collection(kernel,data,measured=measured)
         check(actual==meta,"fileset audit mismatch")
     else:
         check(runner.audit_kernel(kernel,require_standalone=True)==meta,"standalone audit mismatch")

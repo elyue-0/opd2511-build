@@ -55,10 +55,16 @@ def verify(folder, kernel, expected, *, require_defaults=False):
           "undeclared root continuation")
     for name in names:
         check(sha(folder/name)==report["files"][name],"evidence drift "+name)
+    check("strict_measurement" not in report or report.get("fileset") is True, "standalone measurement")
     if report.get("fileset"):
         sys.path.insert(0,str(ROOT/"adt"))
         from fileset import audit_collection
-        meta,all_symbols=audit_collection(kernel,kernel.read_bytes())
+        measured = "strict_measurement" in report
+        meta,all_symbols=audit_collection(kernel,kernel.read_bytes(),measured=measured)
+        if measured:
+            check(report["strict_measurement"] == meta["strict_measurement"] and
+                  report.get("timebase") == "native19" and "cpu_trace" in report and not with_ram,
+                  "strict measurement scope")
     else:
         meta=audit_kernel(kernel,require_standalone=early)
     check(meta==read("audit") and sha(kernel)==meta["sha256"]==expected==report["kernel_sha256"],"wrong kernel")

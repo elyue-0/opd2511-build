@@ -20,7 +20,7 @@ m1_tests() {
     (cd m1 && python3 -B -m unittest -v)
 }
 run_group m1 m1_tests
-run_group build python3 -B -m unittest -v build_replay.test_catalog build_replay.test_object_cache
+run_group build python3 -B -m unittest -v build_replay.test_catalog build_replay.test_object_cache build_replay.test_doconf
 run_group optical python3 -B -m unittest -v entry_telemetry.test_decode entry_telemetry.test_pair
 if [[ $# == 1 ]]; then
     run_group links python3 -B -m build_replay.catalog

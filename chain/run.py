@@ -49,6 +49,8 @@ def validate_ebs(pre, post, marker, nonce, entry, serial, s):
 
 
 def test(opt):
+    if opt.fileset:
+        opt.advance=True
     if opt.advance:
         opt.early_log=True
     check(sha(FW)==FW_SHA256,"ArmVirt firmware drift")
@@ -57,7 +59,12 @@ def test(opt):
     if not opt.fixture:
         check(opt.sha256==digest(raw),"kernel digest mismatch")
     check(not (opt.fixture and opt.early_log),"C probe requires the audited standalone kernel")
-    meta = fixture_info(kernel) if opt.fixture else audit_kernel(kernel,require_standalone=opt.early_log)
+    if opt.fileset:
+        sys.path.insert(0,str(ROOT/"adt"))
+        from fileset import audit_collection
+        meta,symbols=audit_collection(kernel,raw)
+    else:
+        meta = fixture_info(kernel) if opt.fixture else audit_kernel(kernel,require_standalone=opt.early_log)
     check(opt.fixture or meta["sha256"]==opt.sha256,"image changed")
     out = Path(tempfile.mkdtemp(prefix="test-", dir=HERE))
     print(out,flush=True)
@@ -78,7 +85,8 @@ def test(opt):
             bind=adt.bind
         check(adt.MACHINE==MACHINE,"mismatched machine")
         info=adt.platform(out,options)
-        symbols=load_symbols(raw)
+        if not opt.fileset:
+            symbols=load_symbols(raw)
         check(symbols.get("_arm_init")==int(meta["arm_init_va"],16),"C entry symbol")
         emit(out/"symbols.json",{k:hex(v) for k,v in symbols.items()})
         pa,args,buf,tree=bind(raw,meta,False,out,info,62500000)
@@ -191,6 +199,7 @@ def test(opt):
             if opt.advance:
                 proof["entry_status"]=proof["status"]
                 proof["status"]=late["status"]
+            proof["fileset"]=opt.fileset
             proof["files"]={p.name:sha(p) for p in sorted(out.iterdir()) if p.is_file()}
             emit(out/"result.json",proof)
             print(proof.get("entry_status",proof["status"]),flush=True)
@@ -212,4 +221,5 @@ if __name__=="__main__":
     cli.add_argument("--sha256")
     cli.add_argument("--early-log",action="store_true",help="bind the QEMU ADT and follow standalone XNU to arm_vm_init")
     cli.add_argument("--advance",action="store_true",help="trace the headless guest past VM startup and return 2 on HOLD")
+    cli.add_argument("--fileset",action="store_true",help="validate the paired KC and include --advance")
     test(cli.parse_args())

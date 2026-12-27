@@ -16,12 +16,12 @@ STOPS=("_cpu_data_init","_PE_init_platform","_SecureDTInit","_pe_identify_machin
        "_panic","_panic_trap_to_debugger","_panic_spin_forever")
 
 
-def load_symbols(data):
-    wanted={n.encode() for n in (*ramlog.SYMBOLS,*STOPS,"_BootArgs","_const_boot_args","_PE_state",
+def load_symbols(data,header=0,extra=()):
+    wanted={n.encode() for n in (*ramlog.SYMBOLS,*STOPS,*extra,"_BootArgs","_const_boot_args","_PE_state",
                                 "_gDramBase","_gDramSize","_arm_init")}
     positions={}
-    pos=32
-    for _ in range(struct.unpack_from("<I",data,16)[0]):
+    pos=header+32
+    for _ in range(struct.unpack_from("<I",data,header+16)[0]):
         cmd,size=struct.unpack_from("<II",data,pos)
         if cmd==2:
             syms,num,strings,length=struct.unpack_from("<4I",data,pos+8)
@@ -129,11 +129,15 @@ def test_log_path(g,q,out,report,kernel,pa,base):
                   c_instruction_executed=True,fixture_events=len(events["events"]))
 
 
-def run(kernel,expected,fixture,stop_at_arm_init,log_fixture=False):
+def run(kernel,expected,fixture,stop_at_arm_init,log_fixture=False,*,fileset=False):
     out=Path(tempfile.mkdtemp(dir=OUT,prefix="synthetic-" if fixture else "xnu-"))
     print("evidence",out,flush=True)
     data=kernel.read_bytes()
-    if fixture:
+    if fileset:
+        check(not fixture and not log_fixture and digest(data)==expected,"wrong fileset mode or digest")
+        from fileset import audit_collection
+        meta,symbols=audit_collection(kernel,data)
+    elif fixture:
         meta=fixture_info(kernel)
         check(stop_at_arm_init,"synthetic target is a trap sentinel")
     else:
@@ -141,7 +145,8 @@ def run(kernel,expected,fixture,stop_at_arm_init,log_fixture=False):
         meta=audit_kernel(kernel,require_standalone=not stop_at_arm_init)
         check(meta["sha256"]==expected,"audit source drift")
     emit(out/"audit.json",meta)
-    symbols=load_symbols(data)
+    if not fileset:
+        symbols=load_symbols(data)
     emit(out/"symbols.json",{k:hex(v) for k,v in symbols.items()})
     info=platform(out)
     base=int(meta["image_base"],16)

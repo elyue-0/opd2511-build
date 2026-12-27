@@ -6,7 +6,7 @@ The development branch uses the original B42 sources at f7c51ab62e29886ec230e249
 
 The OPD2511 arm64e XNU build workflow runs on changes to m1, peripherals or its own workflow. It verifies the Apple compiler and reuses a sealed base of B35 through B42 inputs. The corecrypto provider is built separately from pinned sources. Inspect the individual M1_RESULT rows, build exit status, undefined symbol set, required providers and Mach-O audit. Check the four separate Apple peripheral compilations independently.
 
-A collection input still needs a kernel collection. Only a standalone executable with its own threaded rebase information is eligible for the current direct execution tests past the first instruction of arm_init. Neither mode establishes a booted system.
+The standalone executable has its own threaded rebases. The collection input requires a separate prelink step before it can run past arm_init. See the [private fileset experiment](offline/README.md) and [QEMU replay instructions](adt/README.md). The current guest stops during security initialization. Hardware execution is unverified.
 
 The link artifact contains logs, the input fingerprint, a JSON result and encrypted binaries. Keep the recipient key outside this repository. Verify the artifact ZIP against its GitHub digest and set ARCHIVE, REVISION and SHA256 to the local archive, build commit and plaintext standalone SHA-256 in that job's log. From the build-ci root in the existing WSL workspace run
 

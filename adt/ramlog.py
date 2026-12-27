@@ -125,7 +125,7 @@ def capture(g, q, out, symbols, stage, *, pa=None, base=None):
         if magic == 0x063061 and pointer == symbols['_smsg_bufc'] and 0 <= writer < size <= (1<<20) and 0 <= reader < size:
             # Only read the valid ring interval. Never follow a dynamically allocated pointer.
             report.update(msgbuf='STATIC', msgbuf_size=size, read_cursor=reader, write_cursor=writer)
-            n = min((writer-reader)%size, 4096)
+            n = min((writer-reader)%size, 16384)
             if n:
                 off = (writer - n) % size
                 first = min(n, size-off)

@@ -28,15 +28,24 @@ def verify(folder, kernel, expected):
     early=report["adt_supplied"]
     check(not report["synthetic_fixture"] and not report["boot_demonstrated"] and
           report["physical_handoff"]=="HOLD" and report["c_instruction_executed"]==early,"scope")
-    if "entry_status" in report:
-        check(report["status"]==report["advance"]["status"],"continuation result drift")
+    check(report["uefi_used"] is True and
+          ("entry_status" in report)==("advance" in report) and
+          (not report.get("fileset") or "advance" in report),"firmware continuation scope")
+    if "advance" in report:
+        check(early is True and report["status"]==report["advance"]["status"]=="HOLD",
+              "continuation result drift")
     check(report.get("entry_status",report["status"])==("QEMU_EBS_XNU_ARM_VM_INIT_ENTRY" if early else "QEMU_EBS_XNU_ARM_INIT_ENTRY"),
           "unqualified capture")
     names={p.name for p in folder.iterdir() if p.is_file() and p.name!="result.json"}
     check(set(report["files"])==names,"missing or extra evidence")
     for name in names:
         check(sha(folder/name)==report["files"][name],"evidence drift "+name)
-    meta=audit_kernel(kernel,require_standalone=early)
+    if report.get("fileset"):
+        sys.path.insert(0,str(ROOT/"adt"))
+        from fileset import audit_collection
+        meta,all_symbols=audit_collection(kernel,kernel.read_bytes())
+    else:
+        meta=audit_kernel(kernel,require_standalone=early)
     check(meta==read("audit") and sha(kernel)==meta["sha256"]==expected==report["kernel_sha256"],"wrong kernel")
     check(sha(FW)==report["firmware_sha256"]==FW_SHA256,"firmware drift")
     image=Path(report["efi_image"]).resolve()
@@ -105,12 +114,15 @@ def verify(folder, kernel, expected):
         check(report["secure_dt_input_match"] and report["platform_args_match"] and
               stages[-1]=="_arm_vm_init" and "_kernel_startup_bootstrap" in stages,"platform startup")
         syms={}
-        listing=subprocess.check_output(["llvm-nm-22","-m",kernel],text=True)
-        for line in listing.splitlines():
-            fields=line.split()
-            if len(fields)>=4 and fields[1]=="(__TEXT_EXEC,__text)" and fields[-1] in stages:
-                check(fields[-1] not in syms, "duplicate C symbol "+fields[-1])
-                syms[fields[-1]]=int(fields[0],16)
+        if report.get("fileset"):
+            syms={n:all_symbols[n] for n in stages}
+        else:
+            listing=subprocess.check_output(["llvm-nm-22","-m",kernel],text=True)
+            for line in listing.splitlines():
+                fields=line.split()
+                if len(fields)>=4 and fields[1]=="(__TEXT_EXEC,__text)" and fields[-1] in stages:
+                    check(fields[-1] not in syms, "duplicate C symbol "+fields[-1])
+                    syms[fields[-1]]=int(fields[0],16)
         check(set(stages)==set(syms),"missing C symbol")
         for name in stages:
             check(snapshot(name.lstrip("_"))["pc"]==syms[name],"unexpected C target "+name)
@@ -121,7 +133,7 @@ def verify(folder, kernel, expected):
               events[0]["text"]=="kernel_startup_bootstrap","Kdebug")
     if "advance" in report:
         import verify_advance
-        verify_advance.verify(folder,kernel,expected)
+        verify_advance.verify(folder,kernel,expected,firmware_verified=True)
     print(report["status"],folder.name,"replayed, failed-EBS control rejected")
 
 

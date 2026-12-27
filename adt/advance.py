@@ -1,4 +1,4 @@
-"""QEMU-only continuation from adt/run.py follow_c. Stop at the first panic or fault."""
+"""QEMU-only continuation from adt/run.py follow_c. Record the VM transition and stop at a panic or unhandled fault."""
 import argparse
 import importlib.util
 import json
@@ -132,10 +132,11 @@ class Walk:
         return bytes(data)
 
     def cstr(self, va, name):
-        length = min(256, PAGE - va % PAGE)
+        limit = 1024 if name == "format" else 256
+        length = min(limit, PAGE - va % PAGE)
         raw = self.read(va, length, name)
-        if b"\0" not in raw and length < 256:
-            raw += self.read(va+length, 256-length, name+"_tail")
+        if b"\0" not in raw and length < limit:
+            raw += self.read(va+length, limit-length, name+"_tail")
         check(b"\0" in raw, "unterminated string: "+name)
         return raw.partition(b"\0")[0].decode("utf-8", "replace")
 
@@ -149,6 +150,16 @@ def panic_args(regs, memory):
         name = memory.cstr(src, "file")
         check(name and 0 < line < (1 << 31), "invalid source location")
         record.update(file=name, line=line, text=fmt % (name, line))
+    # Pinned panic_plain layout in osfmk/arm64/sleh.c. The Darwin AArch64
+    # variable arguments occupy 8-byte stack slots even for the 32-bit CPSR.
+    elif digest(fmt.encode()) == "8d63446417aa73484f4e1e3ec596d18b7a1a9ce6ebeefae550203b3c5bdc8c9d":
+        values=struct.unpack("<41Q",memory.read(regs["sp"],41*8,"varargs"))
+        check(values[1]==values[37] and values[2]==values[35] and
+              memory.cstr(values[4],"invalid")=="","inconsistent saved state")
+        msg=memory.cstr(values[0],"kind")
+        record.update(text=msg,pc=hex(values[1]),lr=hex(values[2]),esr=hex(values[39]),
+                      far=hex(values[40]),cpsr=hex(values[38]),state=hex(values[3]),
+                      x=[hex(v) for v in values[5:34]],fp=hex(values[34]),sp=hex(values[36]))
     return record
 
 
@@ -176,6 +187,12 @@ def observe(g, q, out, symbols, buf, base, stage, late):
         late.setdefault("interfaces", {})[stage] = values
     if stage == "_panic":
         late["panic"] = panic_args(regs, memory)
+        if "pc" in late["panic"]:
+            site=int(late["panic"]["pc"],16)
+            if base<=site<=base+len(buf)-4:
+                insn=memory.read(site,4,"abort_site")
+                check(insn==buf[site-base:site-base+4],"exception PC code changed")
+                late["abort_instruction"]=insn.hex()
         lr = regs["x30"]
         raw = memory.read(lr-4, 4, "caller")
         late["panic"]["caller"] = hex(lr-4)
@@ -213,6 +230,17 @@ def advance(g, q, out, report, symbols, pa, base, args, buf, tree):
             stage = late["stop"] = runner.first_of(g, watch)
             del watch[g.read("pc")]
             regs = observe(g, q, out, symbols, buf, base, stage, late)
+            # A handled translation fault can be part of normal VM demand paging.
+            # Record the first vector and require a hardware stop after the
+            # exact faulting store. No change to registers, memory or PC.
+            if stage=="sync_sp0" and late["fault"]["ESR_EL1"]=="0x96000047":
+                site=int(late["fault"]["ELR_EL1"],16)
+                if late["fault"]["instruction"]=="0c3400a9" and site+4 not in watch:
+                    watch[site+4]="after_store"
+                    emit(out/"advance.json",late)
+                    continue
+            if stage=="after_store":
+                late["store_resumed"]=True
             if stage in PANICS or stage.startswith("sync_"):
                 late["reason"] = late.get("panic", {}).get("text", stage)
                 break
@@ -238,6 +266,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--kernel", type=Path, required=True)
     cli.add_argument("--sha256", required=True)
+    cli.add_argument("--fileset",action="store_true",help="require the original paired collection and its input record")
     opt = cli.parse_args()
     follow = runner.follow_c
 
@@ -245,6 +274,7 @@ def main():
         params = (g, q, out, report, symbols, pa, base, args, buf, tree)
         follow(*params)
         report["status"] = "HOLD"
+        report["fileset"] = opt.fileset
         late = advance(*params)
         report["status"] = late["status"]
         if "reason" in late:
@@ -253,7 +283,7 @@ def main():
     runner.OPTIONS = options(adt.OPTIONS)
     runner.platform = lambda out: adt.platform(out, runner.OPTIONS)
     runner.load_symbols, runner.bind, runner.follow_c = load_symbols, bind, continuation
-    folder = runner.run(opt.kernel, opt.sha256, False, False)
+    folder = runner.run(opt.kernel, opt.sha256, False, False, fileset=opt.fileset)
     if json.loads((folder/"result.json").read_text())["status"] == "HOLD":
         raise SystemExit(2)
 

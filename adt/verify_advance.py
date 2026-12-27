@@ -13,7 +13,17 @@ from advance import adt, ramlog, check, digest, runner, PAGE, PA_MASK
 
 class Saved:
     """Verify the captured descriptor chain on each page of each read."""
-    cstr = probe.Walk.cstr
+    def cstr(self,va,name):
+        # Older witnesses sampled at most 256 bytes even for a format.
+        item=self.items[name]
+        count=len(bytes.fromhex(item["raw"]))
+        if name=="format" and count==min(256,PAGE-va%PAGE):
+            data=self.read(va,count,name)
+            if bytes(1) not in data and count<256:
+                data+=self.read(va+count,256-count,name+"_tail")
+            check(bytes(1) in data,"truncated format")
+            return data.partition(bytes(1))[0].decode("utf-8","replace")
+        return probe.Walk.cstr(self,va,name)
 
     def __init__(self, records, regs):
         self.items = records["reads"]
@@ -66,6 +76,20 @@ def check_logs(folder, stage, logs, memory, symbols):
               logs["events"] == ramlog.decode_kd(buf, logs["state"]["_kd_early_index"]), "early records")
     if "msgbuf_tail" in logs:
         chunks = raw["ring1"] + raw.get("ring2", b"")
+        magic,size,w,r,ptr=struct.unpack("<iiiiQ",raw["msgbuf"])
+        check(magic==0x063061 and ptr==symbols["_smsg_bufc"] and
+              int(logs["reads"]["msgbuf"]["va"],16)==symbols["_msgbuf"] and
+              0<=r<size<=1<<20 and 0<=w<size and
+              (size,w,r)==(logs["msgbuf_size"],logs["write_cursor"],logs["read_cursor"]),
+              "message ring header")
+        # Older standalone captures used a 4 KiB tail.
+        n=len(chunks)
+        off=(w-n)%size
+        check(n in (min((w-r)%size,cap) for cap in (4096,16384)) and
+              len(raw["ring1"])==min(n,size-off) and
+              int(logs["reads"]["ring1"]["va"],16)==ptr+off and
+              ("ring2" not in raw or int(logs["reads"]["ring2"]["va"],16)==ptr),
+              "message ring span")
         check(chunks == (folder/(stage+"-msgbuf.bin")).read_bytes() and
               logs["msgbuf_tail"] == chunks.decode("utf-8", "replace"), "message ring")
 
@@ -88,7 +112,7 @@ def negative_controls(records, regs):
             raise ValueError("false panic stack translation accepted")
 
 
-def verify(folder, kernel, expected):
+def verify(folder, kernel, expected, *, firmware_verified=False):
     def read(key):
         return json.loads((folder/(key+".json")).read_text())
 
@@ -101,6 +125,8 @@ def verify(folder, kernel, expected):
         return regs
 
     report, late, meta = read("result"), read("advance"), read("audit")
+    check(report["uefi_used"] is firmware_verified and report["status"]=="HOLD",
+          "wrong replay route or top-level status")
     check(report["advance"] == late and not report["boot_demonstrated"] and
           report["physical_handoff"] == "HOLD" and not report["synthetic_fixture"], "wrong scope")
     check(late["status"] == "HOLD" and late["stop"] == "_panic" and "error" not in late and
@@ -110,9 +136,16 @@ def verify(folder, kernel, expected):
     for name in names:
         check(digest((folder/name).read_bytes()) == report["files"][name], "evidence drift "+name)
     data = kernel.read_bytes()
-    check(digest(data) == expected == meta["sha256"] == report.get("kernel_sha256", report.get("sha256"))
-          and runner.audit_kernel(kernel, require_standalone=True) == meta, "kernel drift")
-    symbols = probe.load_symbols(data)
+    check(digest(data)==expected==meta["sha256"]==report.get("kernel_sha256",report.get("sha256")),
+          "kernel drift")
+    fileset=report.get("fileset",False)
+    if fileset:
+        from fileset import audit_collection
+        actual,symbols=audit_collection(kernel,data)
+        check(actual==meta,"fileset audit mismatch")
+    else:
+        check(runner.audit_kernel(kernel,require_standalone=True)==meta,"standalone audit mismatch")
+        symbols=probe.load_symbols(data)
     check(read("symbols") == {k: hex(v) for k, v in symbols.items()}, "symbol drift")
     platform, layout = read("platform"), read("layout")
     opts = platform["options"]
@@ -158,18 +191,30 @@ def verify(folder, kernel, expected):
           int(late["vm_init_return_pc"], 16) == ret and
           int(late["prior_ttbr1"], 16) == start["TTBR1_EL1"], "arm_vm_init call")
     stages = late["stages"]
-    check(len(stages) == len(set(stages)) and stages[0] == "vm_return" and
-          stages[-2:] == ["_trust_cache_runtime_init", "_panic"] and
-          not {"_img4_interface_register", "_amfi_interface_register", "_bsd_init"}.intersection(stages),
-          "unexpected stage sequence")
-    required = ("_kernel_bootstrap", "_vm_mem_bootstrap", "_kernel_bootstrap_thread",
+    check(len(stages)==len(set(stages)) and stages[0]=="vm_return" and
+          not {"_amfi_interface_register","_bsd_init"}.intersection(stages),"stage sequence")
+    stops=dict(symbols,vm_return=ret)
+    if fileset:
+        check(stages[-2:]==["_img4_interface_register","_panic"] and
+              "_trust_cache_runtime_init" not in stages,"unexpected KC stop")
+        check(("sync_sp0" in stages)==("after_store" in stages)==("fault" in late)==
+              ("store_resumed" in late),"incomplete fault evidence")
+        if "sync_sp0" in stages:
+            check(late.get("store_resumed") and stages[stages.index("sync_sp0")+1]=="after_store",
+                  "did not return from the translation fault")
+            stops["sync_sp0"]=start["VBAR"]
+            stops["after_store"]=int(late["fault"]["ELR_EL1"],16)+4
+    else:
+        check(stages[-2:]==["_trust_cache_runtime_init","_panic"] and
+              "_img4_interface_register" not in stages, "unexpected standalone stop")
+    required = ("_kernel_bootstrap", "_vm_mem_bootstrap", "_kernel_bootstrap_thread", "_sched_startup",
                 "_PE_init_iokit", "_InitIOKit", "_ConfigureIOKit")
     check([n for n in stages if n in required] == list(required), "incomplete startup path")
     for stage in stages:
         regs = snapshot(stage)
         memory = Saved(read(stage+"-translations"), regs)
         pc = regs["pc"]
-        check(pc == (ret if stage == "vm_return" else symbols[stage]) and
+        check(pc == stops[stage] and
               memory.read(pc, 4, "pc") == buf[pc-base:pc-base+4], "PC "+stage)
         check(int.from_bytes(memory.read(symbols["_cpu_ttep"], 8, "_cpu_ttep"), "little") ==
               regs["TTBR1_EL1"] & PA_MASK & -PAGE, "cpu_ttep")
@@ -183,22 +228,67 @@ def verify(folder, kernel, expected):
                   symbols["_arm_vm_init" if stage == "vm_return" else "_panic"], "BL mismatch")
         if stage == "vm_return":
             check(start["TTBR1_EL1"] != regs["TTBR1_EL1"] and logs["kdebug"] == "EARLY_RECORDS", "VM transition")
+        if stage=="sync_sp0":
+            fault=late["fault"]
+            elr=int(fault["ELR_EL1"],16)
+            resumed=snapshot("after_store")
+            check(fault["ESR_EL1"]==hex(regs["ESR_EL1"])=="0x96000047" and
+                  int(fault["FAR_EL1"],16)==regs["x0"] and fault["instruction"]=="0c3400a9" and
+                  all(regs[k]==resumed[k] for k in ("x0","x30")) and
+                  bytes.fromhex(fault["instruction"])==memory.read(elr,4,"fault")==buf[elr-base:elr-base+4],
+                  "fault mismatch")
         if stage in ("_trust_cache_runtime_init", "_panic"):
             for key in ("_img4if", "_amfi"):
-                check(memory.read(symbols[key], 8, key) == bytes(8) and
-                      late["interfaces"][stage][key] == "0x0", "registration state")
+                value=int.from_bytes(memory.read(symbols[key],8,key),"little")
+                check(hex(value)==late["interfaces"][stage][key],"interface read")
+                if fileset and key=="_img4if":
+                    check(value==snapshot("_img4_interface_register")["x0"] and base<=value<base+len(buf),
+                          "registered table mismatch")
+                else:
+                    check(value==0,"unexpected registration")
         if stage == "_panic":
             negative_controls(read(stage+"-translations"), regs)
             panic = probe.panic_args(regs, memory)
-            for label in ("format", "file"):
+            for label in (("format","kind") if fileset else ("format","file")):
                 item = memory.items[label]
                 offset = int(item["pages"][0]["va"], 16)-base
                 raw = bytes.fromhex(item["raw"])
                 check(0 <= offset <= len(buf)-len(raw) and buf[offset:offset+len(raw)] == raw, "string drift")
-            check(panic["format"] == "image4 interface not available @%s:%d" and
-                  panic["file"] == "kern_trustcache.c" and
-                  late["panic"] == dict(panic, caller=hex(lr-4), direct_bl=True) and
-                  late["reason"] == panic["text"], "panic stack disagrees")
+            if fileset:
+                check(panic["text"]=="Kernel data abort." and panic["esr"]==hex(regs["ESR_EL1"])=="0x96000004" and
+                      panic["far"]=="0x0" and panic["x"][0]=="0x0","different data abort")
+                # Attribute the observed PC by the actual inner component VA.
+                pc_fault=int(panic["pc"],16)
+                opcode=memory.read(pc_fault,4,"abort_site")
+                check(opcode==buf[pc_fault-base:pc_fault-base+4] and
+                      opcode.hex()==late["abort_instruction"]=="100040f9",
+                      "expected the observed LDR X16, [X0]")
+                text=logs["msgbuf_tail"]
+                check("Darwin Image4 Extension Version 7.0.0" in text and
+                      "Security policy loaded: AppleImage4 hooks (AppleImage4)" in text,
+                      "missing Image4 log records")
+                p=32
+                owners=[]
+                for _ in range(struct.unpack_from("<I",data,16)[0]):
+                    cmd,size=struct.unpack_from("<II",data,p)
+                    if cmd==0x80000035:
+                        _,off,idx=struct.unpack_from("<QQI",data,p+8)
+                        ident=data[p+idx:p+size].partition(bytes(1))[0].decode()
+                        t=off+32
+                        for _ in range(struct.unpack_from("<I",data,off+16)[0]):
+                            c,z=struct.unpack_from("<II",data,t)
+                            if c==25:
+                                name,va,extent=struct.unpack_from("<16s2Q",data,t+8)
+                                if name.rstrip(bytes(1))==b"__TEXT_EXEC" and va<=pc_fault<va+extent:
+                                    owners.append(ident)
+                            t+=z
+                    p+=size
+                check(owners==["com.apple.security.AppleImage4"],"unexpected PC owner")
+            else:
+                check(panic["format"]=="image4 interface not available @%s:%d" and
+                      panic["file"]=="kern_trustcache.c","different standalone panic")
+            check(late["panic"]==dict(panic,caller=hex(lr-4),direct_bl=True) and
+                  late["reason"]==panic["text"],"panic stack disagrees")
     print(folder.name, "QEMU evidence verified, HOLD:", late["reason"])
     return late
 

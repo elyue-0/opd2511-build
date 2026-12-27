@@ -6,7 +6,11 @@ from entry import check
 MINIMAL = "b39c768e3f0b8ceb76217f20a0820198826b93f4c16253545a8c2a5646982497"
 STORAGE = "78d1b44e5ee750c3842ca9808468bf0f6ed487576a33b324f19b1c339f656c29"
 COMPRESSION = "8b7da3bcbc524d070564c74a03084d75c1ad35ff51c1ea22d12a01f783a60ab8"
-MOUNTABLE = (STORAGE,COMPRESSION)
+# Exact second compression-capable profile, independently gated by
+# chain.run and adt.fileset. Historical receipts retain their identity.
+MEASURED = "413d4610e93230d8d84853f4080f8498171bc68b013d1796f60d8adad45217af"
+COMPRESSED = (COMPRESSION, MEASURED)
+MOUNTABLE = (STORAGE, *COMPRESSED)
 REVIEWED = (MINIMAL,*MOUNTABLE)
 PROBE = "_native_apfs_probe_checkpoint"
 COUNTERS = ("_vfsconf", "_numused_vfsslots", "_numregistered_fses")

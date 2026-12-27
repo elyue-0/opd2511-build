@@ -63,7 +63,9 @@ def verify(folder, kernel, expected, *, require_defaults=False):
         meta,all_symbols=audit_collection(kernel,kernel.read_bytes(),measured=measured)
         if measured:
             check(report["strict_measurement"] == meta["strict_measurement"] and
-                  report.get("timebase") == "native19" and "cpu_trace" in report and not with_ram,
+                  report.get("timebase") == "native19" and "cpu_trace" in report and
+                  (not with_ram and "root_follow" not in report or
+                   with_ram and origin == "restore" and "startup_trace" in report),
                   "strict measurement scope")
     else:
         meta=audit_kernel(kernel,require_standalone=early)

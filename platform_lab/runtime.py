@@ -28,6 +28,9 @@ class Observation:
             from .startup_trace import Startup, NAMES
             check(plain is True and enabled, 'unexpected startup observer')
             names += NAMES
+            if "strict_measurement" in meta:
+                from . import policy_sample
+                names += policy_sample.NAMES
         symbols = advance._load_symbols(data, header=meta["kernel_header_offset"], extra=names)
         check(all(n in symbols for n in names), "platform symbol coverage")
         self.global_va = symbols[GLOBAL]

@@ -35,10 +35,16 @@ def relative_target(insn, pc):
     return pc + 4*(((word & 0x3ffffff) ^ 0x2000000) - 0x2000000)
 
 
-def selected(stages):
-    sequence = [s for s in stages if s in ORDER]
-    require(sequence == list(ORDER), 'startup sequence ' + str(sequence))
-    return [s for s in stages if s not in ADDED]
+def selected(stages, measured=False):
+    expected, remove = ORDER, ADDED
+    if measured:
+        from . import policy_sample as strict
+        expected = strict.order(ORDER)
+        remove = ADDED.union(strict.SITES)
+    sequence = [s for s in stages if s in expected]
+    require(sequence == list(expected), 'startup sequence ' + str(sequence))
+    require(measured or not {'cs_begin','cs_resume'}.intersection(stages), 'unexpected policy stops')
+    return [s for s in stages if s not in remove]
 
 
 def scalar(mem, symbols, widths):
@@ -61,16 +67,24 @@ class Startup:
         self.symbols = symbols
         self.base = int(meta['image_base'],16)
         self.limit = self.base + len(data)
-        require(meta['sha256'] == PIN and sha256(data).hexdigest() == PIN and
-                all(k in symbols and self.base <= symbols[k] < self.limit-8 for k in NAMES),
+        self.measured = 'strict_measurement' in meta
+        pin, names, code, self.order = PIN, NAMES, CODE, ORDER
+        if self.measured:
+            from . import policy_sample as strict
+            pin, names, code, self.order = strict.APFS, NAMES + strict.NAMES, strict.FUNCTIONS, strict.order(ORDER)
+        require(meta['sha256'] == pin and sha256(data).hexdigest() == pin and
+                all(k in symbols and self.base <= symbols[k] < self.limit-8 for k in names),
                 'expected unmodified recovery fileset and symbols')
-        require(len(set(symbols[k] for k in NAMES)) == len(NAMES), 'ambiguous startup symbol')
+        require(len(set(symbols[k] for k in names)) == len(names), 'ambiguous startup symbol')
         at = lambda k:symbols[k]-self.base
-        for k,pin in CODE.items():
+        for k,pin in code.items():
             require(sha256(data[at(k):at(k)+512]).hexdigest()==pin, 'unexpected text for '+k)
         base = symbols['_load_static_trust_cache']
         self.sites = {'kd_init':symbols['_kdebug_init'],'kd_begin':symbols['_kdebug_trace_start'],
                       'kd_resume':symbols['_kdebug_init']+0x134, 'static_begin':base}
+        if self.measured:
+            strict.initial(data, meta, symbols)
+            self.sites['cs_begin'] = symbols['_cs_init']
         for name,(delta,callee,_) in CALLS.items():
             pc = base + delta
             self.sites[name] = pc
@@ -84,13 +98,18 @@ class Startup:
         self.stacks = {}
 
     def stop(self, stage, regs, text, mem):
-        if stage not in ORDER:
+        if stage not in self.order:
             return
         require(stage not in self.seen, 'duplicate startup stop')
         check_abi(text,regs)
         require(regs['pc'] == (self.symbols[stage] if stage.startswith('_') else self.sites[stage]),
                 'unexpected startup PC')
         row = self.seen[stage] = {}
+        if self.measured:
+            from . import policy_sample as strict
+            strict.event(self,stage,regs,mem,row)
+            if stage in strict.SITES:
+                return
         if stage in ORDER[:5]:
             row.update(scalar(mem,self.symbols,KD))
             if stage == 'kd_begin':
@@ -124,13 +143,17 @@ class Startup:
                 row['w0'] = regs['x0'] & 0xffffffff
 
     def arm(self, stage, watch):
+        if self.measured and stage == 'cs_begin':
+            pc = self.sites['cs_resume']
+            require(pc not in watch, 'policy return observer collision')
+            watch[pc] = 'cs_resume'
         if stage == 'static_begin':
             pc = self.sites['static_ret']
             require(pc not in watch, 'return observer collision')
             watch[pc] = 'static_ret'
 
     def report(self, stages):
-        selected(stages)
-        require(tuple(self.seen) == ORDER, 'incomplete startup observations')
+        selected(stages,self.measured)
+        require(tuple(self.seen) == self.order, 'incomplete startup observations')
         return dict(stops=self.seen, device_tree_changed=False, supplied_cache=False,
                     scope='ArmVirt startup observations on the pinned recovery fileset only')

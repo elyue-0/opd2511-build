@@ -48,7 +48,7 @@ class Tail:
         check(not detailed or providers and meta["sha256"] in vfs.REVIEWED, "unreviewed VFS image")
         check(not apfs or detailed and meta["sha256"] in vfs.MOUNTABLE, "APFS inputs")
         names = (*DATA, *CALLS, *advance.PANICS, *OPTIONAL,*vfs.COUNTERS,*vfs.APFS,vfs.PROBE,*irq.STAGES,*irq.FLAGS)
-        self.compression = meta["sha256"] == vfs.COMPRESSION
+        self.compression = meta["sha256"] in vfs.COMPRESSED
         if self.compression:
             names += ("_decompressors",)
         self.trust = None
@@ -56,6 +56,10 @@ class Tail:
             from platform_lab import trust_trace as tc
             check(self.compression and init_trace and origin == "restore", "trust trace scope")
             names += tc.NAMES
+            if "strict_measurement" in meta:
+                from .policy_sample import FLAGS
+                from . import loader_trace
+                names += (*FLAGS,*loader_trace.NAMES)
         self.symbols = advance._load_symbols(data, header=meta["kernel_header_offset"], extra=names)
         check(all(n in self.symbols for n in (*CALLS, *DATA, "_panic")), "root trace symbols")
         if trust_trace:

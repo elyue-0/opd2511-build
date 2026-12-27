@@ -98,7 +98,7 @@ def snapshot(g,q,out,label):
     names=("pc","x0","x1","x20","x21","x22","x23","x24","x25","x26","x30","sp","cpsr",
            "SCTLR","VBAR","TCR_EL1","TTBR0_EL1","TTBR1_EL1","ESR_EL1")
     detail = (label.startswith("init_") or label in ("_IOFindBSDRoot","_IORecursiveLockSleepDeadline","_IORecursiveLockWakeup",
-                         "_mdevadd","wait_matching_service"))
+                         "_mdevadd","wait_matching_service","tc_signal"))
     extra = ("x2","x3") if detail else ()
     registers={k:g.read(k) for k in (*names,*extra)}
     for reg in ("PC","SP","X00","X01","X20","X22","X23","X24","X25","X30",

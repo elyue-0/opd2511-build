@@ -284,7 +284,7 @@ def verify_init(report, stages, text):
     expected = ["init_secure","init_root","init_root_ret","init_root_set","init_devfs",
                 "init_devfs_ret","init_bootstrap","init_task","init_load",
                 "init_path","init_path_ret","init_fallback","init_fallback_ret"]
-    compressed = report["kernel_sha256"]==vfs.COMPRESSION and origin_for(report)=="restore"
+    compressed = report["kernel_sha256"] in vfs.COMPRESSED and origin_for(report)=="restore"
     if compressed:
         expected[-1]="_panic"
     check(stages == expected, "unexpected init stop order")
@@ -306,7 +306,11 @@ def verify_init(report, stages, text):
     if compressed:
         check(data["init_devfs_ret"]["w0"]==0 and "devfs_kernel_mount: kernel_mount failed" not in text,
               "recovery devfs failed")
-        verify_rejection(rows,text)
+        measured = report['kernel_sha256'] == vfs.MEASURED
+        if measured:
+            from . import loader_trace
+            loader_trace.verify(rows,follow["stages"])
+        verify_rejection(rows,text,measured=measured)
         return
     ret = data["init_fallback_ret"]["w0"]
     if origin_for(report) in ("resolute","macos"):
@@ -327,7 +331,9 @@ def verify_init(report, stages, text):
 def verify_init_panic(detail,p,caller,regs,mem,symbols,buf,base,report):
     """Require the reviewed direct initproc SIGKILL site. Decode no varargs."""
     reason = "unexpected SIGKILL of %s %s with reason -- namespace %d code 0x%llx description %.800s"
-    check(p=={"format":reason} and caller==0xfffffff00c26e1fc and regs["x0"]==0xfffffff0070f4512 and
+    from pid1_trace.reason import STRICT, HISTORY
+    site = STRICT if report["kernel_sha256"] == vfs.MEASURED else HISTORY
+    check(p=={"format":reason} and caller==site.resume-4 and regs["x0"]==site.fmt and
           regs["cpsr"]&0x1f in (4,5) and regs["sp"]%16==0, "unreviewed init SIGKILL site")
     raw=mem.read(regs["x0"],1024,"format")
     offset=regs["x0"]-base
@@ -337,7 +343,7 @@ def verify_init_panic(detail,p,caller,regs,mem,symbols,buf,base,report):
     check(actual==before and detail["interfaces"]=={"_panic":actual}, "interface drift at PID 1 denial")
 
 
-def verify_rejection(rows,text):
+def verify_rejection(rows,text,*,measured=False):
     # Diagnostic evidence only. No success inference from init_path_ret or
     # from reading a compressed executable on a volatile recovery volume.
     wanted = [1,3,4,7,8,9,10,11,12]
@@ -348,18 +354,26 @@ def verify_rejection(rows,text):
           all(registered(n,wanted) for n in ("_timer_intr","md_mount_ret","init_fallback")),
           "missing filesystem decompressor registration")
     check("unregistered type 4" not in text and "decmpfs_read_compressed:" not in text and
-          text.count("check_signature[pid: 1]: error = 1")==2, "unexpected executable read result")
+          text.count("check_signature[pid: 1]: error = 1") == (1 if measured else 2), "unexpected executable read result")
     order=["load_init_program: attempting to load /sbin/launchd"]
-    for path in ("/sbin/launchd","/usr/lib/dyld"):
+    paths = ("/sbin/launchd",) if measured else ("/sbin/launchd","/usr/lib/dyld")
+    for path in paths:
         order += [f"AMFI: {path}: Rejecting signature, binary has platform identifier but is not in the trustcache",
                   f"mac_vnode_check_signature: {path}: code signature validation failed fatally",
                   "check_signature[pid: 1]: error = 1",
                   f'proc 1: load code signature error 4 for file "{path.rsplit("/",1)[1]}"']
-    order.append("AMFI: hook..execve() killing init (pid 1)")
+    if measured:
+        check("/usr/lib/dyld" not in text and "AMFI: hook..execve() killing init" not in text and
+              text.rstrip().endswith(order[-1]), "unexpected continuation after launchd denial")
+    else:
+        order.append("AMFI: hook..execve() killing init (pid 1)")
     # The same PID error occurs twice. Associate one error with each path.
     pos = 0
     for marker in order:
         at = text.find(marker,pos)
         check(at>=pos, "root trace message missing or reordered: "+marker)
         pos = at+len(marker)
-    print("ArmVirt recovery /dev mounted. AMFI rejected launchd and dyld, PID 1 SIGKILL panic at EL1.")
+    if measured:
+        print("ArmVirt recovery /dev mounted. Strict launchd check failed, LOAD_FAILURE, PID 1 SIGKILL at EL1.")
+    else:
+        print("ArmVirt recovery /dev mounted. AMFI rejected launchd and dyld, PID 1 SIGKILL panic at EL1.")

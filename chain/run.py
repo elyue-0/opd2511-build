@@ -104,8 +104,10 @@ def test(opt):
     if opt.measured_collection:
         from policy_restore.measured import APFS
         check(opt.fileset and not opt.fixture and opt.sha256 == APFS and opt.cpu_trace and
-              opt.timebase == "native19" and not opt.historic_pa and not opt.ram_fixture,
-              "strict collection requires the reviewed diskless ArmVirt diagnostic")
+              opt.timebase == "native19" and not opt.historic_pa and
+              (not opt.ram_fixture and not opt.root_trace or
+               opt.ram_fixture and opt.ram_origin == "restore" and opt.startup_trace),
+              "strict collection requires the reviewed diskless or original recovery ArmVirt diagnostic")
     origin = opt.ram_origin or "noble"
     window = ram.window_for(origin) if opt.ram_fixture else WINDOW
     check(origin!="restore" or opt.md_trace, "restore requires --md-trace")
@@ -119,7 +121,7 @@ def test(opt):
     check(not opt.startup_trace or opt.trust_trace, 'startup trace requires trust trace')
     if opt.trust_trace:
         from platform_lab import vfs
-        check(opt.init_trace and origin=="restore" and opt.sha256==vfs.COMPRESSION,
+        check(opt.init_trace and origin=="restore" and opt.sha256 in vfs.COMPRESSED,
               "trust observation requires the reviewed compressed recovery init trace")
     if opt.irq_trace:
         from platform_lab import vfs

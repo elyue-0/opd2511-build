@@ -15,11 +15,14 @@ REGS = ("pc", "sp", "cpsr", "SCTLR", "TCR_EL1", *("x"+str(i) for i in range(10))
 
 def locate(image, words):
     """Bind offsets below to the exact linked instructions and loaded image range."""
-    work = image.parents[3]
+    # The integrated diagnostic lives in the EDK2 output directory itself.
+    integrated = image.name == "QemuEntryLogger.efi"
+    work = image.parents[5 if integrated else 3]
     staged = work/"Opd2511B22Pkg/Application/Entry.S"
     source = Path(__file__).resolve().parents[1]/"handoff/darwin/Entry.S"
     check(digest(source.read_bytes()) == digest(staged.read_bytes()) == SRC, "entry source drift")
-    link, = work.glob("workspace/Build/**/OUTPUT/QemuRamWitness.map")
+    target = "QemuEntryLogger" if integrated else "QemuRamWitness"
+    link, = work.glob(f"workspace/Build/**/OUTPUT/{target}.map")
     rva, length = re.findall(r"^([0-9a-f]+)\s+([0-9a-f]+)\s+\d+\s+.*?/Entry\.obj:\(\.text\.DarwinEnter\)$",
                              link.read_text(), re.M)[0]
     rva, length = int(rva, 16), int(length, 16)

@@ -13,11 +13,7 @@ from boot_contract import host
 
 
 def compile_topology(work):
-    host.secure_dt_headers(work)
-    preamble = (host.ROOT/"adt/host-check.c").read_bytes().split(b"_Static_assert", 1)[0]
-    need(sha256(preamble).hexdigest() == "9315f876658764eeff8de6adaa97faeb47da00e73d913999d7e2a98996c56938",
-         "SecureDT test preamble")
-    (work/"secure_dt_host.inc").write_bytes(preamble)
+    host.secure_dt_host(work)
     pins = json.loads((host.ROOT/"board/sources.json").read_bytes())["derived"]
     pins.update({
         "xnu/osfmk/arm64/proc_reg.h": host.PINS["osfmk/arm64/proc_reg.h"],

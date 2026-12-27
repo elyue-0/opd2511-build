@@ -83,3 +83,14 @@ The two 1,152-byte VM boot argument blocks agree exactly. Across each pair of 27
 * The same VM tag and CRC in the kernel payload after painting, six additional bytes. The payload must match the complete yellow tile decoded from each guest's own framebuffer.
 
 The comparison includes the entire bootstrap page table region, the boot arguments and the unused tail. This conclusion concerns captured guest kernel memory. The EFI images, their service paths, and the board and VM labels must remain separately identified.
+
+## Four-byte ADT alignment at arm_init
+
+```sh
+python3 -B -m boot_contract.dram
+python3 -B -m unittest -v boot_contract.test_dram
+```
+
+The three guest trees put the eight-byte `dram-base` value at byte offset 628 and `dram-size` at offset 672. The first address is only four-byte aligned. The captured guests reached the next stages with correct DRAM values. When the same SecureDT input and original M1 `osfmk/arm/arm_init.c` lines 565–582 run on the host, Clang 22 UBSan reports the misaligned unsigned long load at line 580. The report concerns C alignment semantics. It does not establish a physical ARM exception or explain a signature denial.
+
+[dram-alignment.patch](dram-alignment.patch) is an opt-in change for an independent post-bootstrap build. The test applies it to a disposable, digest-checked source copy and verifies the resulting digest. It requires both properties to be exactly eight bytes and uses `memcpy` before computing the first physical page number. All four property alignment combinations are checked, including aligned high addresses, plus missing and invalid lengths for both fields. The host test executes the pinned SecureDT routines and the DRAM fragment. It also compiles the fragment to a freestanding arm64e object with strict alignment. No kernel is linked or changed. Both cold loggers stop earlier.

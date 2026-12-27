@@ -1,0 +1,120 @@
+name: B42 Intel transitive board dependency closure
+on:
+  push:
+    paths:
+      - ".github/workflows/b42-intel-dependency-closure.yml"
+      - "b42/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: b42-intel-dependency-closure
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    runs-on: macos-26-intel
+    timeout-minutes: 65
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+    steps:
+      - name: Verify Intel host and same Xcode version as B35
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test -d "$DEVELOPER_DIR"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphoneos clang --version
+          python3 -c 'import sys,tomllib; assert sys.version_info >= (3,11)'
+          for tool in cmake ninja unifdef; do
+            if ! command -v "$tool" >/dev/null; then
+              brew install "$tool"
+            fi
+            command -v "$tool"
+          done
+          for tool in clang ld mig iig nm ar lipo; do
+            xcrun --sdk iphoneos --find "$tool"
+          done
+          # Prefer the already installed LLVM tools; provision only if absent.
+          if ! command -v llvm-objcopy >/dev/null; then
+            brew_root="$(brew --prefix)"
+            for d in "$brew_root/opt/llvm/bin" "$brew_root"/opt/llvm@*/bin; do
+              if test -x "$d/llvm-objcopy"; then
+                export PATH="$d:$PATH"
+                echo "$d" >> "$GITHUB_PATH"
+                break
+              fi
+            done
+          fi
+          if ! command -v llvm-objcopy >/dev/null; then
+            if path="$(xcrun --find llvm-objcopy 2>/dev/null)" && test -x "$path"; then
+              d="$(dirname "$path")"
+              export PATH="$d:$PATH"
+              echo "$d" >> "$GITHUB_PATH"
+            else
+              brew install llvm
+              d="$(brew --prefix llvm)/bin"
+              export PATH="$d:$PATH"
+              echo "$d" >> "$GITHUB_PATH"
+            fi
+          fi
+          command -v llvm-objcopy
+          llvm-objcopy --version
+          df -h "$RUNNER_TEMP"
+      - name: Fetch exact public orchestration commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q "$RUNNER_TEMP/b40-intel-orchestration"
+          git -C "$RUNNER_TEMP/b40-intel-orchestration" fetch --no-tags --depth=1 https://github.com/elyue-0/opd2511-build.git "$GITHUB_SHA"
+          test "$(git -C "$RUNNER_TEMP/b40-intel-orchestration" rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git -C "$RUNNER_TEMP/b40-intel-orchestration" checkout --detach "$GITHUB_SHA"
+          shasum -a 256 "$RUNNER_TEMP/b40-intel-orchestration/b35/"{locks.json,bootstrap.py} "$RUNNER_TEMP/b40-intel-orchestration/b36/"{providers.json,providers.py} "$RUNNER_TEMP/b40-intel-orchestration/b37/"{pins.json,audit.py} "$RUNNER_TEMP/b40-intel-orchestration/b39/"{native.py,storage.py,ar_member.py} "$RUNNER_TEMP/b40-intel-orchestration/b40/"{native.py,matrix.py,matrix.json,readv.h,readv.cpp,readv_test.cpp}
+      - name: Prove host and arm64e target with the pinned Apple toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/b40-intel-orchestration/b40-intel/pac_probe.c"
+          obj="$RUNNER_TEMP/b40-intel-pac.o"
+          xcrun --sdk iphoneos clang -target arm64e-apple-ios27.0 -mkernel -O0 -Werror -c "$src" -o "$obj"
+          xcrun --sdk iphoneos clang -target arm64e-apple-ios27.0 -mkernel -O0 -Werror -S -emit-llvm "$src" -o "$RUNNER_TEMP/b40-intel-pac.ll"
+          test "$(xcrun lipo -archs "$obj")" = arm64e
+          python3 - "$obj" <<'PYCODE'
+          import struct, sys
+          from pathlib import Path
+          magic,cpu,sub,kind=struct.unpack_from("<4I",Path(sys.argv[1]).read_bytes())
+          assert (magic,cpu,sub&0xffffff,kind)==(0xfeedfacf,0x100000c,2,1)
+          print("B40_INTEL_ARM64E_PAC_GATE_PASS")
+          PYCODE
+          xcrun nm -g "$obj"
+          python3 "$RUNNER_TEMP/b40-intel-orchestration/b40-intel/prepare.py" "$RUNNER_TEMP/b40-intel-orchestration" "$RUNNER_TEMP/b40-intel-derivative"
+          cp -R "$RUNNER_TEMP/b40-intel-orchestration/b41" "$RUNNER_TEMP/b40-intel-derivative/b41"
+          cp -R "$RUNNER_TEMP/b40-intel-orchestration/b42" "$RUNNER_TEMP/b40-intel-derivative/b42"
+          python3 -m py_compile "$RUNNER_TEMP/b40-intel-derivative/b42/"{native,transitive}.py
+          python3 -m py_compile "$RUNNER_TEMP/b40-intel-derivative/b41/"{native,closure}.py
+      - name: Check archive validator
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 "$RUNNER_TEMP/b40-intel-derivative/b39/ar_member.py"
+      - name: Test the diagnostic readv adapter on host
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/b40-intel-derivative/b40"
+          python3 -m py_compile native.py matrix.py
+          xcrun clang++ -std=c++17 -Wall -Wextra -Werror readv.cpp readv_test.cpp -o "$RUNNER_TEMP/b40-readv-test"
+          "$RUNNER_TEMP/b40-readv-test"
+      - name: Reproduce B35 XNU objects in the same runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u "$RUNNER_TEMP/b40-intel-derivative/b35/bootstrap.py" "$RUNNER_TEMP/b40-intel-work" 2>&1 | tee "$RUNNER_TEMP/b40-intel-bootstrap-summary.log"
+      - name: Compile shared and same-board provider groups for diagnostic link
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -u "$RUNNER_TEMP/b40-intel-derivative/b42/native.py" "$RUNNER_TEMP/b40-intel-work" "$RUNNER_TEMP/b40-intel-bootstrap-summary.log"

@@ -61,8 +61,7 @@ def audit(repo, workspace=None):
             "target_kc_abi_verified": False}
 
 
-# This archived result covers link metadata only. The workflow file and two
-# crosswalks are the only other inputs to --enforced-result.
+# --enforced-result checks the sealed link metadata. Host facts require the separate job excerpt.
 RUN = "52137415235"
 REVISION = "b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7"
 WORKFLOW = ".github/workflows/opd2511-enforced.yml"
@@ -132,10 +131,15 @@ def enforced_fields(row, workflow):
             "link_modes": sorted(links), "target_kc_abi_verified": False, "boot_demonstrated": False}
 
 
-def enforced(repo, result_path):
+def enforced(repo, result_path, job_path=None):
     raw = result_path.read_bytes()
     require(sha256(raw).hexdigest() == RECEIPT, "unexpected result for run " + RUN)
-    return enforced_fields(json.loads(raw), (repo / WORKFLOW).read_bytes())
+    result, workflow = json.loads(raw), (repo / WORKFLOW).read_bytes()
+    report = enforced_fields(result, workflow)
+    if job_path is not None:
+        from upstream_licenses.native_host import checked_job
+        report.update(checked_job(job_path, workflow, result))
+    return report
 
 
 if __name__ == "__main__":
@@ -144,9 +148,12 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--workspace", type=Path)
     mode.add_argument("--enforced-result", type=Path, help="read only the sealed 52137415235 result and workflow")
+    parser.add_argument("--job", type=Path, help="also verify the filtered job.json for run 52137415235")
     args = parser.parse_args()
+    if args.job is not None and args.enforced_result is None:
+        parser.error("--job requires --enforced-result")
     try:
-        report = (enforced(args.repo, args.enforced_result) if args.enforced_result is not None
+        report = (enforced(args.repo, args.enforced_result, args.job) if args.enforced_result is not None
                   else audit(args.repo, args.workspace))
         print(json.dumps(report, indent=2))
     except (KeyError, OSError, TypeError, ValueError) as error:

@@ -1,0 +1,64 @@
+{
+  "date_utc": "2026-12-27",
+  "github_runner_inventory": {
+    "tag": "macos-26/20261215.0952",
+    "commit": "2cf85933a390f6aecda9e6221efb9e584e0544f2",
+    "git_blob": "20e83d15354a766f08157649a6d2d4403c7e93d7",
+    "release_url": "https://github.com/actions/runner-images/releases/tag/macos-26/20261215.0952",
+    "inventory_url": "https://github.com/actions/runner-images/blob/2cf85933a390f6aecda9e6221efb9e584e0544f2/images/macos/macos-26-Readme.md",
+    "image": "macos-26",
+    "image_version": "20261215.0952.1",
+    "macos": "26.7.3",
+    "macos_build": "25G342",
+    "xcode": "26.6",
+    "xcode_build": "17F113",
+    "homebrew_llvm": "20.1.8",
+    "listed_sdk_versions": {
+      "iphoneos": "26.5",
+      "macosx": "26.5",
+      "driverkit": "25.5"
+    }
+  },
+  "third_party_index": {
+    "url": "https://xcodereleases.com/data.json",
+    "response_bytes": 398749,
+    "response_sha256": "82284c3356c28d1b0961ae63e0e16971ed608796d9ec1a4c97d756173e84ea59",
+    "entry": {
+      "name": "Xcode",
+      "version": {
+        "number": "26.6",
+        "build": "17F113",
+        "release": {
+          "release": true
+        }
+      },
+      "date": {
+        "year": 2026,
+        "month": 6,
+        "day": 25
+      },
+      "compilers": {
+        "clang": [
+          {
+            "number": "21.0.0",
+            "build": "2100.1.1.101",
+            "release": {
+              "release": true
+            }
+          }
+        ]
+      },
+      "sdks": {
+        "iOS": [
+          {
+            "number": "26.5",
+            "build": "23F81a",
+            "release": {
+              "release": true
+            }
+          }
+        ]
+      }
+    }
+  }
+}

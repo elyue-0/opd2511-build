@@ -42,11 +42,11 @@ python3 -B -m upstream_licenses.versions --workspace ..
 
 ## 严格原生构建 52137415235
 
-[工作流固定提交 b81cb0c1](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L12-L38)与本地结果的 revision、recheck.revision 一致。结果限定为 `ENFORCED_NATIVE_LINKS_ONLY`。本次核验只读结果元数据、该版本工作流与上述公开版本对照，未读取内核或 SDK。
+[工作流固定提交 b81cb0c1](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L12-L38)与本地结果的 revision、recheck.revision 一致。结果限定为 `ENFORCED_NATIVE_LINKS_ONLY`。结果元数据与作业摘录分开核验。只有额外提供下文的 job.json 才报告主机及 Xcode 构建号。未读取内核或 SDK。
 
 | 待核问题 | 可以确认的证据 | 不能据此确认 |
 |---|---|---|
-| 主机和工具 | 工作流使用 macos-26-intel 并要求 uname -m 为 x86_64。工具路径及编译探针均在 Xcode_26.6.app。compiler 与 probes.version 同报 Apple Clang 21.0.0，构建标识 clang-2100.1.1.101，摘要一致。 | 结果没有宿主系统补丁版本、系统构建号或 Xcode 构建号。[工作流打印版本](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L62-L71)的输出未包含在本次核验输入内。 |
+| 主机和工具 | 工作流使用 macos-26-intel 并要求 uname -m 为 x86_64。工具路径及编译探针均在 Xcode_26.6.app。compiler 与 probes.version 同报 Apple Clang 21.0.0，构建标识 clang-2100.1.1.101，摘要一致。 | 仅凭 result.json 无法确定主机补丁版本、系统构建号或 Xcode 构建号。作业摘录补充了这些信息。 |
 | SDK | driver_recipe.absent_sdk_includes 记录两条位于 iPhoneOS26.5.sdk 之下且缺失的搜索路径。 | 路径名不证明实际采用的 sysroot、SDK 构建号、macOS 27 SDK 或 Kernel.framework 的 HID 生成头可用。 |
 | 源码 | 结果直接记录 XNU ac9718fb 与 libpthread 1f4f5265，分别对应上表的 26.5 源码锁。另有 ArmCpu 13a27d44 和 ArmDTPlatform 8491e986，与组件表吻合。 | 配置、补丁及派生摘要只能作为本次输入指纹。结果没有逐一列出所有八个 Apple 提交，也没有列出 IOHIDFamily、IOGraphics 的实际参与版本。 |
 | 接口头 | iokit/DriverKit 数量为 17，与公开普通头数量相符，工具路径包含 iig。 | 计数相同未证明本次每个文件的内容相同，不能证明已生成 HIDDriverKit/IOHIDDevice.h 或已将触控驱动纳入链接。 |
@@ -59,3 +59,23 @@ python3 -B -m upstream_licenses.versions --workspace ..
 ~~~sh
 python3 -B -m upstream_licenses.versions --enforced-result ../round4/main/enforced/52137415235/result.json
 ~~~
+
+### 主机版本与 SDK 参考值
+
+[GitHub Actions 运行 52137415235](https://github.com/elyue-0/opd2511-build/actions/runs/52137415235) 的 [enforced 作业 161218166308](https://github.com/elyue-0/opd2511-build/actions/runs/52137415235/job/161218166308) 对应工作流 ID 470527352。归档的 job.json 是本地筛选后的元数据与 16 行摘录，SHA-256 为 a50f4695d32b5ef31cc4c45e9393a08a87697e10ac05fb545841756f230625ef。此摘要标识这一份归档。检查器不会向 GitHub 拉取日志，也不声称核验了未收录的内容。
+
+- 记录中的 run、job 和七个步骤均为完成且成功。五个工作流步骤按固定版本源文件核对，另有平台的启动与收尾步骤。作业摘要中的提交、构建状态和两种链接的 SHA-256 与固定 result.json 一致。三组上传记录按名称、尝试序号与上传 ID 配对，未打开附件。
+- 宿主机为 **macOS 26.7.3（25G342）**，Runner 镜像 macos-26 的版本为 20261215.0952.1。工作流在 x86_64 上执行。[镜像发行说明](https://github.com/actions/runner-images/releases/tag/macos-26/20261215.0952)的标签没有末尾的 .1，核对应使用[清单正文中的完整镜像版本](https://github.com/actions/runner-images/blob/2cf85933a390f6aecda9e6221efb9e584e0544f2/images/macos/macos-26-Readme.md#L9-L11)。
+- [工作流版本步骤](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L62-L71)的摘录给出 **Xcode 26.6（17F113）** 及 llvm-objcopy 的 Homebrew LLVM 20.1.8 版本输出。[Runner 的 Xcode 清单](https://github.com/actions/runner-images/blob/2cf85933a390f6aecda9e6221efb9e584e0544f2/images/macos/macos-26-Readme.md#L162-L166)也记录相同的 Xcode 构建。实际 Apple Clang 21.0.0（clang-2100.1.1.101）来自 result.json 中的编译器记录和编译探针。
+- [官方镜像 SDK 表](https://github.com/actions/runner-images/blob/2cf85933a390f6aecda9e6221efb9e584e0544f2/images/macos/macos-26-Readme.md#L175-L227)为 Xcode 26.6 列出 iphoneos26.5、macosx26.5 和 driverkit25.5。安装清单只描述可用工具。它没有给出本次编译实际选择的 SDK 构建号。
+- **23F81a 仅为第三方对照值**。它来自 [Xcode Releases](https://xcodereleases.com/) 的[公开索引](https://xcodereleases.com/data.json)，取 2026-06-25 发布的 Xcode 通用正式版 26.6、17F113 的 iOS 26.5 SDK 条目。同构建号还出现在 RC 2 和 Apple Silicon 专版中，故同时匹配日期、版本类型与产品名。采集时索引为 398749 字节，SHA-256 为 82284c3356c28d1b0961ae63e0e16971ed608796d9ec1a4c97d756173e84ea59。[公开对照摘录](host_sources.json)仅保留本次用到的字段和来源标识，离线回放核对该摘录，不重新获取或重建动态索引。
+- 两份作业记录均未出现 23F81a。检查器把它放入 third_party_sdk_reference_only，保留 selected_sdk_build 为 null。没有检查 SDK 文件、Apple guest ABI、目标系统内核集合、启动结果或设备状态。Runner 使用的 macOS 26.7.3 也不能证明目标系统版本。
+
+~~~sh
+python3 -B -m upstream_licenses.versions \
+  --enforced-result ../round4/main/enforced/52137415235/result.json \
+  --job /mnt/e/OPD2511/evidence/enforced-52137415235/job.json
+python3 -B -m unittest -v upstream_licenses.test_native_host
+~~~
+
+单元测试使用这两份归档元数据和固定版本的工作流。归档缺失时会明确跳过依赖归档的用例。本轮实际运行 15 项，未跳过。反例覆盖作业错配、步骤缺失或失败、主机构建号错误、编译器混淆、同构建号候选版、SDK 标识替换及链接摘要冲突。

@@ -67,3 +67,19 @@ Use `--static` for the pinned local `26C5035r` source tree and `--chain-root` fo
 Each of three sealed ArmVirt runs passes the boot argument, RAMDisk and volatile ADT checks. Recorded pointers in both register formats agree with the virtual address at `SecureDTInit` and `_InitIOKit`. Only the random seed differs between the 10,404-byte trees. All lack `/chosen/asmb`, have an empty `/chosen/manifest-properties`, and declare only the RAMDisk under `/chosen/memory-map`.
 
 The check compares five sequential kernel log snapshots per guest and verifies their exact overlap across ring wraps. Twelve distinct nonce slot read errors and an asmb setup failure are visible at AMFI interface registration. The VM message is visible at trust cache initialization. The empty external cache segment message appears by the fallback exec attempt. All three runs use the same recovery volume digest. The earlier guest kernel reports unregistered compression type 4 and errno 45. The next two runs share a different kernel digest and report AMFI rejecting launchd and then dyld. This comparison identifies shared earlier messages. It cannot establish their causal role in the later signature decisions. No metadata, policy or guest state is changed.
+
+## Cross-check of the guarded diagnostic
+
+```sh
+python3 -B -m unittest -v boot_contract.test_paired
+python3 -B -m boot_contract.paired
+```
+
+The second command requires both [entry checkpoints](../entry_board/README.md) and their local captures. It stages each set of EFI headers separately and checks both candidate pairs against the same arm64e kernel ABI. The original board pair is D9F319BC / B9F319BC. The guarded pair is D6681808 / B6681808. Each has its own EFI digest, VM tag, capture digest and boot argument initializer check.
+
+The two 1,152-byte VM boot argument blocks agree exactly. Across each pair of 27,410,432-byte kernel snapshots, only these fields are excluded from direct equality after independent validation.
+
+* The VM tag and its complement in the 64-byte EFI diagnostic header, eight bytes at all three stops.
+* The same VM tag and CRC in the kernel payload after painting, six additional bytes. The payload must match the complete yellow tile decoded from each guest's own framebuffer.
+
+The comparison includes the entire bootstrap page table region, the boot arguments and the unused tail. This conclusion concerns captured guest kernel memory. The EFI images, their service paths, and the board and VM labels must remain separately identified.

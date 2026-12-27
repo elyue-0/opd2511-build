@@ -58,18 +58,18 @@ def secure_dt_headers(work):
         (work/Path(file).name).write_bytes(re.sub(rb"^#include .*$", b"", raw, flags=re.M))
 
 
-def stage(work):
-    metadata = json.loads(sealed(frozen.SOURCE/"input.json", frozen.MANIFEST))
+def stage(work, *, spec=frozen):
+    metadata = json.loads(sealed(spec.SOURCE/"input.json", spec.MANIFEST))
     for file in ("Application/BootArgs.h", "Application/PayloadOffsets.h",
                  "Application/Payload.h", "Application/Window.h", "Library/Policy.h",
                  "Library/BoardAdmission.h", "Library/BoardRanges.h", "Library/BoardDenyB14.h"):
         rel = "Opd2511B22Pkg/"+file
-        (work/Path(rel).name).write_bytes(sealed(frozen.SOURCE/rel, metadata["sources"][rel]))
+        (work/Path(rel).name).write_bytes(sealed(spec.SOURCE/rel, metadata["sources"][rel]))
     for file, digest in {
         "Base.h": "e7ead5ac4f2c529e4ddcc2f092eeac51eabfd3ecb68592c8bf4edd571baf6cb9",
         "Uefi.h": "2948bb15ed223a690ad85c6c0bc8c39339cf4e85e46a25cb3d058fd033d13889",
     }.items():
-        (work/file).write_bytes(sealed(frozen.SOURCE/"host-tests"/file, digest))
+        (work/file).write_bytes(sealed(spec.SOURCE/"host-tests"/file, digest))
     secure_dt_headers(work)
     compile_test(work, "--target="+EDK2, "-ffreestanding", "-fsyntax-only", HERE/"abi.c")
     compile_test(work, "--target="+DARWIN, "-ffreestanding", "-DXNU_ABI", "-fsyntax-only", HERE/"abi.c")

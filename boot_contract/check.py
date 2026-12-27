@@ -55,17 +55,17 @@ def placements():
     return sorted(starts)
 
 
-def cold(work, meta):
-    frozen.witness(frozen.CAPTURE)
-    qemu = frozen.CAPTURE/"Qemu"
+def cold(work, meta, *, spec=frozen):
+    spec.witness(spec.CAPTURE)
+    qemu = spec.CAPTURE/"Qemu"
     off = meta["offsets"]
-    need(meta["kernel_sha256"] == frozen.KERNEL and off["PRE_MMU_LOG"] == 1, "diagnostic identity")
+    need(meta["kernel_sha256"] == spec.KERNEL and off["PRE_MMU_LOG"] == 1, "diagnostic identity")
     loaded = (qemu/"loaded.bin").read_bytes()
     need(len(loaded) == off["TOP_OFF"], "image extent")
     snippet = loaded[off["FIRST_CPU_OFF"]:off["LOG_OFF"]]
     loads = direct_loads(snippet)
-    for profile, digest in (("Board", frozen.BOARD), ("Qemu", frozen.VIRTUAL)):
-        location = frozen.SOURCE/"workspace/Build/Opd2511B28/DEBUG_CLANGPDB/AARCH64"
+    for profile, digest in (("Board", spec.BOARD), ("Qemu", spec.VIRTUAL)):
+        location = spec.SOURCE/"workspace/Build/Opd2511B28/DEBUG_CLANGPDB/AARCH64"
         image = sealed(location/(profile+"EntryLogger.efi"), digest)
         need(image.count(snippet) == 1, "cold sequence not unique in "+profile)
 
@@ -92,7 +92,7 @@ def cold(work, meta):
         args = output[i*ARG_SIZE:(i+1)*ARG_SIZE]
         memory.check_boot_args({"vm_span": off["VM_SPAN"]}, base, base+memory.PREFIX+off["ARGS_OFF"],
                                args, 0)
-    return raw, dict(efi_sha256=frozen.BOARD, armvirt_args_sha256=sha256(raw).hexdigest(),
+    return raw, dict(efi_sha256=spec.BOARD, armvirt_args_sha256=sha256(raw).hexdigest(),
                      x20_direct_loads=loads, armvirt_args_pa=hex(address),
                      args_offset=hex(off["ARGS_OFF"]), record_offset=hex(off["DIAG_OFF"]),
                      top_offset=hex(off["TOP_OFF"]), historical_high_bases=len(bases)-2,

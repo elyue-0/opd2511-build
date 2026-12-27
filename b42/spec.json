@@ -1,0 +1,179 @@
+{
+  "units": {
+    "shared/GeniI2c.c": {
+      "sha": "24e583bb2a07615560db6390cf14d09ec3503311",
+      "expected": [
+        "_geni_i2c_poll",
+        "_geni_i2c_prepare",
+        "_geni_i2c_start_read",
+        "_geni_i2c_start_read_buffer",
+        "_geni_i2c_start_write",
+        "_geni_i2c_start_write_bytes",
+        "_geni_i2c_timeout"
+      ]
+    },
+    "shared/QcomGlink.c": {
+      "sha": "fee7b1ff7ee5b4e991509b323cd1185f39057f70",
+      "expected": [
+        "_qcom_glink_channel",
+        "_qcom_glink_init",
+        "_qcom_glink_poll",
+        "_qcom_glink_send",
+        "_qcom_glink_set_rx"
+      ]
+    },
+    "shared/QcomSmem.c": {
+      "sha": "515c63fc264a5dbf047f343e1cc7becb944b445b",
+      "expected": [
+        "_qcom_smem_alloc",
+        "_qcom_smem_find",
+        "_qcom_smem_partition"
+      ]
+    },
+    "shared/QcomRpmh.c": {
+      "sha": "5af655ddb2b1dc981e7a9cf59d0d30eb42979259",
+      "expected": [
+        "_qcom_cmd_db_find",
+        "_qcom_rpmh_active_request",
+        "_qcom_rpmh_finish",
+        "_qcom_rpmh_level_index",
+        "_qcom_rsc_layout"
+      ]
+    },
+    "IcelandDpuDirect.cpp": {
+      "sha": "52c7db86dcc87e1f4d1159e5e8bc2dcfd1492c9b",
+      "expected": [
+        "_iceland_dpu_dfps_set",
+        "_iceland_dpu_dfps_stat",
+        "_iceland_dpu_ubwc_live_test",
+        "_iceland_dpu_ubwc_reg",
+        "_iceland_dpu_ubwc_set_op",
+        "_iceland_dpu_ubwc_stat"
+      ]
+    },
+    "dp/IcelandDp.c": {
+      "sha": "0b709a3f47fd62a318262531f6d370bfc7ec9615",
+      "expected": [
+        "_iceland_dp_pan",
+        "_iceland_dp_pan_on"
+      ]
+    },
+    "camera/IcelandCamera.cpp": {
+      "sha": "ca5774ab746e3f93db0b2b1e75eecf53fba34966",
+      "expected": [
+        "_iceland_camera_publish"
+      ]
+    },
+    "audio/IcelandAudioProbe.cpp": {
+      "sha": "be8f27e5fdb0dfac84ccdd092dd464dd083c6d99",
+      "expected": [
+        "_iceland_audio_sleep"
+      ]
+    },
+    "touch/IcelandTouchProbe.cpp": {
+      "sha": "fc3e1b028545d36d089171ba5444b0d8467c97f7",
+      "expected": [
+        "_iceland_touch_sleep"
+      ]
+    },
+    "wifi/IcelandWifiNet.cpp": {
+      "sha": "06bcd5c34a359b06bfe8b0b01301497044c82349",
+      "expected": [
+        "_iceland_wifi_net_sleep"
+      ]
+    },
+    "video/IcelandVideoProbe.cpp": {
+      "sha": "d729b06abf0572aa091d7853b242528b5ca404a7",
+      "expected": [
+        "_iceland_video_telemetry"
+      ]
+    },
+    "adreno840/IcelandGpuPower.cpp": {
+      "sha": "cba0d13c9b0c4a70a29bfaa737136bb653f794b2",
+      "expected": [
+        "_iceland_gpu_input_boost",
+        "_iceland_gpu_telemetry"
+      ]
+    }
+  },
+  "headers": {
+    "ShengAdsp.h": "c35dc1ef6387c391f3d8ff5779df6c7add048eb7",
+    "ShengGpr.h": "b57e90d306fad89192acc7f34455ce4fd9a81a6e",
+    "ShengAudioReach.h": "0ee276cfa45baa6bee5351ccb7708f753df0facc",
+    "ShengAudioAbi.h": "f42f90930fd3cf618203703e93e4abab5d732ef5",
+    "WifiScan.h": "29a2edef218dd290ba0e1b278eeeadf8d883656d",
+    "WifiScanResult.h": "3654cc1597d6ea24f30b42a1d57fc08a7d9fda4c",
+    "WifiScanPolicy.h": "a371b4aeea8de243ed1fda6cede10a0064cae0c6",
+    "QcomMdt.h": "57282972e38e9448f927ef73fe0b262ab02614d1",
+    "QcomScm.h": "9a43d343a2b0ae684ae10ab4faca3641e7ac5728",
+    "QcomSmp2p.h": "947a7d784268566e2053db36b451108cbd28d2e4",
+    "QcomQmp.h": "e4113458d19d5498b3268758bbe592bceb8bfa0b"
+  },
+  "baseline_missing": [
+    "_arm64_platform_idle_enter_hook",
+    "_arm64_platform_idle_resume_hook",
+    "_geni_i2c_poll",
+    "_geni_i2c_prepare",
+    "_geni_i2c_start_read",
+    "_geni_i2c_start_read_buffer",
+    "_geni_i2c_start_write",
+    "_geni_i2c_start_write_bytes",
+    "_geni_i2c_timeout",
+    "_iceland_audio_sleep",
+    "_iceland_camera_publish",
+    "_iceland_dp_pan",
+    "_iceland_dp_pan_on",
+    "_iceland_dpu_dfps_set",
+    "_iceland_dpu_dfps_stat",
+    "_iceland_dpu_ubwc_live_test",
+    "_iceland_dpu_ubwc_reg",
+    "_iceland_dpu_ubwc_set_op",
+    "_iceland_dpu_ubwc_stat",
+    "_iceland_gpu_input_boost",
+    "_iceland_gpu_telemetry",
+    "_iceland_rpmh_addr",
+    "_iceland_rpmh_arc",
+    "_iceland_rpmh_bcm",
+    "_iceland_rpmh_volt",
+    "_iceland_rpmh_vote",
+    "_iceland_rpmh_vote_vme",
+    "_iceland_touch_sleep",
+    "_iceland_usb_data_active",
+    "_iceland_usb_is_host",
+    "_iceland_usb_partner_dfp",
+    "_iceland_usb_sourcing_vbus",
+    "_iceland_video_telemetry",
+    "_iceland_wifi_net_sleep",
+    "_iceland_wifi_pcie_quiesce",
+    "_native_external_display_active",
+    "_native_legacy_panel_off",
+    "_native_legacy_swapstat",
+    "_qcom_cmd_db_find",
+    "_qcom_dwc3_vbus",
+    "_qcom_glink_channel",
+    "_qcom_glink_init",
+    "_qcom_glink_poll",
+    "_qcom_glink_send",
+    "_qcom_glink_set_rx",
+    "_qcom_rpmh_active_request",
+    "_qcom_rpmh_finish",
+    "_qcom_rpmh_level_index",
+    "_qcom_rsc_layout",
+    "_qcom_smem_alloc",
+    "_qcom_smem_find",
+    "_qcom_smem_partition",
+    "_qcom_ucsi_dr_swap_pending",
+    "_qcom_ucsi_maybe_data_host",
+    "_qcom_ucsi_polling",
+    "_qcom_ucsi_receive",
+    "_qcom_ucsi_start",
+    "_qcom_ucsi_tick",
+    "_sheng_sched_has_active_gpu_render",
+    "_sheng_system_sleeping"
+  ],
+  "reference": {
+    "repo": "yzddmr6/onepluspad-2pro-macos",
+    "commit": "8ba1bacd308cd8c9f370867ffa0f331450a854c4",
+    "scope": "architecture reference only; no SM8750 code linked"
+  }
+}

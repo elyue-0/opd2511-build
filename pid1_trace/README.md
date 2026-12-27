@@ -87,3 +87,42 @@ responsible for sealing any saved capture and the original guest inputs.
 This confirms the observer on the small test program only. Every such report
 sets `pid1_observed` and `boot_demonstrated` to false. See the
 [recovery support review](RECOVERY.md) for the remaining trust dependency.
+
+## Connecting both MACF checks to the same exec
+
+Run `python3 -B -m pid1_trace.test_identity --apfs` on the frozen fileset and
+`test-6_b7wuta`. The same `--chain` and `--kernel` options apply. Omitting
+`--apfs` uses the pinned, previously measured signatures without opening the
+volume. The APFS option uses root_path.volume to read the original protected
+file offline. `python3 -B -m pid1_trace.entry_profile` emits the two measured
+entry layouts and digests separately. Neither command starts a guest.
+
+In the matched fileset, `_load_code_signature+0x2f8` loads W26 and W27 from
+the linkedit command at offsets 8 and 12. Both registers survive the normal
+read path through `_ubc_cs_blob_add` and the MAC call. The call does not
+receive the signature offset as a formal argument. These are preserved
+registers, matched to the LC_CODE_SIGNATURE command of each complete
+digest-pinned FAT file. Allocation here means the full LC_CODE_SIGNATURE size,
+including padding. It can exceed the signed SuperBlob's declared size.
+
+| Observed arm64e subtype 0x80000002 | Data offset | Allocation | Entry before slide |
+| --- | ---: | ---: | --- |
+| /sbin/launchd | 0x98480 | 0x5d50 | LC_MAIN at 0x100016a90 |
+| /usr/lib/dyld | 0x167270 | 0x52c0 | LC_UNIXTHREAD at 0x4bf0 |
+
+X26 occurs in both RSP and HMP at both stops per file. X27 occurs only
+in HMP, once on entry and once on return. On each MAC entry HMP X2 is
+the image_params argument and matches X23 in both interfaces. Both calls
+share the exact image_params pointer saved twice in the later panic frames.
+The vnode arguments differ. The observer also replays the saved TTBR1 paths
+for the instructions and stack fields. It never follows a vnode, inspects an
+entitlement or processes a signed return address.
+
+The caller of `identity.observe(raw, data, base, profiles=None)` authenticates
+the capture and fileset, checks the panic frame chain, and verifies nested
+query identities and return values. Supply the freshly parsed
+`entry_profile.profile()["files"]` to compare the static pins to the volume.
+See bsd/kern/mach_loader.c lines 3858–3913 and bsd/kern/ubc_subr.c lines
+4766–4776 and 4893–4904 in the paired XNU. Mach loader lines 3060–3062 and
+3504–3518 explain why a successful first user instruction would belong to
+dyld. The two EL1 denials provide no such observation.

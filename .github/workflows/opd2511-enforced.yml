@@ -68,7 +68,11 @@ jobs:
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/opd2511-enforced-source"
-          python3 -Bu -m build_replay.enforced --apple-build
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            python3 -Bu -m build_replay.enforced --apple-build --cold-stacks
+          else
+            python3 -Bu -m build_replay.enforced --apple-build
+          fi
       - name: Preserve compile status
         if: always() && steps.links.outcome != 'skipped'
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f

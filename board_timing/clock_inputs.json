@@ -1,0 +1,31 @@
+{
+  "repos": [
+    "oppo-source/android_kernel_modules_and_devicetree_oppo_sm8850 9c00d76025550b3e60b25ea1e210cf3160540f6c",
+    "oppo-source/android_kernel_oppo_sm8850 6e9dd7c9bc953b000eca61447debd4ac1350fae1",
+    "oppo-source/android_kernel_common_oppo_sm8850 f2684f691d2d585064cdb3aa5c1087b53943b946"
+  ],
+  "sha256": {
+    "1/drivers/clk/qcom/gcc-canoe.c": "b9e22de60cce6370cd44ae1ee82d5cf72cd3dee2b62e24f54ad64bc383d3c842",
+    "1/drivers/clk/qcom/dispcc-canoe.c": "ce5d5963f91251f0fa3ddd6eff32de8836dce28cb7f8c271820ce4056b0d1499",
+    "1/drivers/clk/qcom/tcsrcc-canoe.c": "d19b1f8073c7ef92df95d0fe05e3901f47afd96ef7053400ee622831feed9d98",
+    "1/include/dt-bindings/clock/qcom,dispcc-canoe.h": "c1f23f9dd7f183ef61c1e3914c5f0ab8d5802c939091c0699d654ff7c94f9f0a",
+    "1/drivers/pinctrl/qcom/pinctrl-canoe.c": "0cd7a7314e9659f3c38b738a8b719bc1157986c8c5da6f6137c468ff9983df3a",
+    "0/kernel_platform/qcom/opensource/devicetree/qcom/canoe-qupv3.dtsi": "b28f3398cae5ee241793c5fd452e55072d03f11c192bc86a4251675e957347ec",
+    "1/drivers/irqchip/qcom-pdc.c": "b7d9a7dcce009d49c91d9d8b9b3e6882424123b1f721f92e92a971e5fc94a7bf",
+    "1/drivers/pinctrl/qcom/pinctrl-msm.c": "90fe1f12913fb0730788a993d46d543dfa3d6ab9a30477ec16c091914c02a4b5",
+    "1/drivers/clk/qcom/clk-rcg2.c": "2a012745ca5e8f0cace41545012efc1c126ee9cbc2280c25383dcbf470850f93",
+    "1/drivers/clk/qcom/clk-regmap-mux.c": "71f590a7b61eb4f9e8bfd583167fda34d73bf989b23de07be6dc6f8bb8d00073",
+    "1/drivers/spi/spi-msm-geni.c": "d17094f6e294c829a9f3bc854f487ff2f97af165d0d8e56206a7cfcf601ff087",
+    "2/drivers/soc/qcom/qcom-geni-se.c": "c017ff62f386aa20e4289cd55649b7230ba5b8de68ad7d1f3c8002db52137c51",
+    "2/drivers/of/irq.c": "a6c3f3b48e997fcdfa9498c08662635c57ebb90aecfaa551d39c15406485e0b0",
+    "2/drivers/clk/clk.c": "48f62a63b310aa99073dc47741692f260417ff1202d8f9eab9c6cfcba956c86d",
+    "0/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_ctrl.c": "9fe3520453e46d2a07cf0aa47709654eb9e41063b84cfdbc0f5dc73ea21aeea5",
+    "0/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll.c": "cc7d5eccc6cc8d298c99908e48398a625393c41215a26c3ab5e57519481c2465",
+    "0/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_phy.c": "c645b328d57588452df6fd9a4c7f31a37bf7fd8a84ec34ae111479df7885a0d5",
+    "0/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_3nm.c": "fc541fa3947c13fb8cc9b50c49ca183f5bc02cbed2ff2358c577ccd4d2808d06",
+    "0/vendor/qcom/opensource/display-drivers/msm/dsi/dsi_pll_3nm.h": "e3f9a17dabc1b543098f93880662cb0a4b0995d4cf8cf157ec7d63665d294cd1",
+    "0/vendor/qcom/opensource/display-drivers/msm/sde/sde_core_irq.c": "3f3ac037b023371a19ac740ce5e8f7008f0d4576af9428984d3fe884baeba3a9",
+    "1/drivers/clk/qcom/clk-rcg.h": "2504c312d2c0dd54300ecc093a50fb8c74c716239caad1273a8ad8b8b286abc7",
+    "2/include/linux/soc/qcom/irq.h": "7888744f9f63c1d161956fbc54b109342ded3257bf0eb4f3b72a68873c723c38"
+  }
+}

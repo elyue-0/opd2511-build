@@ -89,3 +89,26 @@ python3 -B physical/check.py --records "$RECORDS" --chain "$UEFI_RESULT"
 ```
 
 The stack check matches the thread passed to machine_stack_attach and load_context. It verifies the first running stack pointer against the observed allocation and kernel globals. The old build had a 4 KiB displacement because the allocation aligned past just one of the two low guard pages. The corrected placement preserves both low guards and the high guard. The observed default stack is 16 KiB. Runtime validation covers that configuration and the first thread only. The Image4 stop persists after the alignment change.
+
+## Counter and timer evidence
+
+The optional clock profiles change only the ArmVirt experiment. Both ask QEMU for a 19,200,000 Hz counter and put the same rate in the CPU node. The scaled run also supplies the existing XNU argument `timebase-hz=24000000`. Bus and CPU frequencies still come from the virtual platform. The runs use fresh random seeds and allocations.
+
+From the repository root, supply the same private fileset and digest as above. Set SAMPLE to the output of the [stage 1 check](../board/PRE_SAMPLE.md), BASE to an earlier 62.5 MHz ArmVirt chain and NATIVE and SCALED to the new directories printed by the two QEMU runs. The two launches remain diagnostic and each returns 2 at the existing stop. An exit code alone does not qualify a capture.
+
+```sh
+python3 -B offline/rtclock_probe.py --chain "$BASE" --sample "$SAMPLE"
+python3 -B chain/run.py --fileset --scanout --high --timebase native19 --kernel "$KERNEL" --sha256 "$SHA256"
+python3 -B chain/run.py --fileset --scanout --high --timebase scaled24 --kernel "$KERNEL" --sha256 "$SHA256"
+python3 -B chain/test_timebase.py "$NATIVE" "$SCALED" --sample "$SAMPLE" --kernel "$KERNEL" --sha256 "$SHA256"
+```
+
+The host probe tests pinned XNU clock functions with a modeled counter and register sink. The native integer microsecond divisor is 19. In the first second, 200,000 counter values produce an out-of-range microsecond field. The 5/4 conversion resolves that case and preserves a 19,200,000 tick hardware deadline for one second. Declaring the hardware itself at 24 MHz would count a nominal second as 0.8 seconds. The probe also checks the upstream redistributor selector with synthetic reads. An affinity-zero match on an all-zero TYPER cannot establish that the frame exists.
+
+The QEMU verifier compares firmware counter reads on either side of ExitBootServices, replays the device tree and boot arguments, and checks translated reads of the live clock globals at five stops. The two runs reported 19.2 and 24 MHz with ratios 1/1 and 5/4. The ArmCpu registration and GIC ready flags were both zero at each stop, as were its timer counters. In the fileset both runs reached IOKit and stopped with the same data abort. This does not establish interrupt delivery to XNU, a working userspace clock or physical handoff.
+
+The [separate virtual interrupt check](../timer/README.md) measures delivery and counter rate without XNU. In this QEMU build the observed rate matches 52 ns per tick, about 0.16% faster than nominal. The scaled profile checks XNU's software conversion with the reported frequency. It cannot calibrate this emulator error.
+
+In the paired fileset regression, QEMU acknowledges breakpoints from the VM return through the terminal stop. The verifier checks the watched addresses at every interval against symbols from the same kernel. Both runs hit ConfigureIOKit. Neither hit StartIOKitMatching, the two platform publication functions or the four ArmCpu entry points, including start and enableGic. This places the captured stop before driver matching on these paths. It gives no evidence of a failed timer interrupt after driver registration.
+
+The virtual tree is also missing `/options`, `/chosen/nvram-bank-size` and `/chosen/nvram-proxy-data`. These are downstream prerequisites checked by ArmDTPlatform::configure and hasNVRAMProxy. That code was not observed running. The regression reports input shape only. It does not create NVRAM, an identity, or a service. A later kernel that reaches matching will need its own comparison baseline.

@@ -10,7 +10,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from chain.run import (check, sha, digest, validate_ebs, audit_kernel, validate_tables, load_image,
                  ROOT, firmware_options, MACHINE, FW, FW_SHA256, LINK, PAGE, WINDOW, ADDR_MASK,
-                 LOW_DRAM, reservation, records)
+                 LOW_DRAM, reservation, records, timebase)
 
 
 def verify(folder, kernel, expected):
@@ -54,7 +54,10 @@ def verify(folder, kernel, expected):
           sha(image)==report["efi_sha256"],"EFI drift")
     cmd=read("args")
     dram=report.get("guest_ram_bytes",LOW_DRAM)
-    options=firmware_options(dram)
+    profile=report.get("timebase")
+    hz=timebase.rate(profile)
+    options=firmware_options(dram,profile)
+    check(profile is None or report.get("scanout"), "timebase without scanout")
     display=report.get("scanout",False)
     check(type(display) is bool and (not display or "advance" in report) and
           (dram==LOW_DRAM or display), "unexpected scanout profile")
@@ -74,19 +77,24 @@ def verify(folder, kernel, expected):
         check(struct.unpack_from("<QI",blob,0x60)==(base+args+PAGE-pa,len(tree)) and
               digest(tree)==report["adt_va_sha256"]==read("layout")["adt_sha256"],"virtual ADT")
         platform=read("platform")
+        # Initial C-entry captures predate the separate CNTFRQ_EL0 field.
+        legacy=(profile is None and "advance" not in report and "guest_ram_bytes" not in report)
+        check(read("layout")["cntfrq"]==hz and report.get("cntfrq_hz",hz if legacy else None)==hz,
+              "counter input mismatch")
         check(platform["ram"]==[0x40000000,dram],"guest memory mismatch")
         if "advance" in report:
             import advance
             options=advance.options(options)
             if display:
                 from chain import scanout
-                scanout.verify_input(folder,blob,read("layout"),(folder/"serial.log").read_text(errors="replace"))
+                scanout.verify_input(folder,blob,read("layout"),(folder/"serial.log").read_text(errors="replace"),
+                                     timebase.command(scanout.COMMAND,profile))
             else:
                 check(blob[0x6c:0x46c]==advance.CMDLINE.ljust(1024,bytes(1)), "headless boot arguments")
         check(cmd[3:3+len(options)]==options,"clock options mismatch")
         check(platform["machine"]==MACHINE and platform["options"]==options and
               sha(folder/"virt.dtb")==platform["fdt_sha256"],"FDT")
-        host=subprocess.check_output([OUT/"host/check",folder/"boot_args.bin",folder/"qemu.adt","62500000",
+        host=subprocess.check_output([OUT/"host/check",folder/"boot_args.bin",folder/"qemu.adt",str(hz),
                                       *([str(dram)] if dram!=LOW_DRAM else [])],text=True)
         check(host==(folder/"host-check.txt").read_text(),"XNU SecureDT test")
         buf[args-pa:args-pa+len(blob)]=blob
@@ -109,6 +117,11 @@ def verify(folder, kernel, expected):
               report.get("guest_ram_bytes")==dram,"initial reservation drift")
     else:
         check(dram==LOW_DRAM, "legacy allocation cannot use high memory")
+    if profile:
+        check(report["counter"]==timebase.firmware(records(after),serial), "counter record mismatch")
+    else:
+        check("timer_samples" not in report and "counter" not in report and not any(records(after)[16:]),
+              "unexpected counter record")
     proof=validate_ebs(*values)
     check(all(report[k]==v for k,v in proof.items()),"EBS evidence")
     bad=bytearray(after)

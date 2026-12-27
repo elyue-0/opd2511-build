@@ -164,14 +164,21 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     base = int(meta["image_base"], 16)
     blob, tree = (folder/"boot_args.bin").read_bytes(), (folder/"qemu.adt").read_bytes()
     display=report.get("scanout",False)
+    profile=report.get("timebase")
+    check(not profile or (display and firmware_verified),"unsupported timing profile")
     if display:
         check(firmware_verified,"display requires firmware evidence")
-        from chain import scanout
-        fb=scanout.verify_input(folder,blob,layout,(folder/"serial.log").read_text(errors="replace"))
+        from chain import scanout, timebase
+        command=timebase.command(scanout.COMMAND,profile)
+        fb=scanout.verify_input(folder,blob,layout,(folder/"serial.log").read_text(errors="replace"),command)
+        if profile:
+            watching="driver-watch.json" in names
+            timers=timebase.addresses(data,meta,watch=watching)
+            samples={}
         vc=scanout.symbols_for(data,meta)
     else:
         check(not any(blob[0x28:0x58]),"unexpected video")
-    command=scanout.COMMAND if display else probe.CMDLINE
+        command=probe.CMDLINE
     check(len(blob) == 0x480 and blob[0x6c:0x46c] == command.ljust(1024,bytes(1)) and
           struct.unpack_from("<QI", blob, 0x60) == (base+args+PAGE-pa, len(tree)), "boot arguments")
     check(digest(tree) == layout["adt_sha256"] == report["adt_va_sha256"] and
@@ -208,6 +215,11 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     stops=dict(symbols,vm_return=ret)
     if display:
         stops.update({k:vc[k] for k in scanout.VISIT})
+    if profile:
+        check(tuple(k for k in stages if k in timebase.STAGES)==timebase.STAGES, "clock stage order")
+        if watching:
+            timebase.validate_watch(timers,stages,read("driver-watch"))
+            stops.update({k:timers[k] for k in timebase.WATCH})
     if fileset:
         check(stages[-2:]==["_img4_interface_register","_panic"] and
               "_trust_cache_runtime_init" not in stages,"unexpected KC stop")
@@ -227,6 +239,15 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
     for stage in stages:
         regs = snapshot(stage)
         memory = Saved(read(stage+"-translations"), regs)
+        if profile and stage in timebase.STAGES:
+            # Early clock-only captures predate the additional ArmCpu reads.
+            present=["timer."+k in memory.items for k in timebase.DRIVER]
+            detail=any(present)
+            check(not (watching or detail) or all(present), "partial driver evidence at "+stage)
+            if detail:
+                pstate=re.search(r"\bPSTATE=([0-9a-fA-F]+)",(folder/(stage+".txt")).read_text())
+                check(pstate and regs["cpsr"]==int(pstate[1],16),"QMP PSTATE at "+stage)
+            samples[stage]=timebase.sample(memory,timers,regs["cpsr"] if detail else None)
         pc = regs["pc"]
         check(pc == stops[stage] and
               memory.read(pc, 4, "pc") == buf[pc-base:pc-base+4], "PC "+stage)
@@ -305,6 +326,10 @@ def verify(folder, kernel, expected, *, firmware_verified=False):
                       panic["file"]=="kern_trustcache.c","different standalone panic")
             check(late["panic"]==dict(panic,caller=hex(lr-4),direct_bl=True) and
                   late["reason"]==panic["text"],"panic stack disagrees")
+    if profile:
+        effective=timebase.validate(profile,samples)
+        check(report["timer_samples"]==samples,"counter samples mismatch")
+        print("QEMU clock",profile,"CNTFRQ",layout["cntfrq"],"PE",effective,"timer irqs",samples["_panic"]["timer_irqs"])
     print(folder.name, "QEMU evidence verified, HOLD:", late["reason"])
     return late
 

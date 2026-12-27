@@ -6,6 +6,8 @@ The [UEFI display test](adt/README.md#uefi-text-console-and-high-memory) checks 
 
 The [optical observation](physical/README.md) uses the B28 center region for an offline-compiled board diagnostic and separately tested ArmVirt executables. It records CPU affinity, the architectural counter frequency, interrupt masks and map fingerprints. Only ArmVirt has demonstrated the two phases. No board transport or boot authorization is included.
 
+The [stage 1 check](board/PRE_SAMPLE.md) tests observed CPU affinity and counter frequency without guessing other clock values. Compare the [two XNU timebase profiles](adt/README.md#counter-and-timer-evidence), the [isolated GICv3 timer test](timer/README.md) and the [ArmVirt EBS trace](physical/README.md#locate-an-observed-armvirt-stop) separately.
+
 ## Build and check the kernel
 
 The OPD2511 arm64e XNU build workflow runs on changes to m1, peripherals or its own workflow. It verifies the Apple compiler and reuses a sealed base of B35 through B42 inputs. The corecrypto provider is built separately from pinned sources. Inspect the individual M1_RESULT rows, build exit status, undefined symbol set, required providers and Mach-O audit. Check the four separate Apple peripheral compilations independently.

@@ -238,6 +238,9 @@ def advance(g, q, out, report, symbols, pa, base, args, buf, tree, *, command=CM
         watch.update({ret: "vm_return", vbar: "sync_sp0", vbar+0x200: "sync_spx"})
         while watch:
             stage = late["stop"] = runner.first_of(g, watch)
+            # first_of only returns after QEMU has acknowledged each Z1 and z1.
+            if monitor is not None:
+                monitor.record_stops(stage,watch)
             del watch[g.read("pc")]
             regs = observe(g, q, out, symbols, buf, base, stage, late, monitor)
             # A handled translation fault can be part of normal VM demand paging.

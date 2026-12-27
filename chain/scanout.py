@@ -25,12 +25,12 @@ def frame(serial):
     return pa,1,s*4,w,h,32
 
 
-def expected(out, serial, buf, off):
+def expected(out, serial, buf, off, command=COMMAND):
     # Reconstruct the firmware's expected output on the host only after it
     # consumes IMAGE.BIN. Compare the whole payload against guest RAM next.
     fb=frame(serial)
     inp=bytes(buf[off:off+0x480])
-    check(not any(inp[0x28:0x58]) and inp[0x6c:0x46c]==COMMAND.ljust(1024,b"\0"),
+    check(not any(inp[0x28:0x58]) and inp[0x6c:0x46c]==command.ljust(1024,b"\0"),
           "unsafe input video")
     (out/"boot_args.input").write_bytes(inp)
     VIDEO.pack_into(buf,off+0x28,*fb)
@@ -77,9 +77,15 @@ def record_console(mem,syms):
 
 
 class Monitor:
-    def __init__(self,data,meta,fb):
+    def __init__(self,data,meta,fb,profile=None):
+        from chain import timebase
+        self.timers=timebase.addresses(data,meta) if profile else None
+        self.samples={}
         self.syms=symbols_for(data,meta)
         self.stops={self.syms[k]:k for k in VISIT}
+        self.watch_events=[]
+        if self.timers:
+            self.stops.update({self.timers[k]:k for k in timebase.WATCH})
         self.fb=fb
         self.slot=None
         if "kernel_header_offset" in meta:
@@ -90,7 +96,15 @@ class Monitor:
             kc=Mach(data,0,12)
             self.slot=page_import(Mach(data,kc.files[ROOTS[1]][1],11))
 
+    def record_stops(self,stage,watch):
+        from chain import timebase
+        if self.timers and stage!="vm_return":
+            self.watch_events.append(dict(stop=stage,armed=timebase.armed(watch)))
+
     def inspect(self,stage,mem):
+        from chain import timebase
+        if self.timers and stage in timebase.STAGES:
+            self.samples[stage]=timebase.sample(mem,self.timers,mem.g.read("cpsr"))
         if stage in ("_kernel_bootstrap_thread","_InitIOKit","_img4_interface_register","_panic"):
             for k,size in ABI.items():
                 mem.read(self.syms[k],size,"abi."+k)
@@ -145,13 +159,14 @@ def glyphs(pix,chars,font,cursor):
     return [chars[i:i+100].decode("ascii").rstrip() for i in range(0,len(chars),100)]
 
 
-def verify_input(folder,blob,layout,serial):
+def verify_input(folder,blob,layout,serial,command=COMMAND):
     fb=frame(serial)
     inp=(folder/"boot_args.input").read_bytes()
     check(len(inp)==len(blob)==0x480 and not any(inp[0x28:0x58]) and
           digest(inp)==layout["efi_input_sha256"] and list(fb)==layout["video"] and
           inp[:0x28]+VIDEO.pack(*fb)+inp[0x58:]==blob and
-          blob[0x6c:0x46c]==COMMAND.ljust(1024,bytes(1)), "GOP handoff drift")
+          layout["command_line"]==command[:-1].decode("ascii") and
+          blob[0x6c:0x46c]==command.ljust(1024,bytes(1)), "GOP handoff drift")
     return fb
 
 

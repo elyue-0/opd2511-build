@@ -14,6 +14,8 @@ ROOT = HERE.parent
 sys.path.insert(0, str(ROOT/"entry"))
 from entry import (LOW_DRAM, HIGH_DRAM, SPARSE_DRAM, RSP, check, digest, emit, snapshot, fixture_info, audit_kernel, load_image,
                    validate_tables, BLOCK, PAGE, LINK, WINDOW, BOOTSTRAP_PAGES, ADDR_MASK)
+sys.path.insert(0,str(ROOT))
+from chain import timebase
 from observe import FW, FW_SHA256, MASK, QMP, records, sha
 
 
@@ -22,9 +24,11 @@ FIRMWARE=["-cpu","max,lpa2=off","-m","1024","-smp","1","-display","none","-monit
           "-serial","stdio","-nic","none","-no-reboot","-device","ramfb","-bios",str(FW)]
 
 
-def firmware_options(size):
+def firmware_options(size,profile=None):
     check(size in (LOW_DRAM,HIGH_DRAM,SPARSE_DRAM),"invalid virtual bank")
     opts=FIRMWARE.copy()
+    if profile is not None:
+        opts[opts.index("-cpu")+1]+=",cntfrq="+str(timebase.rate(profile))
     opts[opts.index("-m")+1]=str(size>>20)
     if size==SPARSE_DRAM:
         opts.extend(["-object","memory-backend-ram,id=dram,size=34G,reserve=off,prealloc=off",
@@ -94,7 +98,10 @@ def test(opt):
         group=Path("/proc/self/cgroup").read_text().strip().split("::",1)[1]
         cap=(Path("/sys/fs/cgroup")/group.lstrip("/")/"memory.max").read_text().strip()
         check(cap.isdecimal() and int(cap)<=2<<30,"sparse guest requires a 2 GiB host cgroup cap")
-    options=firmware_options(dram_size)
+    profile=opt.timebase
+    check(profile is None or opt.scanout,"clock observations require --scanout")
+    hz=timebase.rate(profile)
+    options=firmware_options(dram_size,profile)
     if opt.early_log:
         sys.path.insert(0,str(ROOT/"adt"))
         import adt
@@ -117,15 +124,16 @@ def test(opt):
         emit(out/"symbols.json",{k:hex(v) for k,v in symbols.items()})
         if opt.scanout:
             import scanout
-            pa,args,buf,tree=bind(raw,meta,False,out,info,62500000,command=scanout.COMMAND)
+            command=timebase.command(scanout.COMMAND,profile)
+            pa,args,buf,tree=bind(raw,meta,False,out,info,hz,command=command)
         else:
-            pa,args,buf,tree=bind(raw,meta,False,out,info,62500000)
+            pa,args,buf,tree=bind(raw,meta,False,out,info,hz)
     else:
         pa,args,buf = load_image(raw,meta,out,opt.fixture,False)
     base = int(meta["image_base"],16)
     entry,first,msr = (int(meta[k],16)-base+pa for k in ("entry_va","first_cpu_va","tcr_write_va"))
     target = int(meta["arm_init_va"],16)
-    work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=WINDOW,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout)))
+    work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=WINDOW,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout),TIMING=int(profile is not None)))
     nonce = int((work/"nonce").read_text())
     serial = out/"serial.log"
     with tempfile.TemporaryDirectory(dir=out) as temp:
@@ -161,8 +169,8 @@ def test(opt):
                 check(int(token,16)==nonce and "EBS_ATTEMPT_ONCE" not in log, "stale run")
                 before = q.dump(marker,out/"before.bin")
                 if opt.scanout:
-                    fb=scanout.expected(out,log,buf,args-pa)
-                    adt.verify(out,62500000)
+                    fb=scanout.expected(out,log,buf,args-pa,command)
+                    adt.verify(out,hz)
                 loaded = temp/"loaded"
                 for stamp in ("pre-EBS","entry"):
                     if stamp=="entry": g.until(entry)
@@ -174,6 +182,9 @@ def test(opt):
                 after = q.dump(marker,out/"after.bin")
                 log = serial.read_text(errors="replace")
                 proof = validate_ebs(before,after,marker,nonce,entry,log,s)
+                if profile:
+                    proof["timebase"]=profile
+                    proof["counter"]=timebase.firmware(records(after),log)
                 check(s["x0"]==args and s["x1"]==entry and s["cpsr"]&0x3cc==0x3c4, "DarwinEnter ABI")
                 g.until(first)
                 a = snapshot(g,q,out,"first_cpu")
@@ -200,7 +211,7 @@ def test(opt):
                       d["ESR_EL1"]==s["ESR_EL1"] and g.memory(kva,0x480)==buf[args-pa:args-pa+0x480] and
                       g.memory(target,16)==buf[target-base:target-base+16],"invalid MMU transition")
                 if opt.early_log:
-                    check(g.read("CNTFRQ_EL0")==62500000 and read_memory(g,kva+PAGE,len(tree))==tree,
+                    check(g.read("CNTFRQ_EL0")==hz and read_memory(g,kva+PAGE,len(tree))==tree,
                           "clock or virtual ADT drift")
                     proof.update(adt_va_sha256=digest(tree),uefi_used=True,boot_demonstrated=False,
                                  physical_handoff="HOLD",kernel_sha256=digest(raw))
@@ -217,9 +228,15 @@ def test(opt):
                         if opt.advance:
                             if opt.scanout:
                                 scanout.capture(q,out,fb,"arm_vm_init")
+                            monitor=scanout.Monitor(raw,meta,fb,profile) if opt.scanout else None
                             late=advance.advance(g,q,out,proof,symbols,pa,base,args,buf,tree,
-                                                 command=scanout.COMMAND if opt.scanout else advance.CMDLINE,
-                                                 monitor=scanout.Monitor(raw,meta,fb) if opt.scanout else None)
+                                                 command=command if opt.scanout else advance.CMDLINE,
+                                                 monitor=monitor)
+                            if profile:
+                                timebase.validate(profile,monitor.samples)
+                                proof["timer_samples"]=monitor.samples
+                                timebase.validate_watch(monitor.timers,late["stages"],monitor.watch_events)
+                                emit(out/"driver-watch.json",monitor.watch_events)
                             if opt.scanout:
                                 scanout.capture(q,out,fb,"stop")
                                 proof["scanout"]=True
@@ -270,4 +287,5 @@ if __name__=="__main__":
     cli.add_argument("--early-log",action="store_true",help="bind the QEMU ADT and follow standalone XNU to arm_vm_init")
     cli.add_argument("--advance",action="store_true",help="trace the headless guest past VM startup and return 2 on HOLD")
     cli.add_argument("--fileset",action="store_true",help="validate the paired KC and include --advance")
+    cli.add_argument("--timebase", choices=timebase.PROFILES, help="ArmVirt at the photographed 19.2 MHz, with optional XNU 5/4 scaling")
     test(cli.parse_args())

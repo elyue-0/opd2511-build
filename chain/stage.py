@@ -35,3 +35,19 @@ replace("Common.c"," if(!Arch(&A))return EFI_UNSUPPORTED;",''' A.El=A.Midr=A.Mmf
   Numbers("CPU",Ids,W,3);Numbers("CTRL",Controls,W,2);
   return EFI_UNSUPPORTED;
  }''')
+# Only for the two QEMU timing experiments. Pre-EBS values are printed before
+# the final map query. After EBS the reserved witness contains raw MRS values.
+replace("probe.inc", " R[1]=PROBE_NONCE;", """#if K_TIMING
+ {
+  UINT64 MP,F,T;
+  CONST UINT8 Width[3]={16,16,16};
+  REG(MP,MPIDR_EL1);REG(F,CNTFRQ_EL0);REG(T,CNTVCT_EL0);
+  UINT64 Values[3]={MP,F,T};
+  if(!Numbers("CLOCK",Values,Width,3))return FALSE;
+ }
+#endif
+ R[1]=PROBE_NONCE;""")
+replace("probe.inc"," Stage(R,4);","""#if K_TIMING
+ REG(R[16],MPIDR_EL1);REG(R[17],CNTFRQ_EL0);REG(R[18],CNTVCT_EL0);
+#endif
+ Stage(R,4);""")

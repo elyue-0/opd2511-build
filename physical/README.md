@@ -50,3 +50,18 @@ For a saved XNU scanout chain with an explicit reservation, use its exact kernel
 python3 -B offline/vm_aperture.py "$CHAIN" --kernel "$KERNEL" --sha256 "$SHA256"
 python3 -B offline/test_vm_aperture.py --chain "$CHAIN"
 ```
+
+## Locate an observed ArmVirt stop
+
+The trace runner copies only the saved QEMU executables, mode headers and linker maps into a fresh workspace. It uses hardware breakpoints on the virtual CPU. It preserves the original capture and needs no new board run. Set TRACE to the directory it prints.
+
+```sh
+python3 -B observation/trace.py "$OBS"
+python3 -B observation/trace.py --replay "$TRACE"
+python3 -B observation/test_trace.py "$TRACE"
+python3 -B observation/trace.py --locate "$TRACE/0" --through EBS.call
+python3 -B observation/trace.py --locate "$TRACE/0" --through EBS.return
+python3 -B observation/trace.py --locate "$TRACE/1" --through EBS.return
+```
+
+The prefix through the call leaves the return value unknown. At return the accepted and invalid-key guests both retain their green image. In the accepted guest, the first six stores touch unchanged locator pixels. The seventh store changes the image. A green frame alone therefore identifies neither the EBS return code nor the last instruction executed on the tablet. The [stage 1 checker](../board/PRE_SAMPLE.md) can consume the pre-EBS fields separately.

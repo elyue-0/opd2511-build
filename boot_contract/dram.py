@@ -15,19 +15,22 @@ PATCH = host.HERE/"dram-alignment.patch"
 PATCHED = "3865547a7f7464f2a640de3d81aa87a014c41e8ef6c35bd8185c308f6bbd270e"
 
 
-def compile_readers(work):
+def stage(work, updated):
     host.secure_dt_host(work)
     path = work/SOURCE
-    path.parent.mkdir(parents=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(sealed(host.XNU/SOURCE, host.PINS[SOURCE]))
+    if updated:
+        subprocess.run(["git", "apply", "--whitespace=error", PATCH], cwd=work, check=True, timeout=5)
+    lines = sealed(path, PATCHED if updated else host.PINS[SOURCE]).splitlines(True)
+    block = b"".join(lines[564:(585 if updated else 582)])
+    need(block.endswith(b"pmap_first_pnum = (ppnum_t)atop(gDramBase);\n"), "DRAM fragment end")
+    (work/"dram.inc").write_bytes(b'#line 565 "arm_init.c"\n'+block)
+
+
+def compile_readers(work):
     for mode in ("original", "patched"):
-        updated = mode == "patched"
-        if updated:
-            subprocess.run(["git", "apply", "--whitespace=error", PATCH], cwd=work, check=True, timeout=5)
-        lines = sealed(path, PATCHED if updated else host.PINS[SOURCE]).splitlines(True)
-        block = b"".join(lines[564:(585 if updated else 582)])
-        need(block.endswith(b"pmap_first_pnum = (ppnum_t)atop(gDramBase);\n"), "DRAM fragment end")
-        (work/"dram.inc").write_bytes(b'#line 565 "arm_init.c"\n'+block)
+        stage(work, updated=mode == "patched")
         host.compile_test(work, *host.SAN, host.HERE/"dram.c", "-o", mode)
         host.compile_test(work, "--target="+host.DARWIN, "-ffreestanding", "-DFREESTANDING",
                           "-mstrict-align", "-c", host.HERE/"dram.c", "-o", mode+".o")

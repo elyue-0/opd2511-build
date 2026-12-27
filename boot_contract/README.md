@@ -94,3 +94,20 @@ python3 -B -m unittest -v boot_contract.test_dram
 The three guest trees put the eight-byte `dram-base` value at byte offset 628 and `dram-size` at offset 672. The first address is only four-byte aligned. The captured guests reached the next stages with correct DRAM values. When the same SecureDT input and original M1 `osfmk/arm/arm_init.c` lines 565–582 run on the host, Clang 22 UBSan reports the misaligned unsigned long load at line 580. The report concerns C alignment semantics. It does not establish a physical ARM exception or explain a signature denial.
 
 [dram-alignment.patch](dram-alignment.patch) is an opt-in change for an independent post-bootstrap build. The test applies it to a disposable, digest-checked source copy and verifies the resulting digest. It requires both properties to be exactly eight bytes and uses `memcpy` before computing the first physical page number. All four property alignment combinations are checked, including aligned high addresses, plus missing and invalid lengths for both fields. The host test executes the pinned SecureDT routines and the DRAM fragment. It also compiles the fragment to a freestanding arm64e object with strict alignment. No kernel is linked or changed. Both cold loggers stop earlier.
+
+## Memory records after arm_init
+
+```sh
+python3 -B -m boot_contract.regions
+python3 -B -m unittest -v boot_contract.test_regions
+```
+
+This host experiment needs the archived DarwinBoot sources under `../darwin-validation-v1/upstream`. It compiles the [upstream memory routines](https://github.com/UniXNU/DarwinBoot/blob/59fcf5d493a579d1a8a81b758a06686ff23f3910/DarwinBootPkg/Driver/MemoryWindow.h), [DescribeWindow](https://github.com/UniXNU/DarwinBoot/blob/59fcf5d493a579d1a8a81b758a06686ff23f3910/DarwinBootPkg/Driver/DarwinBoot.c#L688-L711), SecureDT, the boot argument parser and the M1 exclusion and outside-range readers in `osfmk/arm64/arm_vm_init.c`. It uses the opt-in aligned DRAM reader above, the existing 4 KiB page policy, and a bounded host array in place of the early exclusion table. Only the table's expected physical address can select that array. The test has no page allocation, MMIO, ownership or device path.
+
+Both archived APFS argument blocks and trees pass directly through the host kernel readers. They declare a 768 MiB contiguous managed span without exclusion or outside records. The separate synthetic tests use the same 16 KiB prefix geometry with artificial 48-byte descriptors. These trees contain only memory properties and never leave the host.
+
+* The two reserve expressions agree on the larger of 32 MiB and one sixty-fourth of the managed span. With exclusions enabled, the first gap is accepted at the reserve boundary and rejected one 4 KiB page earlier. The 4 GiB synthetic example requires 64 MiB.
+* A missing page and two boot-services pages are excluded. Two table slots preserve three usable pages between the holes. One slot merges the holes and sacrifices those three pages. XNU copies the table at `topOfKernelData` and advances the early allocation pointer one page in each example.
+* The conventional-memory-only outside mode reports 4 MiB below the window and 2 MiB less 64 KiB above it after alignment. The kernel reader accepts only the lower run. A one-page kept interval splits it into two. `memory-outside=0` leaves the kernel list empty. A parsed list gives no evidence of page adoption or permission to use board memory.
+
+These synthetic checks leave the original guest aperture restrictions and both terminal diagnostics unchanged.

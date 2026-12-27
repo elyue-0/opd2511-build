@@ -66,6 +66,14 @@ def secure_dt_host(work):
     (work/"secure_dt_host.inc").write_bytes(preamble)
 
 
+def efi_types(work, *, spec=frozen):
+    for file, digest in {
+        "Base.h": "e7ead5ac4f2c529e4ddcc2f092eeac51eabfd3ecb68592c8bf4edd571baf6cb9",
+        "Uefi.h": "2948bb15ed223a690ad85c6c0bc8c39339cf4e85e46a25cb3d058fd033d13889",
+    }.items():
+        (work/file).write_bytes(sealed(spec.SOURCE/"host-tests"/file, digest))
+
+
 def stage(work, *, spec=frozen):
     metadata = json.loads(sealed(spec.SOURCE/"input.json", spec.MANIFEST))
     for file in ("Application/BootArgs.h", "Application/PayloadOffsets.h",
@@ -73,11 +81,7 @@ def stage(work, *, spec=frozen):
                  "Library/BoardAdmission.h", "Library/BoardRanges.h", "Library/BoardDenyB14.h"):
         rel = "Opd2511B22Pkg/"+file
         (work/Path(rel).name).write_bytes(sealed(spec.SOURCE/rel, metadata["sources"][rel]))
-    for file, digest in {
-        "Base.h": "e7ead5ac4f2c529e4ddcc2f092eeac51eabfd3ecb68592c8bf4edd571baf6cb9",
-        "Uefi.h": "2948bb15ed223a690ad85c6c0bc8c39339cf4e85e46a25cb3d058fd033d13889",
-    }.items():
-        (work/file).write_bytes(sealed(spec.SOURCE/"host-tests"/file, digest))
+    efi_types(work, spec=spec)
     secure_dt_headers(work)
     compile_test(work, "--target="+EDK2, "-ffreestanding", "-fsyntax-only", HERE/"abi.c")
     compile_test(work, "--target="+DARWIN, "-ffreestanding", "-DXNU_ABI", "-fsyntax-only", HERE/"abi.c")

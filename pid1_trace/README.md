@@ -126,3 +126,47 @@ See bsd/kern/mach_loader.c lines 3858–3913 and bsd/kern/ubc_subr.c lines
 4766–4776 and 4893–4904 in the paired XNU. Mach loader lines 3060–3062 and
 3504–3518 explain why a successful first user instruction would belong to
 dyld. The two EL1 denials provide no such observation.
+
+## Future first instruction of the new thread
+
+`first_user.Probe` is an optional observer for this exact fileset. It has no
+connection to the existing boot path and cannot launch a guest. Run
+`python3 -B -m pid1_trace.test_first_user` for symbol and instruction checks
+and a rejection test using the authenticated failed capture. The test accepts
+`--chain` and `--kernel`. The macOS success path has **no live validation**.
+No synthetic acceptance result has been used in place of a guest observation.
+
+For a future authenticated run, the caller retains ownership of the entire
+boot trace, every breakpoint and the saved-file manifest. Check the normal
+InitTrace and trust_trace preconditions, a single CPU and 4 GiB ArmVirt RAM.
+Use one observer instance per run and a separate instance for replay.
+
+1. Resolve all `first_user.SYMBOLS` from the fileset. After the second MAC
+   callback returns, pass the ordered stages through `tc_mac_01_ret`, the
+   sample rows and a same-run `raw(filename)` reader to `Probe.arm`. Preserve
+   all failure and panic stops. The current trace is ineligible because both
+   calls returned EPERM.
+2. At the returned EL1 PC, call `entry(mem, regs)`. It checks the caller of
+   thread_setentrypoint, the load result, the derived dyld slide and the
+   saved new thread, process and image_params. Keep the observer's next
+   address as an EL1 breakpoint. The caller must continue verifying each
+   kernel stop, live instruction and translation record.
+3. Run `signature(mem, regs)` at process_signature entry, then
+   `returned(regs)` at its normal return. These two stops check PID 1, the
+   new thread, pending errors and W0. Only then watch the resulting user VA.
+   In the paired XNU, bsd/kern/kern_exec.c lines 6008–6032 and 6187–6284
+   replace the original process and task before finishing policy checks.
+   The original fallback process pointer need not survive this transition.
+4. Dispatch the user stop separately from the TTBR1 kernel monitor. After
+   removing the breakpoint call `observe(g, q, phys)` with the two debugger
+   connections and a bounded physical RAM reader such as `advance.Walk.phys`.
+   The observer reads only the entry window and its TTBR0 descriptors.
+   It checks TPIDR_EL1 against the target thread, two independent memory
+   views, the pinned dyld fingerprint and the result of a single instruction.
+   If any precondition fails, retain a diagnostic hold. On saved data, repeat
+   steps 1–3 with the authenticated kernel records and use `replay(row)` in
+   place of `observe`.
+
+Even a successful observation here would establish only initial dyld
+execution. Launchd initialization, service startup and a usable desktop each
+need later evidence.

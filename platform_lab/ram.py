@@ -3,6 +3,7 @@
 Never select a host block device. QEMU receives only the image bytes in its
 temporary read-only ESP. The XNU md device is writable RAM, not a disk.
 """
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -48,7 +49,8 @@ def window_for(origin):
     return layout.RESTORE_WINDOW if origin=="restore" else LARGE
 
 
-def source(origin):
+@contextmanager
+def _fixture(origin):
     # Inspect the file type before opening anything for I/O, then pin the
     # descriptor. Accept only the exact, independently checked volume.
     size = size_for(origin)
@@ -62,11 +64,40 @@ def source(origin):
               st.st_uid == os.getuid() and st.st_size==size, "APFS fixture type or size")
         with open(f"/proc/self/fd/{anchor}","rb") as f:
             check(os.path.samestat(st,os.fstat(f.fileno())), "fixture identity")
-            data = f.read(size+1)
-        check(len(data)==size and digest(data)==expected and data[32:36]==b"NXSB","APFS fixture drift")
-        return data
+            yield f, size, expected
     finally:
         os.close(anchor)
+
+
+def _check_fixture(data, size, expected):
+    check(len(data)==size and digest(data)==expected and data[32:36]==b"NXSB","APFS fixture drift")
+
+
+def source(origin):
+    with _fixture(origin) as (stream, size, expected):
+        data = stream.read(size+1)
+        _check_fixture(data, size, expected)
+        return data
+
+
+def _restore_volume(mem, origin):
+    """Append to the private replay buffer and undo the entire append on any failure."""
+    offset = len(mem)
+    try:
+        with _fixture(origin) as (stream, size, expected):
+            remaining = size
+            while remaining:
+                block = stream.read(min(1 << 20, remaining))
+                check(0 < len(block) <= remaining, "APFS fixture drift")
+                mem.extend(block)
+                remaining -= len(block)
+            check(stream.read(1) == b"", "APFS fixture drift")
+            with memoryview(mem)[offset:] as volume:
+                _check_fixture(volume, size, expected)
+    except BaseException:
+        if len(mem) > offset:
+            del mem[offset:]
+        raise
 
 
 def manifest(p, origin):
@@ -140,7 +171,7 @@ def restore(mem, blob, tree, args, report, recorded):
     check(report["ram_fixture"] == manifest(p,origin) and recorded["window"]==window and
           recorded["tree_bytes"]==len(tree) and recorded["top_pa"]==hex(p.top) and
           p.pa+len(mem) == p.rd_pa, "saved RAMDisk layout drift")
-    mem.extend(source(origin))
+    _restore_volume(mem, origin)
     return p
 
 

@@ -215,6 +215,9 @@ def verify(folder, kernel, expected):
         check(events==trace["events"]==report["trace_events"] and
               events[0]["text"]=="kernel_startup_bootstrap","Kdebug")
     if "advance" in report:
+        # The continuation independently reloads and validates its own payload.
+        # Drop this verified reference before the second RAMDisk reconstruction.
+        del buf
         import verify_advance
         verify_advance.verify(folder,kernel,expected,firmware_verified=True)
     print(report["status"],folder.name,"replayed, failed-EBS control rejected")

@@ -136,8 +136,11 @@ and a rejection test using the authenticated failed capture. The test accepts
 `--chain` and `--kernel`. The macOS success path has **no live validation**.
 No synthetic acceptance result has been used in place of a guest observation.
 
-For a future authenticated run, the caller retains ownership of the entire
-boot trace, every breakpoint and the saved-file manifest. Check the normal
+The [policy review](../trust_inputs/POLICY.md) holds the historical fileset
+at its diagnostic scope. A future user-space run needs a separately qualified
+build and a fresh review of every code and layout pin in this observer.
+The caller retains the entire boot trace, every breakpoint and the saved-file
+manifest. Check the normal
 InitTrace and trust_trace preconditions, a single CPU and 4 GiB ArmVirt RAM.
 Use one observer instance per run and a separate instance for replay.
 
@@ -170,3 +173,46 @@ Use one observer instance per run and a separate instance for replay.
 Even a successful observation here would establish only initial dyld
 execution. Launchd initialization, service startup and a usable desktop each
 need later evidence.
+
+## dyld and 4 KiB VM pages
+
+Run these commands with the original archive, the offline APFS packages
+and the saved `test-6_b7wuta` guest. The first accepts `--chain` and
+`--kernel` as above. The second uses detached copies of the launchd
+chained-start metadata for ten negative controls.
+
+```sh
+python3 -B -m pid1_trace.dyld_layout
+python3 -B -m unittest -v pid1_trace.test_dyld_layout
+```
+
+The checker binds the same volume digest and size to the saved guest. A
+read-only walk found 819 directories including the root, 1,388 regular files
+and 519 links. No entry name starts with `dyld_shared_cache`. This finding
+covers the one mounted image. It says nothing about another volume, an
+Ignition payload or later mounts.
+
+The [root_path dependency walk](../root_path/README.md) resolves 57 files
+from launchd using non-weak edges. For the observed subtype 0x80000002, all
+161 segments containing chained starts use 16 KiB units and format 12. All
+182 covered pages have a start. The reader validates only header geometry,
+the segment's mapped and file-backed sizes and the first location per page.
+It uses the [Apple chained-start layout](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/include/mach-o/fixup-chains.h#L37-L77).
+It does not traverse pointers, process symbols or repeat CMS verification.
+
+In the same run, two TTBR1 walks at `_bsd_init` confirm page shift 12 and
+page size 4,096. The pinned XNU instructions at `_map_with_linking_np+0x420`
+compare the request's page size to the runtime page size. A 16 KiB request
+reaching that branch would fail. The corresponding local source is
+bsd/vm/vm_unix.c lines 2584–2589 and 2770–2779. Compare
+[Apple's size check](https://github.com/apple-oss-distributions/xnu/blob/ac9718fb1af618d5ce8678d0dc6e8a58f252216f/bsd/vm/vm_unix.c#L2485-L2490).
+
+There is no evidence that the guest issued this syscall. In public
+dyld-1378, [macOS without a mapped shared cache](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/dyld/DyldProcessConfig.cpp#L189-L193)
+does not request this form of page-in linking. The loader also has an
+[in-process path after a failed kernel request](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/dyld/Loader.cpp#L2106-L2114).
+[PID 1 handles specific Ignition errors differently](https://github.com/apple-oss-distributions/dyld/blob/fd8d0c4d52320ebf64db34f3cb280310d905c5ae/dyld/DyldProcessConfig.cpp#L1210-L1229).
+The original disk contains dyld-27200.1 and libxpc-3298.60.14. Those public
+source paths are hypotheses for later observation. The present capture
+stops at EL1, before any shared-cache lookup by dyld, and gives no reason
+to change the kernel's validation.

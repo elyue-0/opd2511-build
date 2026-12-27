@@ -44,8 +44,9 @@ the certificate dates discussed in [the Image4 review](../trust_inputs/README.md
 | BaseSystem | 1,308,622,848 | BaseSystemVolume | bsys, csys, bstc | root and cache |
 
 The additional OS canonical metadata role `msys` has a signed digest.
-Its 79,018,205-byte archive member and the three AEA images remain
-unexamined. The report separates the ticket-to-manifest comparison from
+A separate [OS index comparison](CANONICAL.md) covers its 79,018,205-byte
+archive member. The three AEA images remain unexamined. The report
+separates the ticket-to-manifest comparison from
 the CRC and SHA-384 checks over actual bytes. The original App member
 required 33,111,538 compressed bytes. Only it and the four small root
 objects were added to the existing private materials.

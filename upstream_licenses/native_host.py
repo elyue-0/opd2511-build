@@ -7,7 +7,7 @@ from hashlib import sha256
 import json
 import re
 
-from upstream_licenses.check import HERE, require
+from upstream_licenses.check import HERE, locked, require
 
 JOB_SHA = "a50f4695d32b5ef31cc4c45e9393a08a87697e10ac05fb545841756f230625ef"
 PUBLIC_SHA = "f3d8c0734bf8848463f03287337e8352c0654eb863031f46664f1361d63367b4"
@@ -98,3 +98,31 @@ def checked_job(path, workflow, result):
     doc = read_pinned(path.read_bytes(), JOB_SHA, "job")
     refs = read_pinned((HERE / "host_sources.json").read_bytes(), PUBLIC_SHA, "public reference")
     return extract(doc, workflow, result, refs)
+
+
+# Reviewed execution path at b81cb0c1, including error propagation and require().
+# Pin the full sources rather than inferring control flow from an SDK literal.
+PREFLIGHT = {
+    "build_replay/enforced/__main__.py": "1fde18dd763a21330444b44886c1f94862650953",
+    "build_replay/enforced/runner.py": "c21a5fe5a530328120bb6dd48964e8753843b8bb",
+    "build_replay/enforced/diagnostics.py": "d45dd76fe7a56c697946ef2ad96805a68fbf8b1d",
+    "build_replay/enforced/receipt.py": "ac5ed4a3d48220d04957f912a7793f6d63f68814",
+    "build_replay/runner.py": "6fcc8c0545373da3c2bbef6fab96f86dad705f00",
+    "build_replay/catalog.py": "d1e2ba38bfb491362aa8c34cbd3acae9347862f8",
+    "m1/kernel_audit.py": "4bd79bd72a867542e7be03178391e59e1087762b",
+}
+
+
+def preflight(repo, result, job):
+    """Requires versions.enforced_fields and checked_job on this same run."""
+    require(result["phase"] == "archive" and result["status"] == "PASS"
+            and result["object_cache_used"] is False and job["job_id"] == JOB
+            and job["successful_steps"] == 7, "missing successful cold build")
+    for path, oid in PREFLIGHT.items():
+        locked(repo, path, oid)
+    # At this exact revision compile_job:131 calls live_apple before bootstrap.
+    # runner.py:148-159 applies .strip() to xcrun output before comparing it.
+    return {"basis": "SUCCESS_REQUIRES_PINNED_PREFLIGHT",
+            "command": ["xcrun", "--sdk", "iphoneos", "--show-sdk-build-version"],
+            "required_stripped_output": "23F81a", "source_blobs_checked": len(PREFLIGHT),
+            "raw_output_archived_in_job_or_result": False, "per_action_sysroot_verified": False}

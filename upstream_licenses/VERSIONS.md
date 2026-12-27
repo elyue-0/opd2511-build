@@ -68,14 +68,23 @@ python3 -B -m upstream_licenses.versions --enforced-result ../round4/main/enforc
 - 宿主机为 **macOS 26.7.3（25G342）**，Runner 镜像 macos-26 的版本为 20261215.0952.1。工作流在 x86_64 上执行。[镜像发行说明](https://github.com/actions/runner-images/releases/tag/macos-26/20261215.0952)的标签没有末尾的 .1，核对应使用[清单正文中的完整镜像版本](https://github.com/actions/runner-images/blob/2cf85933a390f6aecda9e6221efb9e584e0544f2/images/macos/macos-26-Readme.md#L9-L11)。
 - [工作流版本步骤](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L62-L71)的摘录给出 **Xcode 26.6（17F113）** 及 llvm-objcopy 的 Homebrew LLVM 20.1.8 版本输出。[Runner 的 Xcode 清单](https://github.com/actions/runner-images/blob/2cf85933a390f6aecda9e6221efb9e584e0544f2/images/macos/macos-26-Readme.md#L162-L166)也记录相同的 Xcode 构建。实际 Apple Clang 21.0.0（clang-2100.1.1.101）来自 result.json 中的编译器记录和编译探针。
 - [官方镜像 SDK 表](https://github.com/actions/runner-images/blob/2cf85933a390f6aecda9e6221efb9e584e0544f2/images/macos/macos-26-Readme.md#L175-L227)为 Xcode 26.6 列出 iphoneos26.5、macosx26.5 和 driverkit25.5。安装清单只描述可用工具。它没有给出本次编译实际选择的 SDK 构建号。
-- **23F81a 仅为第三方对照值**。它来自 [Xcode Releases](https://xcodereleases.com/) 的[公开索引](https://xcodereleases.com/data.json)，取 2026-06-25 发布的 Xcode 通用正式版 26.6、17F113 的 iOS 26.5 SDK 条目。同构建号还出现在 RC 2 和 Apple Silicon 专版中，故同时匹配日期、版本类型与产品名。采集时索引为 398749 字节，SHA-256 为 82284c3356c28d1b0961ae63e0e16971ed608796d9ec1a4c97d756173e84ea59。[公开对照摘录](host_sources.json)仅保留本次用到的字段和来源标识，离线回放核对该摘录，不重新获取或重建动态索引。
-- 两份作业记录均未出现 23F81a。检查器把它放入 third_party_sdk_reference_only，保留 selected_sdk_build 为 null。没有检查 SDK 文件、Apple guest ABI、目标系统内核集合、启动结果或设备状态。Runner 使用的 macOS 26.7.3 也不能证明目标系统版本。
+- 第三方也给出 **23F81a**。此处的交叉对照值来自 [Xcode Releases](https://xcodereleases.com/) 的[公开索引](https://xcodereleases.com/data.json)，取 2026-06-25 发布的 Xcode 通用正式版 26.6、17F113 的 iOS 26.5 SDK 条目。同构建号还出现在 RC 2 和 Apple Silicon 专版中，故同时匹配日期、版本类型与产品名。采集时索引为 398749 字节，SHA-256 为 82284c3356c28d1b0961ae63e0e16971ed608796d9ec1a4c97d756173e84ea59。[公开对照摘录](host_sources.json)仅保留本次用到的字段和来源标识，离线回放核对该摘录，不重新获取或重建动态索引。
+- 两份作业记录均未出现 23F81a。外部索引对应 third_party_sdk_reference_only，原始记录字段 selected_sdk_build 保留为 null。没有检查 SDK 文件、Apple guest ABI、目标系统内核集合、启动结果或设备状态。Runner 使用的 macOS 26.7.3 也不能证明目标系统版本。
+
+### 严格构建的 SDK 预检约束
+
+**成功步骤与固定源码共同表明，预检时 iphoneos 的 SDK 构建号必须为 23F81a。** 这条推论不依赖第三方索引。用上面两份固定记录、工作流及[七份已审查源码的 Git 对象](native_host.py)单独核验。检查器只比对源文件，不导入或运行构建脚本。
+
+1. [工作流第 65 至 71 行](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L65-L71)执行 `build_replay.enforced --apple-build`。[入口](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/build_replay/enforced/__main__.py#L4-L10)要求该选项，调用 run()。[run 调用 compile_job](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/build_replay/enforced/runner.py#L157-L187)，[compile_job 第 131 行](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/build_replay/enforced/runner.py#L124-L154)在编译前无条件调用 host.live_apple。
+2. [预检](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/build_replay/runner.py#L135-L168)要求 `xcrun --sdk iphoneos --show-sdk-build-version` 输出去除首尾空白后等于 23F81a，另要求 Xcode 26.6、17F113 和上述 Apple Clang 标识。macosx 只检查宿主 SDK 中 assert.h 是否存在。任一版本不符时 [require 会抛出 ValueError](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/m1/kernel_audit.py#L15-L17)，run 记录失败并退出 2。本作业 links 步骤成功，结果到达 archive。
+3. 单独启动 [build_replay.runner](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/build_replay/runner.py#L171-L184)且缺少 --live-apple 时会走 WSL 分支。该分支和单独运行单元测试均不能提供此推论。enforced 直接调用函数，没有这条跳过路径。[工作流第 72 至 93 行](https://github.com/elyue-0/opd2511-build/blob/b81cb0c16e74f3441a92e8bfbb53e4df6bae33a7/.github/workflows/opd2511-enforced.yml#L72-L93)在 links 被跳过时不上传 status，执行失败时仍可能上传 status。仅凭 status 附件存在无法推断版本通过。
+4. 追加 --derive-sdk 可生成 sdk_preflight_inference。它只说明预检命令必须满足的条件。无法证明各次编译的 sysroot、SDK 文件内容、原厂内核集合或 Apple guest ABI。若当前源码已变化，请在固定提交对应的源码树复核，不沿用推论。
 
 ~~~sh
 python3 -B -m upstream_licenses.versions \
   --enforced-result ../round4/main/enforced/52137415235/result.json \
-  --job /mnt/e/OPD2511/evidence/enforced-52137415235/job.json
+  --job /mnt/e/OPD2511/evidence/enforced-52137415235/job.json --derive-sdk
 python3 -B -m unittest -v upstream_licenses.test_native_host
 ~~~
 
-单元测试使用这两份归档元数据和固定版本的工作流。归档缺失时会明确跳过依赖归档的用例。本轮实际运行 15 项，未跳过。反例覆盖作业错配、步骤缺失或失败、主机构建号错误、编译器混淆、同构建号候选版、SDK 标识替换及链接摘要冲突。
+单元测试使用这两份归档元数据和固定版本的工作流。归档缺失时会明确跳过依赖归档的用例。本轮实际运行 19 项，未跳过。反例覆盖作业错配、步骤跳过、缺失或失败，预检调用、比较值或异常路径被改动，以及主机构建号错误、编译器混淆、同构建号候选版、SDK 标识替换及链接摘要冲突。

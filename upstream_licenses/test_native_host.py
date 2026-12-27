@@ -3,7 +3,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from upstream_licenses import native_host as host
 from upstream_licenses import versions
@@ -55,6 +55,43 @@ class JobMetadata(unittest.TestCase):
             self.assertFalse(entry["target_kc_abi_verified"] or entry["boot_demonstrated"])
         self.assertNotIn("23F81a", json.dumps([self.job, self.result]))
 
+    def test_indirect_preflight(self):
+        raw = versions.enforced(REPO, RESULT, JOB)
+        self.assertNotIn("sdk_preflight_inference", raw)
+        report = versions.enforced(REPO, RESULT, JOB, derive_sdk=True)
+        inferred = report.pop("sdk_preflight_inference")
+        self.assertEqual(raw, report)
+        self.assertIsNone(report["selected_sdk_build"])
+        self.assertEqual(inferred["source_blobs_checked"], 7)
+        self.assertEqual(inferred["command"], ["xcrun", "--sdk", "iphoneos", "--show-sdk-build-version"])
+        self.assertEqual(inferred["required_stripped_output"], "23F81a")
+        self.assertFalse(inferred["raw_output_archived_in_job_or_result"])
+        self.assertFalse(inferred["per_action_sysroot_verified"])
+
+    def test_result_only_cannot_infer_sdk(self):
+        with self.assertRaisesRegex(ValueError, "requires --job"):
+            versions.enforced(REPO, RESULT, derive_sdk=True)
+
+    def test_preflight_call_or_guard_changed(self):
+        read = Path.read_bytes
+        for path, old, new in (
+                ("build_replay/runner.py", b"23F81a", b"23F81b"),
+                ("build_replay/enforced/runner.py", b"host.live_apple(tools)", b"host.wsl(None, tools)"),
+                ("m1/kernel_audit.py", b"raise ValueError(reason)", b"return")):
+            target = (REPO / path).resolve()
+            data = read(target)
+            self.assertIn(old, data)
+            with self.subTest(path=path), patch.object(Path, "read_bytes",
+                    lambda p: data.replace(old, new) if p == target else read(p)):
+                with self.assertRaisesRegex(ValueError, "public source changed"):
+                    versions.enforced(REPO, RESULT, JOB, derive_sdk=True)
+
+    def test_non_archive_result(self):
+        job = self.verify()
+        self.result["phase"] = "Apple tools"
+        with self.assertRaisesRegex(ValueError, "successful cold build"):
+            host.preflight(REPO, self.result, job)
+
     def test_receipt_digest_enforced(self):
         with self.assertRaisesRegex(ValueError, "unexpected job digest"):
             versions.enforced(REPO, RESULT, Mock(read_bytes=lambda: JOB.read_bytes() + b" "))
@@ -71,10 +108,10 @@ class JobMetadata(unittest.TestCase):
 
     def test_failed_or_unordered_steps(self):
         saved = self.job["job"]["steps"]
-        for variant in ("failed", "misordered", "omitted"):
+        for variant in ("failure", "skipped", "misordered", "omitted"):
             steps = deepcopy(saved)
-            if variant == "failed":
-                steps[2]["conclusion"] = "failure"
+            if variant in ("failure", "skipped"):
+                steps[2]["conclusion"] = variant
             elif variant == "misordered":
                 steps[2], steps[1] = steps[1], steps[2]
             else:

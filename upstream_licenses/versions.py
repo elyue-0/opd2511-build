@@ -131,14 +131,18 @@ def enforced_fields(row, workflow):
             "link_modes": sorted(links), "target_kc_abi_verified": False, "boot_demonstrated": False}
 
 
-def enforced(repo, result_path, job_path=None):
+def enforced(repo, result_path, job_path=None, *, derive_sdk=False):
+    require(not derive_sdk or job_path is not None, "--derive-sdk requires --job")
     raw = result_path.read_bytes()
     require(sha256(raw).hexdigest() == RECEIPT, "unexpected result for run " + RUN)
     result, workflow = json.loads(raw), (repo / WORKFLOW).read_bytes()
     report = enforced_fields(result, workflow)
     if job_path is not None:
-        from upstream_licenses.native_host import checked_job
-        report.update(checked_job(job_path, workflow, result))
+        from upstream_licenses.native_host import checked_job, preflight
+        job = checked_job(job_path, workflow, result)
+        report.update(job)
+        if derive_sdk:
+            report["sdk_preflight_inference"] = preflight(repo, result, job)
     return report
 
 
@@ -149,12 +153,16 @@ if __name__ == "__main__":
     mode.add_argument("--workspace", type=Path)
     mode.add_argument("--enforced-result", type=Path, help="read only the sealed 52137415235 result and workflow")
     parser.add_argument("--job", type=Path, help="also verify the filtered job.json for run 52137415235")
+    parser.add_argument("--derive-sdk", action="store_true",
+                        help="also check the pinned Python sources for the enforced preflight")
     args = parser.parse_args()
+    if args.derive_sdk and args.job is None:
+        parser.error("--derive-sdk requires --job")
     if args.job is not None and args.enforced_result is None:
         parser.error("--job requires --enforced-result")
     try:
-        report = (enforced(args.repo, args.enforced_result, args.job) if args.enforced_result is not None
-                  else audit(args.repo, args.workspace))
+        report = (enforced(args.repo, args.enforced_result, args.job, derive_sdk=args.derive_sdk)
+                  if args.enforced_result is not None else audit(args.repo, args.workspace))
         print(json.dumps(report, indent=2))
     except (KeyError, OSError, TypeError, ValueError) as error:
         parser.error(str(error))

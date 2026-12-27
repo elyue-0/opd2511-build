@@ -1,0 +1,250 @@
+{
+  "additional_blobs": {
+    "board": {
+      "board/opd2511/dts/opd2511.dts": "0edad3556ca73766cafce0fef0d0c899a420a438",
+      "board/sm8850/dts/sm8850.dtsi": "8d0282869ec87a955b6a579f6447478efc984122"
+    },
+    "linux": {
+      "LICENSES/exceptions/Linux-syscall-note": "9abdad71fafdf29de61157bfa9a31e244a32f5b8",
+      "LICENSES/preferred/BSD-2-Clause": "da366e2ce50be9b4ec250cad773677bee7fc1d9d",
+      "LICENSES/preferred/BSD-3-Clause": "34c7f057c8d5441314c339ba574a9c6224ce0f80",
+      "LICENSES/preferred/GPL-2.0": "ea8e93dc44bc462a2be34e484432cf2b9ec88527",
+      "LICENSES/preferred/MIT": "f33a68ceb3ea00a533d2331a091ec7f2580bb4df"
+    },
+    "metal": {
+      "Cargo.toml": "43cc5b4e4465642c329cf2cc7dc896edb04f44a7",
+      "cpp/pm4-a740/third_party/mesa-registers/xml/freedreno_copyright.xml": "854efdd2e5fc0783ecf5c7a01acf82d559b50b12",
+      "manifests/mesa_pin.json": "594b2dd713112365acff94e6ab745507a72236a9",
+      "rust/backend-xnu-adreno/Cargo.toml": "4b59ebd5b2d8ae8ed5be5f2b44b1e0b12e10f012",
+      "rust/metal-plan/Cargo.toml": "6ecd6fb246ecab51481769be346fd23e1231a35f",
+      "schema/rust/Cargo.toml": "490edd49c53db09d4faf7f8f70f269d51a29f6f6"
+    }
+  },
+  "components": {
+    "adreno": {
+      "blob": "8803ca3258ca670bd45c3ee0d411aa8297932a73",
+      "commit": "0bd6c5e4528833401bd635224862c3f111587866",
+      "key": "gpu:Adreno740",
+      "path": "LICENSE",
+      "repo": "https://github.com/UniXNU/Adreno740",
+      "root_license": "MIT"
+    },
+    "armcpu": {
+      "blob": "6110342d021ed71bc40e6ecbc098376de546cd9d",
+      "commit": "13a27d44b1693cfe9073af6ab6264f8a307eccf7",
+      "key": "b36:ArmCpu",
+      "path": "LICENSE",
+      "repo": "https://github.com/UniXNU/ArmCpu",
+      "root_license": "BSD-2-Clause-Patent"
+    },
+    "availability": {
+      "blob": null,
+      "commit": "149b1777f3e8c2133042d8e188f72e3adf6a7110",
+      "key": "b35:AvailabilityVersions",
+      "path": null,
+      "repo": "https://github.com/apple-oss-distributions/AvailabilityVersions",
+      "root_license": null
+    },
+    "board": {
+      "blob": null,
+      "commit": "1c42c75a3682133055f0293b48e55ff4772922c9",
+      "key": "b35:board",
+      "path": null,
+      "repo": "https://github.com/qqraise/OPPO-Pad-5-Pro-macOS",
+      "root_license": null
+    },
+    "common": {
+      "blob": "a635a38ef9405fdfcfe97f3a435393c1e9cae971",
+      "commit": "f2684f691d2d585064cdb3aa5c1087b53943b946",
+      "key": "ufs:2",
+      "path": "COPYING",
+      "repo": "https://github.com/oppo-source/android_kernel_common_oppo_sm8850",
+      "root_license": "GPL-2.0 WITH Linux-syscall-note"
+    },
+    "device": {
+      "blob": null,
+      "commit": "9c00d76025550b3e60b25ea1e210cf3160540f6c",
+      "key": "ufs:0",
+      "path": null,
+      "repo": "https://github.com/oppo-source/android_kernel_modules_and_devicetree_oppo_sm8850",
+      "root_license": null
+    },
+    "dispatch": {
+      "blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "commit": "701f4d1a24ae9c6863901bbbb22624b7d1b87321",
+      "key": "b35:libdispatch",
+      "path": "LICENSE",
+      "repo": "https://github.com/apple-oss-distributions/libdispatch",
+      "root_license": "Apache-2.0"
+    },
+    "dtplatform": {
+      "blob": "217b4df4b4037c3b6cd4522a3909d3223f1ec1ac",
+      "commit": "8491e9868afb0571385a875a9c1a4cb3f0dadd18",
+      "key": "b36:ArmDTPlatform",
+      "path": "LICENSE",
+      "repo": "https://github.com/UniXNU/ArmDTPlatform",
+      "root_license": "BSD-2-Clause-Patent"
+    },
+    "fw_headers": {
+      "blob": "217b4df4b4037c3b6cd4522a3909d3223f1ec1ac",
+      "commit": "20ad3d7aca14bd46aecab6335c780f5413fa054b",
+      "key": "gpu:AdrenoFirmware",
+      "path": "LICENSE",
+      "repo": "https://github.com/UniXNU/AdrenoFirmware",
+      "root_license": "BSD-2-Clause-Patent"
+    },
+    "linux": {
+      "blob": "a635a38ef9405fdfcfe97f3a435393c1e9cae971",
+      "commit": "a79543c10b2022bbe6bc557a4c2f945f3b959e9e",
+      "key": "ufs:3",
+      "path": "COPYING",
+      "repo": "https://github.com/torvalds/linux",
+      "root_license": "GPL-2.0 WITH Linux-syscall-note"
+    },
+    "mesa": {
+      "blob": "704f8162b48467ffa77908460570c803901c73d2",
+      "commit": "85fda3b36405bcaea8bffc64aa4f2651dc90770d",
+      "key": "graphics:Mesa",
+      "path": "docs/license.rst",
+      "repo": "https://gitlab.freedesktop.org/mesa/mesa",
+      "root_license": null
+    },
+    "metal": {
+      "blob": null,
+      "commit": "5620c1960cfd2d2fb6588a87cbf409ea61e52134",
+      "key": "graphics:NativeMetal",
+      "path": null,
+      "repo": "https://github.com/zhangxucheng018/NativeMetal",
+      "root_license": null
+    },
+    "oppo": {
+      "blob": "a635a38ef9405fdfcfe97f3a435393c1e9cae971",
+      "commit": "6e9dd7c9bc953b000eca61447debd4ac1350fae1",
+      "key": "ufs:1",
+      "path": "COPYING",
+      "repo": "https://github.com/oppo-source/android_kernel_oppo_sm8850",
+      "root_license": "GPL-2.0 WITH Linux-syscall-note"
+    },
+    "platform": {
+      "blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+      "commit": "b7ed7cf5cf7dd12b98672435db2225a860f199d8",
+      "key": "b35:libplatform",
+      "path": "LICENSE",
+      "repo": "https://github.com/apple-oss-distributions/libplatform",
+      "root_license": "Apache-2.0"
+    },
+    "pm4": {
+      "blob": "9bcaf670ca29916983de09d9659d5fa8c7895660",
+      "commit": "282606b528b2595bc4274ea7490b62b323f35a5f",
+      "key": "gpu:AdrenoPM4",
+      "path": "LICENSE",
+      "repo": "https://github.com/UniXNU/AdrenoPM4",
+      "root_license": "MIT"
+    },
+    "pthread": {
+      "blob": null,
+      "commit": "1f4f5265b319111142f1bf3a27d4484ef5a98314",
+      "key": "b36:libpthread",
+      "path": null,
+      "repo": "https://github.com/apple-oss-distributions/libpthread",
+      "root_license": null
+    },
+    "ramblock": {
+      "blob": "f63d2a6e4c80c3bf8d44b047458468289927593d",
+      "commit": "847e7207056bd9d2b93543b43cc272fdf6ebf57d",
+      "key": "b36:RamBlock",
+      "path": "LICENSE",
+      "repo": "https://github.com/UniXNU/RamBlock",
+      "root_license": "BSD-2-Clause-Patent"
+    },
+    "smmu": {
+      "blob": "f5c414937b4ed3a6ab74952b5c2f29ad4471f563",
+      "commit": "caa70b01196ddc4c19f464076478aece48e1e389",
+      "key": "gpu:ArmSmmu4K",
+      "path": "LICENSE",
+      "repo": "https://github.com/UniXNU/ArmSmmu4K",
+      "root_license": "MIT"
+    },
+    "storage": {
+      "blob": "fe81a60cae982c042a69f97623b427666c455093",
+      "commit": "7edb88fbae296fb7c8ce2f64e115e116e566d51c",
+      "key": "b36:IOStorageFamily",
+      "path": "APPLE_LICENSE",
+      "repo": "https://github.com/apple-oss-distributions/IOStorageFamily",
+      "root_license": "APSL-2.0"
+    },
+    "unixnu": {
+      "blob": "f63d2a6e4c80c3bf8d44b047458468289927593d",
+      "commit": "0531d414fd04dcf60a3019e6e247547c8b33a326",
+      "key": "b35:unixnu",
+      "path": "LICENSE",
+      "repo": "https://github.com/UniXNU/UniXNU",
+      "root_license": "BSD-2-Clause-Patent"
+    },
+    "xnu": {
+      "blob": "fe81a60cae982c042a69f97623b427666c455093",
+      "commit": "ac9718fb1af618d5ce8678d0dc6e8a58f252216f",
+      "key": "b35:xnu",
+      "path": "APPLE_LICENSE",
+      "repo": "https://github.com/apple-oss-distributions/xnu",
+      "root_license": "APSL-2.0"
+    }
+  },
+  "notices": {
+    "file_notices": {
+      "adreno840/IcelandA840HwInit.h": "BSD-2-Clause-Patent",
+      "adreno840/IcelandCmdDb.h": "BSD-2-Clause-Patent",
+      "adreno840/IcelandGmu.h": "BSD-2-Clause-Patent",
+      "adreno840/IcelandGpuBoard.h": "BSD-2-Clause-Patent",
+      "adreno840/IcelandGpuPower.cpp": "BSD-2-Clause-Patent",
+      "adreno840/IcelandHfi.h": "BSD-2-Clause-Patent",
+      "adreno840/NativeAdrenoGpuContext.h": "MIT",
+      "board/opd2511/dts/opd2511.dts": "no SPDX",
+      "board/sm8850/dts/sm8850.dtsi": "BSD-2-Clause-Patent",
+      "ufs/0-canoe-mtp-overlay.dtso": "BSD-3-Clause",
+      "ufs/0-canoe-mtp.dtsi": "BSD-3-Clause",
+      "ufs/0-canoe-regulators.dtsi": "BSD-3-Clause",
+      "ufs/0-canoe.dtsi": "BSD-3-Clause",
+      "ufs/0-iceland-25926-canoe-overlay.dtso": "no SPDX",
+      "ufs/0-iceland-25927-canoe-overlay.dtso": "no SPDX",
+      "ufs/0-iceland-25978-canoe-overlay-EU.dtso": "no SPDX",
+      "ufs/0-iceland-25978-canoe-overlay-IN.dtso": "no SPDX",
+      "ufs/0-msm-arm-smmu-canoe.dtsi": "BSD-3-Clause",
+      "ufs/1-phy-qcom-ufs-qmp-v4-canoe.c": "GPL-2.0-only",
+      "ufs/1-phy-qcom-ufs.c": "GPL-2.0-only",
+      "ufs/1-qcom,canoe.h": "(GPL-2.0-only OR BSD-2-Clause)",
+      "ufs/1-qcom,gcc-canoe.h": "(GPL-2.0-only OR BSD-2-Clause)",
+      "ufs/1-qcom,rpmh-regulator-levels.h": "GPL-2.0-only",
+      "ufs/1-qcom,rpmh.h": "GPL-2.0",
+      "ufs/1-qcom,tcsrcc-canoe.h": "(GPL-2.0-only OR BSD-2-Clause)",
+      "ufs/1-rpmh-regulator.c": "GPL-2.0-only",
+      "ufs/1-ufs-qcom.c": "GPL-2.0-only",
+      "ufs/2-arm-gic.h": "GPL-2.0 OR MIT",
+      "ufs/2-gpio.h": "(GPL-2.0 OR BSD-2-Clause)",
+      "ufs/2-irq.h": "GPL-2.0 OR MIT",
+      "ufs/3-qcom,sm8650-ufshc.yaml": "GPL-2.0-only OR BSD-2-Clause",
+      "ufs/3-qcom,ufs-common.yaml": "GPL-2.0-only OR BSD-2-Clause",
+      "ufs/3-ufs-common.yaml": "GPL-2.0-only OR BSD-2-Clause",
+      "ufs/3-ufs-qcom.c": "GPL-2.0-only",
+      "ufs/3-ufshcd-pltfrm.c": "GPL-2.0-or-later"
+    },
+    "graphics_notices": {
+      "Mesa": {
+        "MIT": 4
+      },
+      "NativeMetal": {
+        "MIT": 27,
+        "no SPDX": 15
+      },
+      "generated_headers": {
+        "no SPDX": 11
+      },
+      "source_files": {
+        "MIT": 2,
+        "no SPDX": 18
+      }
+    },
+    "xml_notice_links": 16
+  },
+  "review_utc": "2026-12-27"
+}

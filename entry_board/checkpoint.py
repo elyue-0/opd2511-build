@@ -1,5 +1,6 @@
 """Revalidate the saved diskless diagnostic without starting QEMU or touching a device."""
 from hashlib import sha256
+from pathlib import Path
 import json
 from entry_board.run import OUT, profile, read, check
 from entry_board.replay import verify
@@ -33,11 +34,17 @@ def witness(path):
 
 def main():
     witness(CAPTURE)
+    # Derive the original name only from a fully pinned capture. It is
+    # never used for file I/O or to launch a guest.
+    argv = read(CAPTURE/"Qemu/args.json")
+    firmware = Path(argv[argv.index("-bios")+1])
+    recorded = firmware.parents[5]
+    check(recorded.is_absolute() and ".." not in recorded.parts, "invalid archived root")
     images = dict(Board=BOARD,Qemu=VIRTUAL)
     p = profile(SOURCE, MACH, KERNEL, images, MANIFEST)
     check(sha256((COPY/"input.json").read_bytes()).hexdigest() == COPIED, "rebuild source drift")
-    compare(SOURCE, COPY, MANIFEST, BOARD, VIRTUAL, after=True)
-    proof = verify(CAPTURE, p)
+    compare(SOURCE, COPY, MANIFEST, BOARD, VIRTUAL, after=True, recorded=recorded)
+    proof = verify(CAPTURE, p, recorded=recorded)
     check(json.loads(json.dumps(proof)) == read(CAPTURE/"result.json"), "derived result drift")
     witness(CAPTURE)
     print(json.dumps(dict(images=p["labels"],observation=proof,capture_sha256=WITNESS),indent=2))

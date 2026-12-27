@@ -38,7 +38,7 @@ def inventory(directory, pin=None):
     return meta
 
 
-def compare(original, work, pin, board, qemu, *, after):
+def compare(original, work, pin, board, qemu, *, after, recorded=None):
     need(original != work and not work.stat().st_mode & 0o077, "distinct private output required")
     old, new = inventory(original,pin), inventory(work)
     for name, expected in (("Board",board), ("Qemu",qemu)):
@@ -51,7 +51,10 @@ def compare(original, work, pin, board, qemu, *, after):
                 print(name, len(blob), expected, "identical")
     # Only this assembler file carries an absolute input path. Match its
     # contents byte for byte after substituting that one quoted filename.
+    need(recorded is None or after, "path relocation only for archived comparison")
     def quoted(d):
+        if recorded is not None:
+            d = recorded / d.relative_to(ROOT.parent.parent)
         return ('"'+str(d/PKG/"PayloadSource.bin")+'"').encode()
     asm = (work/ASM).read_bytes()
     need(asm.count(quoted(work)) == old["offsets"]["SEGMENT_COUNT"] and

@@ -81,11 +81,17 @@ def screens(d, label, log_id):
     return sequence,matched["entry_appearance"]
 
 
-def verify(out,p):
+def verify(out,p,*,recorded=None):
     check(read(out/"paths.json")==json.loads(json.dumps(p["paths"])), "audit drift")
     for kind,pe in p["images"].items():
+        cmd = arguments(pe,out,kind)
+        if recorded is not None:
+            # The immutable 57-file checkpoint predates relocation. Only
+            # compare original command strings. Open files under the local root.
+            local = str(p["work"].parents[2])+"/"
+            cmd = [item.replace(local, str(recorded)+"/") for item in cmd]
         check(digest(pe.read_bytes())==p["expected"][kind] and read(out/kind/"block.json")==[] and
-              read(out/kind/"args.json")==arguments(pe,out,kind), "unexpected VM "+kind)
+              read(out/kind/"args.json")==cmd, "unexpected VM "+kind)
     neg=(out/"Board/serial.log").read_text(errors="replace")
     check(neg.count("OPD_PANEL_WRONG_CPU_HOLD")==1 and "B28 BEGIN" not in neg and
           "OPD_XNU_COLD_DIAGNOSTIC" not in neg and "OPD_PANEL_PRE_EBS_HOLD" not in neg,

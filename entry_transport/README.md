@@ -59,3 +59,39 @@ python3 -B -m entry_transport.replay --profile guarded-v1 ../round4/a01/guarded
 The historical B28 launcher enforces a 2 MiB input limit in its host-side `check_efi`. Its launch authorization has expired. [UniXNU-opd2511's v4 packing notes](https://github.com/zhang1240/UniXNU-opd2511/commit/674a02621b1ec7f7b4d2b09138b6cdb824083065) concern the stock-style boot image path. The [95 MiB calculation](https://github.com/zhang1240/UniXNU-opd2511/blob/6219152635cf1aec95296ed3dad02e1856b3f69c/docs/boot-image.md) derives a disk budget from a 96 MiB partition. Neither number measures the available RAM download capacity.
 
 `entry_transport.capacity(text)` accepts a single saved `max-download-size` output in decimal or hexadecimal. Pass `profile="guarded-v1"` for the revised image. The comparison uses the entire selected transfer including header and padding. Even an exact match establishes only the arithmetic. Missing, conflicting, stale or unbound evidence cannot establish admission. A bootloader can impose additional image, buffer and EFI mapping constraints after accepting a download. Retain HOLD until the board-specific conditions and independent authorization are addressed.
+
+## Saved host receipts
+
+`entry_transport.preflight` reads a previously collected JSON document. It has no collector or transport path. It defaults to `guarded-v1`. Use an independent digest of the expected target and the start time of the same bootloader connection. The optional directory comparison reads the client files without loading them.
+
+```sh
+python3 -B -m entry_transport.preflight receipt.json --profile guarded-v1 \
+  --target-sha256 "$TARGET_DIGEST" --since-ms "$SESSION_START_MS" --client-dir "$HOST_TOOL_DIR"
+python3 -B -m unittest -v entry_transport.test_preflight
+```
+
+The input is a UTF-8 object up to 32 KiB. Duplicate keys are invalid at every level.
+
+| Field | Required value |
+| --- | --- |
+| `schema` | `OPD2511_GETVAR_V1` |
+| `image_sha256` | SHA-256 of the complete selected envelope |
+| `client_files` | Three lowercase SHA-256 hex digests keyed by `fastboot.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`. Each set must match one reviewed Windows build. |
+| `samples` | Chronological array of separate process records, at most one per variable |
+
+Each sample includes exactly `name`, `target_sha256`, `started_ms`, `completed_ms`, `exit_code`, `stdout`, `stderr`. Use integer Unix milliseconds and the separate, unedited output streams. The time window starts at the later of the supplied session start and two minutes before review. Two minutes is a host freshness policy. Overlapping, stale, future, duplicate or cross-target samples are invalid. No raw serial is needed. The binding and clock are trusted inputs supplied independently of the receipt. This format cannot authenticate self-reported records.
+
+The expected values are `product=canoe`, `is-userspace=no`, `current-slot=a`, `unlocked=yes`, `secure=yes`, `slot-successful:a=yes`, `slot-unbootable:a=no`. The reported `max-download-size` must cover the selected wire bytes and lie within the host's 32-bit request range. A mismatched slot never triggers a slot change.
+
+| Exit | Meaning |
+| ---: | --- |
+| 0 | All eight supplied values match the expected profile. Physical handoff remains HOLD. |
+| 1 | Invalid or ambiguous record, unbound host, process error or failed integrity check |
+| 2 | Unknown values, including missing, empty or explicitly unsupported variables |
+| 3 | A reported value conflicts with the expected profile. Remaining unknowns are preserved. |
+
+[AOSP DisplayVarOrError](https://android.googlesource.com/platform/system/core/+/a3b721a32242006b59cb12bd62c9133632af3a2d/fastboot/fastboot.cpp#967) prints failed lookups on stderr. The [normal command exit](https://android.googlesource.com/platform/system/core/+/a3b721a32242006b59cb12bd62c9133632af3a2d/fastboot/fastboot.cpp#2652) may still return zero. The verifier requires an unambiguous result line followed by the completion time. A bare INFO prefix or a matching substring alongside an error cannot supply a value. The [host request size limit](https://android.googlesource.com/platform/system/core/+/a3b721a32242006b59cb12bd62c9133632af3a2d/fastboot/fastboot_driver.h#61) is separate from any board limit.
+
+Windows reported valid Google LLC Authenticode signatures on both executables and their respective DLLs. The retained `preflight/authenticode.json` SHA-256 is `d146a4143583ee9a7d2339cc1f42012c5acfc390f8d73c3fa837f06655a78353`. [SDK release history](https://developer.android.com/tools/releases/platform-tools) and pinned AOSP sources document client behavior. The exact source revisions used to build those signed binaries were not established.
+
+A [public Qualcomm-family CmdBoot implementation](https://github.com/SHIFTPHONES/android_bootable_bootloader_edk2/blob/7d391d8b1059ed48259728cab004ca6f16ee3de2/QcomModulePkg/Library/FastbootLib/FastbootCmds.c#L2866-L2874) checks active slot metadata before loading the image. Its [slot handling](https://github.com/SHIFTPHONES/android_bootable_bootloader_edk2/blob/7d391d8b1059ed48259728cab004ca6f16ee3de2/QcomModulePkg/Library/BootLib/PartitionTableUpdate.c#L1538-L1558) can request a [conditional partition attribute update](https://github.com/SHIFTPHONES/android_bootable_bootloader_edk2/blob/7d391d8b1059ed48259728cab004ca6f16ee3de2/QcomModulePkg/Library/BootLib/PartitionTableUpdate.c#L250-L260). OPD2511 firmware behavior is unconfirmed. Neither the absence of a host flash action nor equality of selected partition contents establishes GPT metadata invariance.

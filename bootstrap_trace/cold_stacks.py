@@ -16,59 +16,10 @@ from source_checks import compile as source, compare
 from source_checks.compare import TEXT, EXEC, FIRST, word
 from source_checks.macho import Image
 from . import transition as reference
+from .cold_source import COMMON, LIMITS, STAGED_SHA, SWITCH, WARM, staged
 
 PAC_FILE = "osfmk/arm64/pac_asm.h"
 PAC_SHA = "4ecb16d26b70cf4d8b10df5ee3e3e8714fe68f8cbf2b506bae7971af7c7e8c4e"
-COMMON = "\ncommon_start:\n"
-WARM = "\nLtrampoline:\n"
-LIMITS = """
-#if !defined(ARM64_BOARD_CONFIG_BCM2837) || !HAS_NATIVE_PAC || !HAS_APPLE_PAC || VMAPPLE || KASAN
-#error "Cold observer requires the reviewed native BCM2837 profile"
-#endif
-#if defined(KERNEL_INTEGRITY_KTRR) || defined(KERNEL_INTEGRITY_CTRR) || defined(KERNEL_INTEGRITY_PV_CTRR) || __ARM_KERNEL_PROTECT__
-#error "No review of protected register or alternate vector paths"
-#endif
-#if PGBYTES != 4096
-#error "Cold observer requires the 4 KiB bootstrap"
-#endif
-"""
-SWITCH = """
-    // Cold only. Both physical addresses still have identity mappings.
-    sub x0, x22, x23
-    msr SPSel, #1
-    add sp, sp, x0
-    msr SPSel, #0
-    add sp, sp, x0
-    adrp x0, EXT(ExceptionVectorsBase)@page
-    add x0, x0, EXT(ExceptionVectorsBase)@pageoff
-    add x0, x0, x22
-    sub x0, x0, x23
-    MSR_VBAR_EL1_X0
-    isb
-"""
-
-
-def staged(raw):
-    """Derive a new start.s in memory. Preserve the existing policy setup."""
-    need(source.digest(raw) == diagnostic.START_SHA, "pinned start.s required")
-    text = diagnostic.cold_probe(raw.decode())
-    prefix, tail = text.split(diagnostic.FIRST)
-    cold, common = tail.split(COMMON)
-    common, trampoline = common.split(WARM)
-    add = next(line for line in cold.splitlines(keepends=True)
-               if "x0, x0, x22" in line and "// Convert to KVA" in line)
-    pair = add+"\tsub\t\tx0, x0, x23\n"
-    need(cold.count(pair) == 2 and cold.count("mov\t\tsp, x0") == 2, "stack conversion sites")
-    cold = cold.replace(pair, "")
-    vector = "\t// Set up the exception vectors\n"
-    final = "\t// Set KVA of boot args as first arg\n"
-    need(common.count(vector) == common.count(final) == common.count(diagnostic.VECTOR) == 1
-         and common.index("MSR_SCTLR_EL1_X0") < common.index("cbnz\tx21, Ltrampoline")
-         < common.index(final), "common cold return")
-    common = common.replace(vector, "\tcbz x21, Lopd_keep_identity_vector\n"+vector)
-    common = common.replace(diagnostic.VECTOR, diagnostic.VECTOR+"Lopd_keep_identity_vector:\n")
-    common = common.replace(final, SWITCH+final)
-    return prefix+LIMITS+diagnostic.FIRST+cold+COMMON+common+WARM+trampoline
 
 
 def fragment(text, preamble, guarded):
@@ -153,7 +104,6 @@ def control(obj, link):
 PRESERVED = ((0x08, 0x20, 0x04), (0x20, 0x44, 0x20), (0x4c, 0x5c, 0x44),
              (0x64, 0x2e0, 0x54), (0x2e0, 0x2f4, 0x2d4), (0x2f4, 0x3ec, 0x2e8),
              (0x3f0, 0x3fc, 0x410))
-STAGED_SHA = "a4aac85dfad6c69e51d4581fb3ddb88092cab6ec692e018aa6d4e42a956ecd41"
 
 
 def verify_objects(normal, trial):

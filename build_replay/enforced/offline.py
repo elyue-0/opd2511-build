@@ -13,7 +13,7 @@ from build_replay.catalog import JOBS, MACH, ORDINARY, PRELINK, REPORT, ROOT, ar
 from build_replay.recheck import PRE_FILE
 from build_replay.source_inputs import board_identity, offline, uni_inputs
 from . import (ACTIONS, OBJ, REFERENCES, b35, check_patch_list, policy_module, policy_step,
-               receipt, runner, target_actions)
+               receipt, runner, stacks, target_actions)
 
 
 def inputs(rd, workspace, report):
@@ -83,7 +83,7 @@ def history(workspace, rd, evidence, native):
     return result
 
 
-def replay(workspace, scratch, evidence):
+def replay(workspace, scratch, evidence, *, cold_stacks=False):
     require(sys.platform == 'linux', 'WSL source-only test')
     native = policy_module()
     report = dict(apple_compilation=False, physical_handoff='HOLD', boot_demonstrated=False)
@@ -109,6 +109,24 @@ def replay(workspace, scratch, evidence):
             report['missing_objects_refused'] = True
         else:
             raise ValueError('empty object tree accepted')
+        if cold_stacks:
+            stacks.prepare(native, uni, report)
+            negative = dict(report)
+            try:
+                stacks.verify(native, uni, negative)
+            except FileNotFoundError as error:
+                require(negative['policy_restore']['stage'] == 'HOLD' and
+                        Path(error.filename).is_relative_to(uni/'build'), 'unexpected missing inputs')
+                report['missing_cold_objects_refused'] = True
+            else:
+                raise ValueError('empty cold object tree accepted')
+            try:
+                stacks.prepare(native, uni, report)
+            except ValueError as error:
+                require(str(error) == 'cold stack workspace reused', 'wrong rejection reason')
+                report['duplicate_overlay_refused'] = True
+            else:
+                raise ValueError('cold overlay reuse')
         report['historical'] = history(workspace, rd, evidence, native)
     return report
 
@@ -118,6 +136,8 @@ if __name__ == '__main__':
     parser.add_argument('--workspace', type=Path, default=ROOT.parent)
     parser.add_argument('--scratch', type=Path, required=True)
     parser.add_argument('--evidence', type=Path, default=Path('/mnt/e/OPD2511/evidence'))
+    parser.add_argument('--cold-stacks', action='store_true')
     args = parser.parse_args()
-    print(json.dumps(replay(args.workspace.resolve(), args.scratch.resolve(), args.evidence.resolve()),
+    print(json.dumps(replay(args.workspace.resolve(), args.scratch.resolve(), args.evidence.resolve(),
+                            cold_stacks=args.cold_stacks),
                      sort_keys=True, indent=2))

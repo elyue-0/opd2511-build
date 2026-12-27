@@ -36,3 +36,16 @@ The job validates one public revision and the frozen M1 and policy blobs. It use
 Artifact names begin with opd2511-enforced-status-, opd2511-enforced-link- or opd2511-enforced-prelink- and include the run ID and attempt. Retention is seven days. The link and prelink artifacts are success-only. Each includes the same result.json and its exact M1-compatible encrypted files. The existing public recipient and CMS profile are checked. Neither the container format check nor the receipt provides a signature verification or a trust decision.
 
 On a compiler failure, summary.json includes the phase, verifier source coordinate, classified errors, up to 16 public source locations, known missing symbols and the log digest. Raw diagnostics, arbitrary exception strings, unrecognized symbols, SDK files, archives and plaintext kernels are excluded from all upload paths. A failure before the Python process starts or a hard job cancellation may leave only the Actions step status. A failed root is disposable and never a cache input.
+
+## Delayed stack switch
+
+The opt-in --cold-stacks profile builds the [reviewed cold path](../../bootstrap_trace/COLD_STACKS.md) in a disposable strict tree. The default Python entry continues to select the original strict profile. Both start from the same policy preparation and the same five public TrustCache headers. The second marker binds the extra change to that particular workspace before object creation. The new source digest is 60fc7d787db351ffc609e3e94d7636cf3101a113c074915fe45ff8bff32d6ef3. Replacing just the start.s digest with the original must recover the exact old inventory. The object time barrier follows this second write. Both links must use the same 1,086 freshly built objects.
+
+The additional audit reads the two links and the pre-CTF input independently. It checks the entry branch, the helper call and ten page references against each product's own symbol definitions. Nine page references have a following ADD. After validating each target, the checker removes the relocation immediates in a temporary buffer. Its 1,052 bytes must match the separately compiled text. The old products fail this new check. The source replay requires the WSL caches and does not submit a build.
+
+~~~sh
+python3 -B -m build_replay.enforced.offline --scratch "$SCRATCH" --cold-stacks
+python3 -B -Werror -m unittest -v build_replay.enforced.test_stacks bootstrap_trace.test_cold_guest
+~~~
+
+No source fragment or link receipt alone establishes execution. Existing hardware authorization remains exhausted.

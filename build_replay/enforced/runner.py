@@ -10,7 +10,7 @@ from build_replay import pac, runner as host
 from build_replay.catalog import MACH, PATCHED, ROOT, digest, jsonsha, require
 from build_replay.source_inputs import HEADERS
 from . import (CONFIG, DERIVED, OBJ, REFERENCES, b35, check_patch_list, checkout, cold_log, configuration,
-               devices, diagnostics, link, policy_module, policy_step, providers, receipt)
+               devices, diagnostics, link, policy_module, policy_step, providers, receipt, stacks)
 
 GIT = dict(GIT_TERMINAL_PROMPT='0', GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
            GIT_NO_REPLACE_OBJECTS='1', GIT_NO_LAZY_FETCH='1')
@@ -87,7 +87,7 @@ def bootstrap(rd, env, native, report):
     check_patch_list(rd, env)
 
 
-def links(work, rd, env, native, report):
+def links(work, rd, env, native, report, *, cold_stacks=False):
     uni = rd / 'unixnu'
     obj = uni / OBJ
     logs = work / 'm1-evidence'
@@ -103,6 +103,8 @@ def links(work, rd, env, native, report):
         row['devices'] = devices(obj)
         row['policy'] = receipt.binary_policy(obj / MACH, native)
         receipt.verify_mode(mode, row)
+        if cold_stacks:
+            row['cold_start'] = stacks.linked(obj / MACH, row['static']['sha256'])
         if mode == 'collection':
             pre = obj / (MACH + '.noctf')
             audit = link.audit_kernel(pre)
@@ -110,18 +112,23 @@ def links(work, rd, env, native, report):
                     not audit['threaded_starts'] and receipt.binary_policy(pre, native) == row['policy'],
                     'pre-CTF policy or format drift')
             row['prelink_static'] = audit
+            if cold_stacks:
+                row['prelink_cold_start'] = stacks.linked(pre, audit['sha256'])
         # Both links must see exactly the same source and policy object set.
         names = native.link_inputs(obj, native.generated(obj))
         row['objects_sha256'] = jsonsha({rel: digest(obj / rel) for rel in names})
     report['phase'] = 'verify'
     check_patch_list(rd, env)
     providers.verify(uni, report)
-    policy_step(native, uni / '.cache/xnu-work', obj, report)
+    if cold_stacks:
+        stacks.verify(native, uni, report)
+    else:
+        policy_step(native, uni / '.cache/xnu-work', obj, report)
     require(all(r['objects_sha256'] == report['policy_restore']['object_manifest_sha256']
                 for r in report['links'].values()), 'policy objects changed between links')
 
 
-def compile_job(work, revision, report):
+def compile_job(work, revision, report, *, cold_stacks=False):
     checkout(revision)
     native = policy_module()
     host.validate_recipes()
@@ -141,6 +148,9 @@ def compile_job(work, revision, report):
     report['pins'] = providers.stage(rd)
     report['phase'] = 'prepare'
     changes, env = prepare(rd, refs, native, report)
+    if cold_stacks:
+        report['phase'] = 'cold entry'
+        stacks.prepare(native, refs['unixnu'], report)
     env['UNIXNU_LIBPTHREAD_COMMIT'] = report['pins']['libpthread']
     report['phase'] = 'cold bootstrap'
     bootstrap(rd, env, native, report)
@@ -148,13 +158,13 @@ def compile_job(work, revision, report):
     logs = rd / 'provider-logs'
     logs.mkdir()
     providers.build(refs['unixnu'], env, logs, report, changes)
-    links(work, rd, env, native, report)
+    links(work, rd, env, native, report, cold_stacks=cold_stacks)
     report['phase'] = 'archive'
     checkout(revision)
     return receipt.stage(work, work / 'success', report, revision)
 
 
-def run():
+def run(*, cold_stacks=False):
     require(sys.platform == 'darwin' and os.uname().machine == 'x86_64' and os.geteuid() != 0,
             'nonroot Intel Apple Runner required')
     require(os.environ['GITHUB_REPOSITORY'] == 'elyue-0/opd2511-build' and
@@ -169,7 +179,7 @@ def run():
                   pid1='HOLD', desktop='HOLD', code_signature_qualified=False)
     try:
         with diagnostics.private_output(work / 'orchestration.log'):
-            report = compile_job(work, revision, report)
+            report = compile_job(work, revision, report, cold_stacks=cold_stacks)
     except (Exception, SystemExit) as exc:
         report['failure'] = diagnostics.failure(work, report['phase'], exc)
         raise SystemExit(2) from None

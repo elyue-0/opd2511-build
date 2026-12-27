@@ -2,6 +2,9 @@
 
 python3 -B offline/root_contract [--chain chain/test-...] [--self-test]
 Exit 0 means consistent evidence. --require-ready returns 2 on a readiness hold.
+LP64 IOFindBSDRoot accepts up to UINT_MAX pages. The md backend uses 32-bit
+byte lengths, so a 4 KiB aligned disk must be at most 0xfffff000 bytes.
+This bound applies to the length only. It does not imply block write protection.
 No guest, disk image, extension contents or device access.
 """
 import argparse
@@ -141,8 +144,13 @@ def md_range(value, tree_end, top):
         return None
     require(len(value) == 16, "RAMDisk must be two LP64 words")
     pa, size = struct.unpack("<QQ", value)
-    # IOKitBSDInit.cpp:846-855 shifts by 12. Reject truncation and zero length.
+    # IOKitBSDInit.cpp:846-855 checks UINT_MAX pages, then shifts both
+    # fields by 12. Reject truncation, zero length and page-count overflow.
     require(pa % 4096 == size % 4096 == 0 and 0 < size <= (0xffffffff << 12), "RAMDisk units")
+    # bsd/dev/memdev.c:162,245,283,437,763. The expressions mdSize << 12
+    # in mdevrw, mdevstrategy, DKIOCGETBLOCKCOUNT and mdevgetrange shift a
+    # uint32_t before any wider assignment. A 4 GiB byte length wraps to 0.
+    require(size < (1 << 32), "RAMDisk exceeds md 32-bit byte length")
     require(tree_end <= pa and pa+size <= top, "RAMDisk outside post-ADT reservation")
     return dict(base=hex(pa), bytes=size, page_count=size >> 12)
 
@@ -214,6 +222,21 @@ def self_test():
         else:
             raise ValueError("accepted invalid range")
     require(md_range(struct.pack("<QQ", 4096, 4096), 4096, 8192)["page_count"] == 1, "range boundary")
+    # Fully contain each range so the reservation test cannot mask a size
+    # error. A PA above 4 GiB is valid independently of the byte-count limit.
+    pa = 0x100004000
+    size = 0xfffff000
+    require(md_range(struct.pack("<QQ", pa, size), pa, pa + size) ==
+            dict(base=hex(pa), bytes=size, page_count=0xfffff), "last representable aligned length")
+    for size in (1 << 32, (1 << 32) + 4096, 0xffffffff << 12, 1 << 44):
+        try:
+            md_range(struct.pack("<QQ", pa, size), pa, pa + size)
+        except ValueError as exc:
+            expected = "RAMDisk units" if size == (1 << 44) else "RAMDisk exceeds md 32-bit byte length"
+            require(str(exc) == expected, "RAMDisk rejected at the wrong layer")
+            rejected += 1
+        else:
+            raise ValueError("accepted unrepresentable RAMDisk length")
     return rejected
 
 

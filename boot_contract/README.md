@@ -54,3 +54,16 @@ The test compiles SecureDT, the actual `PE_parse_boot_argn` parser and the non-p
 | Boot CPU excluded or both limiting arguments present | XNU marks `cpu_config_correct` false |
 
 The source tree maps cluster and core to Aff2 and Aff1. The pinned XNU defaults use Aff1 and Aff0. Keep the explicit coordinates in any later multi-CPU handoff. This result does not test scheduler behavior, the PSCI conduit, actual secondary bring-up, or physical clock rates.
+
+## Static and runtime device tree differences
+
+```sh
+python3 -B -m unittest -v boot_contract.test_chosen
+python3 -B -m boot_contract.chosen
+```
+
+Use `--static` for the pinned local `26C5035r` source tree and `--chain-root` for relocated guest captures. The source check shares the digest in [source_method.py](../platform_lab/source_method.py). Its summary excludes the node name and structural `AAPL,phandle` property. In the decoded static component, `/chosen/asmb` has no remaining properties and `/chosen/manifest-properties` has fifty all-zero fields, twenty of 4 bytes, twenty of 8 bytes and ten of 64 bytes. These fields supply no evidence of runtime authorization. The checker exports counts only.
+
+Each of three sealed ArmVirt runs passes the boot argument, RAMDisk and volatile ADT checks. Recorded pointers in both register formats agree with the virtual address at `SecureDTInit` and `_InitIOKit`. Only the random seed differs between the 10,404-byte trees. All lack `/chosen/asmb`, have an empty `/chosen/manifest-properties`, and declare only the RAMDisk under `/chosen/memory-map`.
+
+The check compares five sequential kernel log snapshots per guest and verifies their exact overlap across ring wraps. Twelve distinct nonce slot read errors and an asmb setup failure are visible at AMFI interface registration. The VM message is visible at trust cache initialization. The empty external cache segment message appears by the fallback exec attempt. All three runs use the same recovery volume digest. The earlier guest kernel reports unregistered compression type 4 and errno 45. The next two runs share a different kernel digest and report AMFI rejecting launchd and then dyld. This comparison identifies shared earlier messages. It cannot establish their causal role in the later signature decisions. No metadata, policy or guest state is changed.

@@ -18,11 +18,11 @@ ALTERNATE = 0x1000
 CMS = 0x10000
 
 
-def split_signature(blob):
+def split_signature(blob, *, app=False):
     check(len(blob) >= 12, "short signature")
     magic, total, count = struct.unpack_from(">3I", blob)
     cursor = 12 + count * 8
-    check(magic == 0xFADE0CC0 and 3 <= count <= 6 and cursor < total <= len(blob),
+    check(magic == 0xFADE0CC0 and 3 <= count <= (7 if app else 6) and cursor < total <= len(blob),
           "invalid signature header")
     result = {}
     for idx in range(count):
@@ -38,10 +38,18 @@ def split_signature(blob):
 
 
 def code_directory(cd, payload, metadata, caches):
+    item = measure_directory(cd, payload, metadata, caches, page_shift=14)
+    check("RestoreTrustCache" in item["members"], "directory absent from original recovery cache")
+    return item
+
+
+def measure_directory(cd, payload, metadata, caches, *, page_shift):
+    """Check page and metadata bytes. The calling volume must enforce its own cache role."""
+    check(page_shift in (12, 14), "invalid page size")
     check(len(cd) >= 88, "short CodeDirectory")
     (magic, size, version, _, hashes, identifier, special, pages, limit, stride,
      kind, platform, shift) = struct.unpack_from(">9I4B", cd)
-    check((magic, size, limit, shift) == (0xFADE0C02, len(cd), len(payload), 14) and
+    check((magic, size, limit, shift) == (0xFADE0C02, len(cd), len(payload), page_shift) and
           (version, identifier) in ((0x20400, 88), (0x20500, 96)) and
           (kind, stride) in ((2, 32), (1, 20)) and platform in (0, 27) and
           struct.unpack_from(">I", cd, 44)[0] == 0, "unsupported CodeDirectory")
@@ -65,7 +73,6 @@ def code_directory(cd, payload, metadata, caches):
             missing.append(SLOTS[slot])
     cdhash = digest(cd).digest()[:20]
     matched = [name for name, entries in caches.items() if (cdhash, kind) in entries]
-    check("RestoreTrustCache" in matched, "directory absent from original recovery cache")
     return dict(hash_type=kind, code_pages=pages, missing_metadata=missing, members=matched)
 
 

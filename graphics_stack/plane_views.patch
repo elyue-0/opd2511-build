@@ -1,0 +1,66 @@
+--- a/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm
++++ b/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm
+@@ -14658,26 +14658,47 @@
+         if (!fullSurface && !sliceView) {
+             return nil;
+         }
++        // Depth and stencil share a slice stride. A plane view spans the gaps
++        // between its own layers but ends at the last requested plane.
++        auto planeRange = [&](uint64_t stride, uint64_t start, uint64_t bytes) {
++            if (!sliceRange.length || !bytes || !stride || (stride & 4095u) ||
++                start >= stride || bytes > stride - start ||
++                start + bytes > parentRes.size_bytes) return false;
++            const uint64_t last = (parentRes.size_bytes - start - bytes) / stride;
++            if (sliceRange.location > last ||
++                sliceRange.length - 1u > last - sliceRange.location) return false;
++            viewOffset = sliceRange.location * stride + start;
++            viewBytes = (sliceRange.length - 1u) * stride + bytes;
++            return true;
++        };
+         if (isX32Stencil8View || isD32PlaneView) {
+             const uint32_t sCnt = nm_v2_tex_hw_sample_count(self);
+-            NmA740Tiled63Layout d32L{}, s8L{};
+-            if (nm_a740_compute_tiled63_layout((uint32_t)viewW, (uint32_t)viewH, NM_FMT_DEPTH32_FLOAT, sCnt, 1u, &d32L) != NM_EMIT_OK ||
+-                nm_a740_compute_tiled63_layout((uint32_t)viewW, (uint32_t)viewH, NM_FMT_STENCIL8, sCnt, 1u, &s8L) != NM_EMIT_OK) {
++            uint64_t depthBytes = 0;
++            NmA740Tiled63Layout s8L{};
++            if (!hwStride || nm_a740_compute_d32s8_stencil_plane(
++                    (uint32_t)viewW, (uint32_t)viewH, hwStride, sCnt, &depthBytes, &s8L) != NM_EMIT_OK) {
+                 return nil;
+             }
+-            const uint64_t sliceStride = _layerSizeBytes ? (uint64_t)_layerSizeBytes : ((uint64_t)d32L.layer_size + (uint64_t)s8L.layer_size);
+-            if (isD32PlaneView) {
+-                viewOffset = (uint64_t)sliceRange.location * sliceStride;
+-                viewBytes = (uint64_t)d32L.layer_size;
+-                hwStride = d32L.pixel_pitch;
+-            } else {
+-                viewOffset = (uint64_t)sliceRange.location * sliceStride + (uint64_t)d32L.layer_size;
+-                viewBytes = (sliceRange.length == 1)
+-                    ? (uint64_t)s8L.layer_size
+-                    : ((uint64_t)sliceRange.length * sliceStride - (uint64_t)d32L.layer_size);
+-                hwStride = s8L.pixel_pitch;
+-            }
+-            if (viewOffset >= _res.size_bytes || viewBytes > _res.size_bytes - viewOffset) {
++            const uint64_t packed = depthBytes + s8L.layer_size;
++            const uint64_t stride = _layerSizeBytes ? _layerSizeBytes : packed;
++            if (packed > UINT32_MAX || stride < packed || (sliceRange.length > 1 && !_layerSizeBytes) ||
++                !planeRange(stride, isD32PlaneView ? 0 : depthBytes,
++                            isD32PlaneView ? depthBytes : s8L.layer_size)) {
++                return nil;
++            }
++            if (isX32Stencil8View) hwStride = s8L.pixel_pitch;
++        } else if (sliceView && !fullSurface && viewFmt == parentFmt &&
++                   parentRes.size_bytes / _layerSizeBytes < parentSlices &&
++                   (parentFmt == NM_FMT_DEPTH32_FLOAT || parentFmt == NM_FMT_STENCIL8)) {
++            // Nested views must not charge the other plane after the final slice.
++            NmA740Tiled63Layout plane{};
++            if (nm_a740_validate_tiled63_surface(
++                    parentRes.gpu_va, parentRes.size_bytes, 1u,
++                    (uint32_t)viewW, (uint32_t)viewH, hwStride, parentFmt,
++                    nm_v2_tex_hw_sample_count(self), 1u, &plane) != NM_EMIT_OK ||
++                parentRes.size_bytes / _layerSizeBytes != parentSlices - 1u ||
++                parentRes.size_bytes % _layerSizeBytes != plane.layer_size ||
++                !planeRange(_layerSizeBytes, 0, plane.layer_size)) {
+                 return nil;
+             }
+         } else if (sliceView && !fullSurface) {

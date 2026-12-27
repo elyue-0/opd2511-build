@@ -35,3 +35,20 @@ The pinned XNU source has no downstream ARM read of the two bus ratios. Its time
 Run `python3 -B -m board_timing.optional_tcg` on WSL. This compiles the patched PE, checked SecureDT source and both time conversions from machine_routines.c with Clang 22 for arm64e. LLD 22 emits an ARM64_ALL executable header. The probe checks the arm64e object subtype and the function's PACIBSP and RETAB instructions, then verifies the raw image readback before entering a test caller in a 32 MiB diskless virtual machine. It supplies a temporary stack guard. No shared kernel, firmware or physical MMIO is involved.
 
 The virtual CNTFRQ_EL0 is set to 19.2 MHz. The patch checks it against the ADT before any requested scale. A zero counter must panic before the read. A conflicting 24 MHz ADT must panic after the read even with a 24 MHz target. Four accepted cases must return through RETAB, preserve the stack, match all 208 bytes of clock fields and scale from the sanitized host, and pass 26 forward and reverse tick conversions each. The probe does not measure tick latency or infer physical PAC, interrupt or DVFS behavior.
+
+### Observe EL0 time calls and EL1 conversion
+
+Run `python3 -B -m board_timing.user_tcg` in WSL with the pinned local M1 tree. The test verifies both archived APFS-run ADTs (`test-mcuwef85` and `test-ukjspwvx`) against their result records. It loads only the ADT, a minimal test command line and its own freestanding Mach-O into each disposable 32 MiB guest. It uses no APFS disk or signed executable. The clock patch applies only to disposable sources.
+
+The test builds the ARM64 `mach_absolute_time` assembly and the `mach_continuous_time` C wrapper from the pinned libsyscall tree. It builds PE, the XNU boot argument parser, commpage stores, release clock reads and the absolute-time trap handler from the matching sources. A single virtual CPU starts in EL1h and enters EL0t through ERET. An isolated vector at VBAR + 0x400 preserves the general registers and supplies just the saved x0 field needed by the time handler. The two wrappers execute in sequence.
+
+| Requested timebase | Commpage user mode | Observed counter read | Traps after each call |
+| --- | --- | --- | --- |
+| Native 19.2 MHz | 1 | EL0, CNTVCT_EL0 | 0, 0 |
+| 24 MHz | 0 | EL1, CNTVCT_EL0 | 1, 2 |
+
+On this configuration the continuous-hardware-clock flag is zero. The continuous wrapper calls absolute time and adds the commpage's accumulated sleep ticks. Both scaled calls therefore use SVC 0x80 with w16 equal to -3. The driver single-steps the actual MRS and checks each returned x0 against `floor(counter * num / den) + offset`, adding sleep ticks only for the second call. It checks ESR, ELR, SPSR, the preserved registers and stack, trap totals, all 208 PE/scale bytes and the complete final text segment. No timebase user fixup routine is included. The command line omits `timebase-user` or explicitly sets it to zero.
+
+Eight cases cover both frequencies on the board projection, a second projection with nonzero synthetic offsets and an explicit zero flag, each archived ADT, and a copy of each archived ADT with unchanged rates widened to 64 bits. The last controls place timebase, bus and CPU clock values at byte offsets 9644, 9724 and 9804 with strict alignment checks enabled. The TCG counter samples vary between runs. The test image and exact arithmetic can be checked independently.
+
+The freestanding fixture uses a relocated commpage with the MMU off, test offsets, a custom exception frame and one CPU. It does not execute XNU thread dispatch, a signed libsystem, PID 1 or sleep transitions. A direct EL0 counter read would still see the original hardware frequency. The timebase conversion is established only for these source-level wrappers. Keep physical handoff on **HOLD**.

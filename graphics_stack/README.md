@@ -2,6 +2,8 @@
 
 The host test takes a synthetic texture through the Rust planner, the command batch wire format and the C++ A840 PM4 emitter. It also builds a compiler front-end fixture and compares the user-mode ABI to an arm64e C++ compile. It never opens a device, submits a GPU job or uses a physical framebuffer address. No generated object enters M1 or the board entry candidate.
 
+See the [offline NativeMetal and IR3 tests](IR3.md) for linked shader variants, two-dimensional compute coverage and the separate three-slice compiler profile.
+
 ## Reproduce in WSL
 
 Use Python 3.12 with Mako, fdtget, Clang and LLVM 22 including compiler-rt, and Rust 1.89 with its host standard library. The verifier runs rustc directly with Edition 2024. It needs no registry access. The existing isolated compiler and source directories can be reused.

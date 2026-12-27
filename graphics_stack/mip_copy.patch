@@ -1,0 +1,39 @@
+--- a/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm
++++ b/objc/NativeAdrenoMetalV2/NativeAdrenoMetalV2.mm
+@@ -26220,7 +26220,28 @@
+         const uint64_t sliceBytes = s->_layerSizeBytes ? (uint64_t)s->_layerSizeBytes : s->_res.size_bytes;
+         const uint64_t dSliceBytes = d->_layerSizeBytes ? (uint64_t)d->_layerSizeBytes : d->_res.size_bytes;
++        // A linear array slice contains all mip levels. The requested
++        // level-zero image ends after its own compressed block rows.
++        uint64_t copyBytes = sliceBytes;
++        if (s->_layout == NM_LAYOUT_LINEAR && sSamples == 1u &&
++            s->_desc.textureType != MTLTextureType3D && d->_desc.textureType != MTLTextureType3D &&
++            ((s->_hasMipLayout && s->_mipLayout.mip_levels > 1u) ||
++             (d->_hasMipLayout && d->_mipLayout.mip_levels > 1u)) &&
++            nm_v2_is_bc_format(sFmtFast)) {
++            const auto capacity = [](NMV2Texture *tex, uint64_t stride) -> uint64_t {
++                if (!tex->_hasMipLayout) return stride;
++                const NSUInteger level = tex->_baseMipLevel;
++                if (level >= tex->_mipLayout.mip_levels ||
++                    tex->_mipLayout.level_pitch[level] != tex->_bytesPerRow) return 0;
++                return tex->_mipLayout.level_size[level];
++            };
++            const uint32_t bh = nm_v2_block_height(sFmtFast);
++            const uint64_t rows = (bh && sourceSize.height) ? 1u + (sourceSize.height - 1u) / bh : 0u;
++            const uint64_t rowPitch = s->_bytesPerRow;
++            copyBytes = (rowPitch && rows <= capacity(s, sliceBytes) / rowPitch &&
++                         rows <= capacity(d, dSliceBytes) / rowPitch) ? rows * rowPitch : 0u;
++        }
+         const uint64_t sOff = (uint64_t)sourceSlice * sliceBytes;
+         const uint64_t dOff = (uint64_t)destinationSlice * dSliceBytes;
+-        if (sliceBytes == dSliceBytes && sliceBytes > 0 &&
++        if (sliceBytes == dSliceBytes && copyBytes > 0 && copyBytes <= sliceBytes &&
+             sOff <= s->_res.size_bytes && sliceBytes <= s->_res.size_bytes - sOff &&
+             dOff <= d->_res.size_bytes && sliceBytes <= d->_res.size_bytes - dOff) {
+@@ -26236,5 +26257,5 @@
+                 d->_res.token_id, d->_res.token_generation,
+                 d->_res.token_kind, d->_res.token_flags, dOff,
+-                sliceBytes);
++                copyBytes);
+             if (crc != NM_V2_OK) {
+                 NMV2_LOCK(_cmdBuf) {

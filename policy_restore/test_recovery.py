@@ -44,7 +44,7 @@ class Recovery(unittest.TestCase):
         self.assertEqual(index['loader_returns'],dict.fromkeys(
             ('_load_machfile','_parse_machfile','_load_code_signature'),4))
         self.assertEqual(index['pid1'],'HOLD')
-        published = r.ROOT/'policy_restore/receipts'/str(r.f.m.RUN)/'recovery.json'
+        published = r.ROOT/'policy_restore/observations'/f'{r.f.m.RUN}-recovery.json'
         self.assertTrue(r.same(index, r.f.m.p._json(published)))
         with self.assertRaises(ValueError):
             r.review(self.folder.parent/'test-vh31_rc_')

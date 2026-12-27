@@ -1,6 +1,6 @@
 # OPD2511 arm64e XNU bring-up
 
-The latest [M3 startup observation](platform_lab/STARTUP.md) captured a successful memory-map lookup and a missing TrustCache property before six KERN_NOT_FOUND results. No successful user-space transition has been observed.
+**2026-12-28 · [Strict recovery capture](policy_restore/MEASURED.md).** The new ArmVirt kernel mounted APFS and devfs. Three launchd trust queries missed, MAC returned EPERM and the loader returned LOAD_FAILURE. PID 1 stopped at EL1 before the observed path could reach dyld. M3 remains on hold.
 
 **2026-12-27 · [Fourth physical trial / 第四次真机实验](trial4/README.md).** A single D6681808 / B6681808 transport and an external recording support real XNU cold entry after bootstrap table checks. The diagnostic intentionally stops before MMU enable and arm_init. The original RGB calibration failed. Two retrospective readers agree on the packets. Android returned with matching selected hashes and GPT endpoints. No additional physical attempt is authorized.
 
@@ -18,14 +18,14 @@ The [stage 1 check](board/PRE_SAMPLE.md) tests observed CPU affinity and counter
 
 The OPD2511 arm64e XNU build workflow runs on changes to m1, peripherals or its own workflow. It verifies the Apple compiler and reuses a sealed base of B35 through B42 inputs. The corecrypto provider is built separately from pinned sources. Inspect the individual M1_RESULT rows, build exit status, undefined symbol set, required providers and Mach-O audit. Check the four separate Apple peripheral compilations independently.
 
-The standalone executable has its own threaded rebases. The collection input requires a separate prelink step before it can run past arm_init. See the [private fileset experiment](offline/README.md) and [QEMU replay instructions](adt/README.md). The [ArmVirt RAMDisk runs](platform_lab/README.md#apfs-and-bsd-init-in-armvirt) reach a mounted APFS recovery volume. The [trust lookup trace](trust_inputs/) records six misses before the two AMFI policy denials during PID 1 exec. No EL0 execution of recovery launchd has been observed.
+The standalone executable has its own threaded rebases. The collection input requires a separate prelink step before it can run past arm_init. See the [private fileset experiment](offline/README.md) and [QEMU replay instructions](adt/README.md). The [ArmVirt RAMDisk runs](platform_lab/README.md#apfs-and-bsd-init-in-armvirt) reach a mounted APFS recovery volume. The [historical lookup trace](trust_inputs/) records three misses per executable with two interleaved MAC denials. No EL0 execution of recovery launchd has been observed.
 
 The link artifact contains logs, the input fingerprint, a JSON result and encrypted binaries. Keep the recipient key outside this repository. Verify the artifact ZIP against its GitHub digest and set ARCHIVE, REVISION and SHA256 to the local archive, build commit and plaintext standalone SHA-256 in that job's log. From the build-ci root in the existing WSL workspace run
 
 ```sh
 (cd m1 && python3 -B -m unittest)
-mkdir -p ../m1-work/kernel
-KERNEL=../m1-work/kernel/mach.opd2511.standalone
+PRIVATE_RUN=$(mktemp -d ../m1-work/import-XXXXXXXX)
+KERNEL="$PRIVATE_RUN/mach.opd2511.standalone"
 python3 -B m1/import_kernel.py "$ARCHIVE" ../m1-work/private/recipient.key "$KERNEL" \
   --mode standalone --revision "$REVISION" --expected "$SHA256"
 python3 -B entry/entry.py --kernel "$KERNEL" --sha256 "$SHA256" --arm-init

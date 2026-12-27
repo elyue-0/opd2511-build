@@ -74,3 +74,18 @@ Explicitly selecting the fixture makes its absence an error. Without the archive
 Keep the three original ZIPs, artifacts.json, intake.json and result.json byte-for-byte outside Git. The CLI emits a compact preservation note with artifact IDs, sizes, hashes, timestamps, path counts and scope. The original result contains eleven absolute Xcode tool and SDK paths. The note contains no paths or download URLs. The path inventory is specific to these pinned bytes and provides no general log-sanitization guarantee.
 
 All three metadata rows contain the fields required by intake. The saved listing has no total_count. Its workflow_run records omit the attempt and conclusion. Attempt 1 is recorded in all three artifact names. Keep separately captured run and job metadata when available, including revision, attempt, conclusion and execution times. Preserve the original listing unchanged. At capture, the earliest recorded artifact expiration was 2027-01-03 16:49:44 UTC. Expiration concerns remote availability. This replay uses only local files and establishes no runtime result.
+
+## Offline job and source correlation
+
+The provenance command additionally requires the saved job.json, both public receipt files, PyYAML and a local Git object store containing the original b81cb0c commit. Run in the integrated tree. The command ignores the checked-out workflow version and reads the pinned historical Git objects with network and replacement objects disabled.
+
+~~~sh
+python3 -B -m build_replay.intake.provenance
+python3 -B -m unittest -v build_replay.intake.test_provenance
+~~~
+
+The CLI accepts --evidence, --receipts and --repository. For the test suite, the two fixture environment variables above and OPD_ENFORCED_52137415235_REPOSITORY select the same inputs. With no overrides a missing local fixture is reported as a skip by discovery. The CLI always requires the complete saved set.
+
+The check binds the commit and workflow bytes, job identity, all seven step outcomes, workflow upload names and member layouts, recorded compiler summary, both upload lines per artifact, the original intake and all outer and inner package checks. It compares UTC upload times to the second with the saved artifact records. For this capture, subtracting the declared seven days from each expiration lands between the previous stage and the corresponding artifact creation at whole-second resolution. Six DOS member dates match the summary's two-second wall-clock bucket in both local headers and central directories. ZIP timestamps have no timezone and serve only as a consistency check.
+
+A successful result means the saved observations agree. The saved job is a reduced record with a verified_commit field and selected log lines. Its first and last timestamps bound only the excerpt. Its run_number is distinct from the run_attempt expression used by the three artifact names. Independent run attempt, full execution times and server-side workflow path are absent. The Git commit time is a recorded timestamp, with no external time attestation. No live service, standalone binary, signing material, extra job log or device is accessed.

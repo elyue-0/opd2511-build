@@ -245,3 +245,34 @@ came from different runs. The linked code uses a row stride of 13,568
 bytes, begins at 0xfd6e99c0 and reaches a last word at 0xfd82463c. The
 9,216 distinct addresses span portions of 108 pages. This static calculation
 produces no image and establishes no current access, CPU state or scanout.
+
+## Vectors and both stacks during the ordinary transition
+
+[transition.py](transition.py) follows the normal cold path through the MMU switch, stopping **before the first arm_init instruction**. Only the archived ordinary 52076903323 and strict 52137415235 standalone files are accepted. Neither is a continuation of either terminal entry logger. The tests use synthetic memory-only boot arguments with no ADT. A direct QEMU 8.2.2 TCG guest has one virtual CPU, no EFI, no disks, no NIC and no framebuffer. No kernel code or cold path instruction was edited. Both kernels retain their original OSLAR write and are restricted here to the virtual experiment.
+
+| Per-build input | Physical image base | Initial table root | Entry PC |
+| --- | --- | --- | --- |
+| High, 34 GiB virtual RAM | 0x886004000 | 0x8861b7000 | 0x88654d490 |
+| Carry, 36 GiB virtual RAM | 0x8ffe04000 | 0x8fffb7000 | 0x90034d490 |
+
+All four runs stopped at 16 points. The interrupt and exception stack tops are respectively 0xfffffff007ee8000 and 0xfffffff007ef0000 for the ordinary build, 0xfffffff007ee4000 and 0xfffffff007eec000 for the strict build. Each stack is 16 KiB. On the strict carry case the physical low vector is 0x90034e000. All 16 low vector slots start with a branch to themselves. The processor is already using high stack addresses when it begins the table setup.
+
+After the ISB at the end of the common initialization sequence, the strict carry case stops at 0x90034f408. VBAR is already 0xfffffff007548000 and SCTLR is still 0xc50838. The same values are present immediately before the write at 0x90034f418. The next stop sees 0xfc54793d. Only after the following ISB do we compare both aliases using debugger reads. The physical-valued PC continues under the identity mapping to RET. Its high destination is 0xfffffff007c2a08c for the strict build and 0xfffffff007c2bc04 for the ordinary build.
+
+The checker validates all 34 generated table pages against an independent layout, walks the relevant block mappings and compares both aliases of the two 2 KiB vector ranges, both entire stacks, startup arguments, switch instructions and first 16 bytes of arm_init. All agree after the ISB and again at C entry. The initial roots also remain byte-identical. These debugger reads do not prove a successful stack write, an exception return, a physical MMU transition or execution of a C instruction.
+
+**Physical handoff remains on HOLD.** High vector and stack addresses lie outside the guest RAM range before translation. Normal execution can pass through that interval without exercising an exception. The recordings contain no deliberately induced exception and establish no recoverability there. The register allowlist excludes key material. This experiment has no EFI packaging or device command.
+
+To replay the archived run without launching a guest, supply the directory containing the four case folders and budget.json. The local test defaults to the original WSL capture. The selected standalone kernels must be available at their original pinned locations.
+
+~~~sh
+python3 -B -m bootstrap_trace.transition "$OPD_TRANSITION"
+python3 -B -Werror -m unittest -v bootstrap_trace.test_transition
+~~~
+
+The stable sorted JSON with final LF has SHA-256 199529fd12e43dc019d24a4dabb090eb43c3fc38ae86623aa8d72d22ca096ffa. The original cgroup peak was 300,523,520 bytes, without swap, memory limit or OOM events. Only a new measurement needs the command below. Use a fresh destination. Existing directories are rejected.
+
+~~~sh
+systemd-run --user --pipe --wait --quiet -p MemoryMax=512M -p MemorySwapMax=0 \
+  --working-directory="$PWD" -- python3 -B -m bootstrap_trace.transition "$NEW_FOLDER" --capture
+~~~

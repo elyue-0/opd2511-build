@@ -36,7 +36,7 @@
 +
  void
  pe_identify_machine(boot_args * bootArgs)
-@@ -82,56 +108,36 @@
+@@ -82,56 +108,39 @@
  	void const     *value;
  	unsigned int    size;
 -	int             err;
@@ -98,6 +98,9 @@
 +		if (counter > UINT32_MAX) {
 +			panic("OPD2511 invalid counter width");
 +		}
++		if (counter != __builtin_arm_rsr64("CNTFRQ_EL0")) {
++			panic("OPD2511 counter disagrees with CNTFRQ_EL0");
++		}
 +		gPEClockFrequencyInfo.timebase_frequency_hz = counter;
  		native_virtual_timebase();
  		gPEClockFrequencyInfo.dec_clock_rate_hz = gPEClockFrequencyInfo.timebase_frequency_hz;
@@ -113,7 +116,7 @@
 +		gPEClockFrequencyInfo.bus_frequency_hz = opd_clock(cpu, "bus-frequency", false);
  		gPEClockFrequencyInfo.bus_frequency_min_hz = gPEClockFrequencyInfo.bus_frequency_hz;
  		gPEClockFrequencyInfo.bus_frequency_max_hz = gPEClockFrequencyInfo.bus_frequency_hz;
-@@ -144,41 +150,17 @@
+@@ -144,41 +153,17 @@
 
  		/* Find the memory frequency next. */
 -		if (SecureDTGetProperty(cpu, "memory-frequency", &value, &size) == kSuccess) {
@@ -159,7 +162,7 @@
 +		gPEClockFrequencyInfo.cpu_frequency_hz = opd_clock(cpu, "clock-frequency", false);
  		gPEClockFrequencyInfo.cpu_frequency_min_hz = gPEClockFrequencyInfo.cpu_frequency_hz;
  		gPEClockFrequencyInfo.cpu_frequency_max_hz = gPEClockFrequencyInfo.cpu_frequency_hz;
-@@ -191,15 +173,30 @@
+@@ -191,15 +176,30 @@
  	}
 
 -	/* Set the num / den pairs form the hz values. */
@@ -200,14 +203,14 @@
 +	}
  }
 
-@@ -208,5 +205,5 @@
+@@ -208,5 +208,5 @@
  {
  	DTEntry         entryP;
 -	uintptr_t const *ranges_prop;
 +	uint8_t const   *ranges_prop;
  	uint32_t        prop_size;
  	char const      *tmpStr;
-@@ -214,10 +211,13 @@
+@@ -214,10 +214,13 @@
  	if (SecureDTFindEntry("name", "arm-io", &entryP) == kSuccess) {
  		if (gPESoCDeviceType == 0) {
 -			SecureDTGetProperty(entryP, "device_type", (void const **)&tmpStr, &prop_size);

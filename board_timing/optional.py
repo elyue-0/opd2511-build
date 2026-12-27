@@ -88,8 +88,8 @@ def laboratory():
         yield dt, work, original
 
 
-def observe(work, blob, target, *, reject=None):
-    p = subprocess.run([work / "patched", str(target)], input=blob, capture_output=True, timeout=5)
+def observe(work, blob, target, *, reject=None, counter_hz=19_200_000):
+    p = subprocess.run([work / "patched", str(target), str(counter_hz)], input=blob, capture_output=True, timeout=5)
     if reject:
         need(p.returncode == 3 and not p.stdout and p.stderr == (reject + "\n").encode(),
              f"unexpected refusal: {p.returncode}, {p.stderr!r}")

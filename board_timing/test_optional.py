@@ -60,6 +60,12 @@ class OptionalClockTest(TestCase):
         tree[CPU]["bus-frequency"] = pack("<I", 12_000_000)
         self.assertEqual(opt.observe(self.work, self.packed(tree), 0)[7:9], (19_200_000, 12_000_000))
 
+    def test_timebase_must_match_before_scaling(self):
+        for frequency in (0, 24_000_000, 62_500_000):
+            with self.subTest(cntfrq=frequency):
+                opt.observe(self.work, self.projection, 24_000_000, counter_hz=frequency,
+                            reject="OPD2511 counter disagrees with CNTFRQ_EL0")
+
     def test_refusals(self):
         for node, field, change, reason in (
                 (CPU, "state", b"run", "missing running CPU"),

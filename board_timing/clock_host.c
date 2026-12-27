@@ -1,9 +1,19 @@
 // Isolated test caller for the checked SecureDT implementation and PE source.
-// Only boot-argument input comes from the existing host adapter.
+// The host supplies a saved or intentionally inconsistent CNTFRQ value.
+#include <stdint.h>
+#include <string.h>
+#include <assert.h>
+static uint64_t archived_hz;
+static uint64_t host_register(const char *name) {
+    assert(!strcmp(name, "CNTFRQ_EL0"));
+    return archived_hz;
+}
+#define __builtin_arm_rsr64(name) host_register(name)
 #include "pe_host.inc"
 
 int main(int argc, char **argv) {
-    if (argc != 2 || sizeof(unsigned long) != 8) return 2;
+    if (argc != 3 || sizeof(unsigned long) != 8) return 2;
+    archived_hz = strtoull(argv[2], NULL, 10);
     timebase_argument = strtoul(argv[1], NULL, 10);
     unsigned char tree[65536] __attribute__((aligned(8)));
     size_t n = fread(tree, 1, sizeof(tree), stdin);

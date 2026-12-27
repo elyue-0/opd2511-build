@@ -1,5 +1,6 @@
 """Table capacity by both L1 spans, plus the archived ordinary VM's actual mappings."""
 import json
+import re
 import struct
 
 from board_entry_memory.check import KERNEL_SHA, need, sealed
@@ -109,8 +110,6 @@ def project(symbols, recorded):
 
 
 def archive(folder, abi, symbols, tcr_pc, *, fileset=False):
-    from entry_board.replay import registers
-
     receipt_hash = PID_RECEIPT if fileset else RECEIPT
     receipt = json.loads(sealed(folder/"result.json", receipt_hash))
     need(receipt["kernel_sha256"] == (COMPRESSED[0] if fileset else KERNEL_SHA) and
@@ -122,9 +121,15 @@ def archive(folder, abi, symbols, tcr_pc, *, fileset=False):
         return sealed(folder/name, receipt["files"][name])
 
     def sample(name, pc):
-        read(name+".txt")
-        read(name+".json")
-        return registers(folder, name, pc)
+        # Parse the exact bytes just authenticated, without importing a board runner.
+        text = read(name+".txt").decode()
+        values = {k: int(v, 16) for k, v in json.loads(read(name+".json")).items()}
+        for key in ("pc", "sp", "cpsr", "x0", "x1", "x20", "x21", "x22", "x23", "x24", "x25", "x26", "x30"):
+            label = f"X{int(key[1:]):02}" if key.startswith("x") else ("PSTATE" if key == "cpsr" else key.upper())
+            raw, = re.findall(r"\b"+label+r"=([0-9a-fA-F]+)", text)
+            need(int(raw, 16) == values[key], "inconsistent monitor sample "+name)
+        need(values["pc"] == pc, "wrong stop "+name)
+        return values
 
     extra = {}
     if fileset:

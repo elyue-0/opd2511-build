@@ -110,3 +110,8 @@ The last full ABI snapshot used is `_bsd_init`. The fallback and panic
 registers later show a different TTBR0 and the same TTBR1 at EL1.
 Neither record establishes PID 1 execution. The independent signature
 and trust-chain problem remains open.
+
+The [ordinary ArmVirt display comparison](RAMFB.md) follows the same
+kernel from physical entry through the first observed guest store to
+a marked set of pixels. It includes the pre-arm_init observation points,
+three independent captures and host-only replay instructions.

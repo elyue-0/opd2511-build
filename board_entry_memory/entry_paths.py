@@ -49,7 +49,7 @@ def disassemble(data):
     off, = (a for a in range(sec,sec+n*40,40) if data[a:a+8]==b".text\0\0\0")
     vs,va,size,raw = struct.unpack_from("<4I",data,off+8)
     need(va==entry and vs<=size and not vs%4,"linked entry or code length")
-    asm = subprocess.check_output(["llvm-objdump-22","-d","--no-show-raw-insn","-"],input=data).decode()
+    asm = subprocess.check_output(["llvm-objdump-22","-d","--disassemble-zeroes","--no-show-raw-insn","-"],input=data).decode()
     ins = {int(pc,16):" ".join(op.split()).split(" //")[0]
            for pc,op in re.findall(r"^ +([a-f0-9]+):\s+(.+)$",asm,re.M)}
     need(list(ins)==list(range(va,va+vs,4)), "instruction coverage")
@@ -107,13 +107,14 @@ def walk(ins, start, stops, *, permit_return=False, map_site=None, block=()):
     return {pc for pc,_ in seen}
 
 
-def worker(ins):
+def worker(ins, *, pages=48):
+    need(type(pages) is int and pages in (48, 80), "unsupported stack geometry")
     thunk = one((p for p in ins if [ins.get(p+j*4) for j in range(len(STACK))]==STACK),"stack thunk")
     site = one((p for p,q in edges(ins) if q==thunk and ins[p].startswith("bl ")),"stack switch")
     a = re.fullmatch(r"adrp x2, (0x[0-9a-f]+)(?: <.+>)?",ins[site-16])
     b = re.fullmatch(r"add x2, x2, #(0x[0-9a-f]+)",ins[site-12])
     need(a and b and ins[site-8].startswith("mov x0, x") and
-         re.fullmatch(r"add x1, x\d+, #0x30, lsl #12",ins[site-4]),"stack callback or range")
+         re.fullmatch(rf"add x1, x\d+, #{pages:#x}, lsl #12",ins[site-4]),"stack callback or range")
     w = int(a[1],16)+int(b[1],16)
     need(w in ins, "worker outside .text")
     return thunk+12,w

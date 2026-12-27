@@ -261,6 +261,15 @@ jobs:
             ${{ runner.temp }}/board-checks/result.json
           if-no-files-found: warn
           retention-days: 7
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        if: always() && steps.inputs.outputs.link == 'true'
+        with:
+          name: opd2511-prelink-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/prelink-input/collection.noctf.der
+            ${{ runner.temp }}/m1-evidence/result.json
+          if-no-files-found: warn
+          retention-days: 7
       - name: Require four successful board compilations after preserving all results
         if: always() && steps.peripherals.outcome == 'failure'
         run: |

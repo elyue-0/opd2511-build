@@ -60,6 +60,13 @@ def derive(uni, board, source):
         for s in files:
             changed[s] = b35.sha(source / s)
         print("M1_REVERSE", index, name, files, flush=True)
+    # #173 also carried a stack ABI constant. Derive it from the real
+    # allocator without restoring any storage, checkpoint or reset path.
+    stack = "osfmk/kern/stack.c"
+    b35.need(b35.sha(source / stack) == "c1bfddf91ec4fcdc982f0edee755aaf1f384f7faa4b09f064131d124b439befe",
+             "stack allocator drift")
+    apply(source, HERE / "stack-layout.patch")
+    changed[stack] = b35.sha(source / stack)
     return changed
 
 

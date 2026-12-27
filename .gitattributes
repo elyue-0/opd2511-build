@@ -1,0 +1,2 @@
+# Diff context adds one space before tab-indented source lines.
+*.patch text eol=lf whitespace=-space-before-tab

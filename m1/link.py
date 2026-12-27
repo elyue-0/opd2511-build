@@ -63,6 +63,12 @@ def attempt(uni, obj, env, evidence, mode, row):
         if p.is_file():
             row[p.name] = {"bytes": p.stat().st_size, "sha256": b35.sha(p)}
     intermediate = kernel.with_suffix(".unstripped.noctf")
+    if kernel.is_file() and mode == "collection" and intermediate.is_file():
+        # Preserve the exact pre-CTF input required by the pinned OS profile.
+        # Keep this encrypted separately from the two ordinary link outputs.
+        target = evidence.parent / "prelink-input"
+        target.mkdir()
+        row["prelink_encrypted_sha256"] = package(intermediate, target / "collection.noctf.der")
     if not kernel.is_file() and intermediate.is_file():
         row["intermediate_sha256"] = package(intermediate, evidence / (mode + "-diagnostic.der"))
     if kernel.is_file():
@@ -79,7 +85,7 @@ def attempt(uni, obj, env, evidence, mode, row):
         leaks = sorted(n for n in defined if n.startswith(forbidden))
         b35.need(not leaks, "excluded features linked: " + repr(leaks[:25]))
         require = {"__start", "_arm_init", "_arm64_platform_sleep_hook", "_corecrypto_kext_start",
-                   "_armcpu_smp_step", "_source_corecrypto14_bootstrap"}
+                   "_armcpu_smp_step", "_source_corecrypto14_bootstrap", "_unixnu_kernel_stack_shift"}
         row["required_missing"] = sorted(require - defined)
         print("M1_LINKED", json.dumps(row, sort_keys=True), flush=True)
         row["static"] = audit_kernel(kernel, require_standalone=mode == "standalone")

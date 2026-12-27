@@ -9,6 +9,7 @@ extern "C" {
 
 enum { OPD_REPORT3_SIZE = 62, OPD_REPORT3_MAX = 32767 };
 enum opd2511_report_status {
+    OPD_REPORT_BUSY = -2,  /* Delivery stream only. Preserve this input. */
     OPD_REPORT_INVALID = -1,
     OPD_REPORT_IDLE = 0,
     OPD_REPORT_READY = 1

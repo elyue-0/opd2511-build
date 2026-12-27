@@ -42,19 +42,43 @@ def freestanding(tmp):
     compiler = ROOT.parent/"b31-llvm-work/install/bin/clang"
     flags = ["--target=arm64e-apple-ios27.0","-std=c11","-mkernel","-nostdlibinc",
              "-ffreestanding","-mgeneral-regs-only","-fno-builtin","-Oz",*WARN]
-    for name,symbol in (("report","_opd2511_report3"),("packet","_opd2511_inspect_packet")):
-        for cc,tag in (("clang-22","clang22"),(compiler,"b31")):
+    api = {
+        "report": ({"report3"}, set()),
+        "packet": ({"inspect_packet"}, set()),
+        "touch": ({"calibrate", "observe_rotation", "map_contacts", "targets"}, set()),
+        "delivery": ({"stage", "resolve", "retry"}, {"map_contacts", "report3"}),
+    }
+
+    def symbols(obj, *opts):
+        return set(subprocess.check_output(["llvm-nm-22", *opts, obj], text=True).splitlines())
+
+    def names(parts):
+        return {"_opd2511_" + name for name in parts}
+
+    for cc, tag in (("clang-22", "clang22"), (compiler, "b31")):
+        objects, exports = [], set()
+        for name, (defined, imports) in api.items():
             obj = tmp/(name+"_arm64e_"+tag+".o")
-            subprocess.run([cc,*flags,"-I",tmp,"-c",HERE/(name+".c"),"-o",obj],check=True)
-            nm = lambda *opts: subprocess.check_output(["llvm-nm-22",*opts,obj],text=True).splitlines()
-            need(nm("-gj") == [symbol] and not nm("-u"),"freestanding "+name+" symbols")
-            need(obj.read_bytes()[:12] == bytes.fromhex("cffaedfe0c00000102000080"),"arm64e object")
+            source = (PANEL if name == "touch" else HERE)/(name+".c")
+            subprocess.run([cc, *flags, "-I", tmp, "-c", source, "-o", obj], check=True)
+            need(symbols(obj, "-gjU") == names(defined) and symbols(obj, "-uj") == names(imports),
+                 "freestanding "+name+" symbols")
+            need(obj.read_bytes()[:12] == bytes.fromhex("cffaedfe0c00000102000080"), "arm64e object")
+            objects.append(obj)
+            exports.update(names(defined))
+        # LLD emits ARM64_ALL even for these arm64e objects. Check closure only.
+        linked = tmp/("contact_"+tag+".dylib")
+        subprocess.run(["ld64.lld-22", "-dylib", "-arch", "arm64e", "-platform_version", "ios",
+                        "27.0", "27.0", "-o", linked, *objects], check=True)
+        need(symbols(linked, "-gjU") == exports and not symbols(linked, "-uj"), "contact link symbols")
+        need(linked.read_bytes()[:16] == bytes.fromhex("cffaedfe0c0000010000000006000000"),
+             "ARM64_ALL link fixture")
 
 
 def compile_host(tmp):
     env = dict(os.environ,TMPDIR=str(tmp))
     objects = []
-    for src in (tmp/"reader.c",PANEL/"touch.c",HERE/"report.c",HERE/"packet.c"):
+    for src in (tmp/"reader.c",PANEL/"touch.c",HERE/"report.c",HERE/"packet.c",HERE/"delivery.c"):
         obj = tmp/(src.stem+".o")
         subprocess.run(["clang-22","-std=c11",*HOST,"-I",tmp,"-c",src,"-o",obj],env=env,check=True)
         objects.append(obj)

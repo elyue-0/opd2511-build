@@ -1,4 +1,4 @@
-"""File-only Android host envelope for the frozen D9F319BC diagnostic.
+"""File-only Android host envelope for the two pinned board diagnostics.
 
 No device discovery, submission, authorization, key material or third-party
 tools. Every successful result retains the physical handoff hold.
@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import struct
+from typing import NamedTuple
 
 from board_entry_memory.pe_audit import need, parse, sha
 from entry_board.labels import _image as check_labels
@@ -26,6 +27,33 @@ IMAGE_BYTES = PAGE + PE_BYTES + (-PE_BYTES % PAGE)
 IMAGE, MANIFEST = "boot.img", "manifest.json"
 
 
+class _Profile(NamedTuple):
+    board_sha: str
+    image_sha: str
+    panel: int
+    log: int
+    pe_bytes: int
+    mach_offset: int
+
+    @property
+    def image_bytes(self):
+        return PAGE + self.pe_bytes + (-self.pe_bytes % PAGE)
+
+
+FROZEN = "frozen"
+GUARDED = "guarded-v1"
+PROFILES = (FROZEN, GUARDED)
+
+
+def _profile(name):
+    need(type(name) is str and name in PROFILES, "unknown transport profile")
+    if name == FROZEN:
+        return _Profile(BOARD_SHA, IMAGE_SHA, PANEL, LOG, PE_BYTES, MACH_OFFSET)
+    return _Profile("ee079b5e8fc18eda8e33122682ad1774ac8f41c2e7863678dfe0fef38bc68192",
+                    "0df485e8f873ad8500c4a1c994cfe3d11ddba88f7cd745d2e769ad4879fda382",
+                    0xD6681808, 0xB6681808, 26_265_088, 21_504)
+
+
 def _read(path, size):
     need(not path.is_symlink() and path.is_file(), "expected regular file " + path.name)
     need(path.stat().st_size == size, "wrong length " + path.name)
@@ -35,23 +63,24 @@ def _read(path, size):
     return data
 
 
-def _header():
+def _header(profile=FROZEN):
     # AOSP fastboot initializes a packed boot_img_hdr_v2 even when
     # header_version is zero. Its inactive dtb_addr survives the copy.
     h = bytearray(PAGE)
-    struct.pack_into("<8s10I", h, 0, b"ANDROID!", PE_BYTES, 0x10008000,
+    struct.pack_into("<8s10I", h, 0, b"ANDROID!", _profile(profile).pe_bytes, 0x10008000,
                      0, 0x11000000, 0, 0x10f00000, 0x10000100, PAGE, 0, 0)
     struct.pack_into("<Q", h, 1652, 0x01100000)
     return bytes(h)
 
 
-def inspect(image):
+def inspect(image, *, profile=FROZEN):
     """Re-read every field, unknown byte, and the pinned embedded binaries."""
-    need(len(image) == IMAGE_BYTES, "transport length")
+    spec = _profile(profile)
+    need(len(image) == spec.image_bytes, "transport length")
     need(image[:8] == b"ANDROID!", "boot image magic")
     n, kernel, rd, raddr, second, saddr, tags, page, version, os_version = (
         struct.unpack_from("<10I", image, 8))
-    need((n, page, version) == (PE_BYTES, PAGE, 0), "kernel length or header profile")
+    need((n, page, version) == (spec.pe_bytes, PAGE, 0), "kernel length or header profile")
     need(not (rd or second or os_version), "unexpected auxiliary image or OS version")
     need((kernel, raddr, saddr, tags) == (0x10008000, 0x11000000, 0x10f00000, 0x10000100),
          "host address fields")
@@ -60,56 +89,61 @@ def inspect(image):
     end = page+n
     need(not any(image[end:]) and len(image) == end+(-n % page), "trailing padding")
     pe = image[page:end]
-    need(sha(pe) == BOARD_SHA, "frozen board PE SHA-256")
+    need(sha(pe) == spec.board_sha, "pinned board PE SHA-256")
     entry, loaded, ro = parse(pe)
     need((entry, loaded) == (4096, LOADED_BYTES), "PE entry or loaded span")
-    binding = check_labels(pe, PANEL, LOG)
-    mach = memoryview(pe)[MACH_OFFSET:MACH_OFFSET+MACH_BYTES]
-    need(ro.address(MACH_OFFSET, MACH_BYTES) == 24576 and sha(mach) == KERNEL_SHA,
+    binding = check_labels(pe, spec.panel, spec.log)
+    mach = memoryview(pe)[spec.mach_offset:spec.mach_offset+MACH_BYTES]
+    need(ro.address(spec.mach_offset, MACH_BYTES) == 24576 and sha(mach) == KERNEL_SHA,
          "embedded diagnostic Mach-O")
-    need(sha(image) == IMAGE_SHA, "transport SHA-256")
-    return {
-        "status": "FROZEN_ENVELOPE_VERIFIED_OFFLINE",
+    need(sha(image) == spec.image_sha, "transport SHA-256")
+    result = {
+        "status": "FROZEN_ENVELOPE_VERIFIED_OFFLINE" if profile == FROZEN else
+                  "GUARDED_ENVELOPE_VERIFIED_OFFLINE",
         "physical_handoff": "HOLD",
         "scope": "Host bytes only. No USB, firmware capacity, placement or execution claim.",
         "transport": {
-            "file": IMAGE, "bytes": len(image), "sha256": IMAGE_SHA,
+            "file": IMAGE, "bytes": len(image), "sha256": spec.image_sha,
             "download": f"download:{len(image):08x}", "header_version": version,
             "page_bytes": page, "padding_bytes": len(image)-end,
             "ramdisk_bytes": rd, "second_bytes": second,
         },
         "board": {
-            "image_offset": page, "bytes": n, "sha256": BOARD_SHA,
+            "image_offset": page, "bytes": n, "sha256": spec.board_sha,
             "loaded_bytes": loaded, "entry_rva": entry,
             "panel_id": hex(binding["panel_id"]), "log_id": hex(binding["log_id"]),
         },
         "kernel": {
-            "image_offset": page+MACH_OFFSET, "bytes": MACH_BYTES, "sha256": KERNEL_SHA,
+            "image_offset": page+spec.mach_offset, "bytes": MACH_BYTES, "sha256": KERNEL_SHA,
         },
     }
+    if profile == GUARDED:
+        result["handoff_profile"] = GUARDED
+    return result
 
 
 def _canonical(obj):
     return (json.dumps(obj, sort_keys=True, indent=2)+"\n").encode("ascii")
 
 
-def verify(directory):
+def verify(directory, *, profile=FROZEN):
     """Check an exact two-file envelope without trusting a claimed manifest."""
     d = Path(directory)
     need(d.is_dir() and not d.is_symlink(), "invalid envelope directory")
     need({p.name for p in d.iterdir()} == {IMAGE, MANIFEST}, "envelope inventory")
-    result = inspect(_read(d/IMAGE, IMAGE_BYTES))
+    result = inspect(_read(d/IMAGE, _profile(profile).image_bytes), profile=profile)
     canonical = _canonical(result)
     need(_read(d/MANIFEST, len(canonical)) == canonical, "noncanonical manifest")
     return result
 
 
-def build(pe_path, directory):
+def build(pe_path, directory, *, profile=FROZEN):
     """Build in a new private directory and verify both files from disk."""
-    pe = _read(Path(pe_path), PE_BYTES)
-    need(sha(pe) == BOARD_SHA, "frozen board PE SHA-256")
-    image = _header()+pe+bytes(-len(pe) % PAGE)
-    result = inspect(image)
+    spec = _profile(profile)
+    pe = _read(Path(pe_path), spec.pe_bytes)
+    need(sha(pe) == spec.board_sha, "pinned board PE SHA-256")
+    image = _header(profile)+pe+bytes(-len(pe) % PAGE)
+    result = inspect(image, profile=profile)
     d = Path(directory)
     d.mkdir(mode=0o700, exist_ok=False)
     for name, data in ((IMAGE, image), (MANIFEST, _canonical(result))):
@@ -117,10 +151,10 @@ def build(pe_path, directory):
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-    return verify(d)
+    return verify(d, profile=profile)
 
 
-def capacity(text):
+def capacity(text, *, profile=FROZEN):
     """Compare one saved host getvar transcript to the full transfer size.
 
     This is arithmetic only. A string supplied here has no proof of origin,
@@ -135,6 +169,7 @@ def capacity(text):
     need(match, "ambiguous or missing max-download-size")
     limit = int(match[1], 0)
     need(0 < limit < (1 << 64), "invalid max-download-size")
+    needed = _profile(profile).image_bytes
     return dict(physical_handoff="HOLD", scope="Unattested size comparison only",
-                reported_bytes=limit, needed_bytes=IMAGE_BYTES,
-                difference_bytes=limit-IMAGE_BYTES, size_fits=limit >= IMAGE_BYTES)
+                reported_bytes=limit, needed_bytes=needed,
+                difference_bytes=limit-needed, size_fits=limit >= needed)

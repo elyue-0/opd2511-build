@@ -5,7 +5,7 @@ import struct
 import tempfile
 import unittest
 
-from . import (BOARD_SHA, IMAGE_BYTES, IMAGE_SHA, KERNEL_SHA, LOADED_BYTES,
+from . import (BOARD_SHA, GUARDED, IMAGE_BYTES, IMAGE_SHA, KERNEL_SHA, LOADED_BYTES,
                MACH_BYTES, MACH_OFFSET, PAGE, PE_BYTES, _header, build,
                capacity, inspect, sha, verify)
 
@@ -14,6 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 REVIEWED = ROOT / ("m1-work/entry-integration/run-v8lmcOmz/workspace/Build/"
                    "Opd2511B28/DEBUG_CLANGPDB/AARCH64/BoardEntryLogger.efi")
 PE = Path(os.environ.get("OPD2511_TRANSPORT_PE", REVIEWED))
+REVISION = ROOT / ("m1-work/entry-integration/run-vGojFqqA/workspace/Build/"
+                   "Opd2511B28/DEBUG_CLANGPDB/AARCH64/BoardEntryLogger.efi")
+GUARDED_PE = Path(os.environ.get("OPD2511_GUARDED_PE", REVISION))
 
 
 class Transcript(unittest.TestCase):
@@ -27,6 +30,18 @@ class Transcript(unittest.TestCase):
                     self.assertIs(info["size_fits"], limit >= 26265600)
                     self.assertEqual(info["difference_bytes"], limit-26265600)
         self.assertEqual(capacity("max-download-size: 0x0190c800")["difference_bytes"], 0)
+
+    def test_required_size_depends_on_explicit_profile(self):
+        old = "max-download-size: 26265600"
+        self.assertIs(capacity(old)["size_fits"], True)
+        self.assertIs(capacity(old, profile=GUARDED)["size_fits"], False)
+        self.assertEqual(capacity(old, profile=GUARDED)["difference_bytes"], -2048)
+        current = capacity("max-download-size: 0x0190d000", profile=GUARDED)
+        self.assertIs(current["size_fits"], True)
+        self.assertEqual(current["physical_handoff"], "HOLD")
+        for name in (None, False, "guarded", "auto", "GUARDED-V1", "unreviewed"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "profile"):
+                capacity(old, profile=name)
 
     def test_malformed_limit(self):
         v = "max-download-size: "
@@ -139,6 +154,50 @@ class Frozen(unittest.TestCase):
             redirected.symlink_to(d, target_is_directory=True)
             with self.assertRaisesRegex(ValueError, "directory"):
                 verify(redirected)
+
+
+@unittest.skipUnless(GUARDED_PE.is_file() or "OPD2511_GUARDED_PE" in os.environ,
+                     "provide the revised BoardEntryLogger.efi via OPD2511_GUARDED_PE")
+class Guarded(unittest.TestCase):
+    def test_guarded_binding_and_no_fallback(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)/"candidate"
+            with self.assertRaisesRegex(ValueError, "length"):
+                build(GUARDED_PE, out)
+            result = build(GUARDED_PE, out, profile=GUARDED)
+            self.assertEqual(result, verify(out, profile=GUARDED))
+            with self.assertRaisesRegex(ValueError, "length"):
+                verify(out)
+            self.assertEqual(result["handoff_profile"], "guarded-v1")
+            self.assertEqual(result["physical_handoff"], "HOLD")
+            self.assertEqual(result["transport"]["download"], "download:0190d000")
+            self.assertEqual(result["transport"]["padding_bytes"], 512)
+            self.assertEqual(result["board"]["panel_id"], "0xd6681808")
+            self.assertEqual(result["board"]["log_id"], "0xb6681808")
+            image = (out/"boot.img").read_bytes()
+            self.assertEqual(len(image), 26267648)
+            self.assertEqual(sha(image),
+                             "0df485e8f873ad8500c4a1c994cfe3d11ddba88f7cd745d2e769ad4879fda382")
+            self.assertEqual(image[2048:26267136], GUARDED_PE.read_bytes())
+            self.assertEqual(sha(image[23552:26262352]), KERNEL_SHA)
+            self.assertEqual(image[-512:], bytes(512))
+
+    def test_reject_resized_old_profile_and_mutated_labels(self):
+        image = bytearray(_header(GUARDED)+GUARDED_PE.read_bytes()+bytes(512))
+        for off in (12588+4, 21504, 26261328+4):
+            with self.subTest(offset=off), self.assertRaisesRegex(ValueError, "PE SHA-256"):
+                image[PAGE+off] ^= 1
+                try:
+                    inspect(image, profile=GUARDED)
+                finally:
+                    image[PAGE+off] ^= 1
+        image[:PAGE] = _header()
+        with self.assertRaisesRegex(ValueError, "header profile"):
+            inspect(image, profile=GUARDED)
+        if PE.is_file():
+            padded = _header(GUARDED)+PE.read_bytes()+bytes(3072+512)
+            with self.assertRaisesRegex(ValueError, "PE SHA-256"):
+                inspect(padded, profile=GUARDED)
 
 
 if __name__ == "__main__":

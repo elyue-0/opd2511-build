@@ -29,7 +29,7 @@ def fixture(standalone=True):
     for i, (name, offset) in enumerate([(b"__start", 4096), (b"_start_first_cpu", 4160), (b"_arm_init", 4352)]):
         put(0x3000+16*i, "IBBHQ", strings.index(name), 0xF, 2, 0, LINK+offset)
     put(4096, "I", 0x14000010)
-    put(4176, "5I", 0xF2E00001, 0xF2C00001, 0xF2B00001, 0xF2800001, 0xD5182041)
+    put(4176, "5I", 0xF2E00001, 0xF2C00001, 0xF2B00321, 0xF2800321, 0xD5182041)
     put(1024, "3I", 0, 8192, 0xFFFFFFFF)
     put(8192, "2Q", 2 << 51, (1 << 63) | 0x1000)
     return data
@@ -45,7 +45,7 @@ class TestAudit(unittest.TestCase):
     def test_threaded(self):
         obj = self.audit(fixture())
         self.assertEqual(obj["threaded_starts"], {"heads": 1, "pointers": 2, "authenticated": 1, "stride": 4})
-        self.assertEqual(obj["boot_tcr"], "0x80000000")
+        self.assertEqual(obj["boot_tcr"], "0x80190019")
         self.assertFalse(obj["boot_demonstrated"])
 
     def test_collection_input_is_not_standalone(self):
@@ -53,13 +53,26 @@ class TestAudit(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "standalone"):
             self.audit(fixture(False))
 
+    def test_overlapping_chains(self):
+        raw = fixture()
+        struct.pack_into("<2Q", raw, 8192, 0, 0)
+        struct.pack_into("<I", raw, 1032, 8196)
+        with self.assertRaisesRegex(ValueError, "overlapping"):
+            self.audit(raw)
+
+    def test_missing_fixups(self):
+        raw = fixture(False)
+        struct.pack_into("<II", raw, 16, 6, 632)
+        with self.assertRaisesRegex(ValueError, "fixup"):
+            self.audit(raw, False)
+
     def test_refusals(self):
         for label, at, typ, value in [
             ("cpu", 8, "I", 0), ("kind", 12, "I", 12), ("truncated commands", 20, "I", 0xFFFF),
             ("bad segment", 32+32, "Q", 0x2000), ("entry protection", 184+60, "I", 1),
             ("malformed flavor", 328+8, "I", 5), ("pc", 600, "Q", LINK+4100),
             ("branch", 4096, "I", 0x14000011), ("absent TCR", 4192, "I", 0),
-            ("16K TG0", 4188, "I", 0xF2900001), ("16K TG1", 4184, "I", 0xF2A80001),
+            ("T0SZ", 4188, "I", 0xF2800001), ("16K TG0", 4188, "I", 0xF2900321), ("16K TG1", 4184, "I", 0xF2A80001),
             ("deployment", 616+12, "I", 17 << 16), ("bad symbol", 0x3000, "I", 0xFFF),
             ("undefined", 0x3004, "B", 1), ("fixup bounds", 1028, "I", 0x4000),
             ("thread bind", 8192, "Q", 1 << 62), ("duplicate thread", 1032, "I", 8192),

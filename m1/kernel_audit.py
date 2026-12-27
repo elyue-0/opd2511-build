@@ -33,6 +33,7 @@ def _boot_tcr(data, start, end):
             require((word & 0xFFE0001F) == (0xF2800001 | (half << 21)), "unexpected boot MOV64")
             tcr |= ((word >> 5) & 0xFFFF) << (16 * half)
         require(((tcr >> 14) & 3, (tcr >> 30) & 3) == (0, 2), "TG0/TG1 are not both 4 KiB")
+        require((tcr & 63, (tcr >> 16) & 63) == (25, 25), "expected 39-bit TTBR regions")
         return tcr, pos
     raise ValueError("boot TCR_EL1 write not located near _start_first_cpu")
 
@@ -55,6 +56,7 @@ def _threaded(data, section, locate):
         address = LINK + head
         while True:
             require(address % 4 == 0 and address not in seen, "duplicate or misaligned fixup")
+            require(address - 4 not in seen and address + 4 not in seen, "overlapping fixup chains")
             seen.add(address)
             pos, _ = locate(address, 8)
             word, = struct.unpack_from("<Q", data, pos)
@@ -90,7 +92,7 @@ def audit_kernel(path, *, require_standalone=False):
             name, va, vs, off, fs, _, prot, ns, _ = struct.unpack_from("<16s4Q4I", data, pos + 8)
             name = _cstring(name)
             require(n == 72 + 80*ns and fs <= vs <= WINDOW and va + vs <= LIMIT, "segment bounds")
-            require(not fs or off + fs <= len(data), "segment file bounds")
+            require(off + fs <= len(data), "segment file bounds")
             if vs:
                 require(len(segments) < 64, "DarwinBoot segment limit")
                 segments.append((va, va + vs, off, fs, prot, name))
@@ -172,7 +174,7 @@ def audit_kernel(path, *, require_standalone=False):
     require(inst >> 26 == 5 and pc + delta*4 == start, "__start does not branch to _start_first_cpu")
     code, limit = locate(start, 4, True)
     tcr, where = _boot_tcr(data, code, limit)
-    require(not (threaded and chained), "mixed fixup formats")
+    require(bool(threaded) != bool(chained), "absent or mixed fixup formats")
     summary = _threaded(data, threaded, locate) if threaded else None
     if require_standalone:
         require(summary is not None, "standalone kernel requires __TEXT,__thread_starts")

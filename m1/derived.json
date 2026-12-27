@@ -13,6 +13,9 @@
     "osfmk/console/serial_console.c": "66c1d4c709836891be5fd6cc858cab400ad627a02591b45369024cdc43b45c36",
     "osfmk/kern/debug.c": "fd749f59d773dac9cb95f8183ff9dece13f2ae2888f5da6f2efd9197acc9e5b0",
     "osfmk/kern/startup.c": "c4f226c70e0ae819609e56837298f071c979a22fe8d71986c4c06f8de11bdcc2",
-    "pexpert/arm/pe_kprintf.c": "eeccc8a8d5052797656096dac59ae77f89adc270fc4e538c4bb9d57ff2bc4717"
+    "pexpert/arm/pe_kprintf.c": "eeccc8a8d5052797656096dac59ae77f89adc270fc4e538c4bb9d57ff2bc4717",
+    "security/mac_file.c": "d09abe292f6a7720e955772c62fcd89e12dc78fcc64fe69c9182823ccfd9217d",
+    "security/mac_internal.h": "2ee9a46a225c57c00367d7d931301994cf64d43fefb7f3288f11757ceea5b309",
+    "security/mac_vfs.c": "b91a833c2dede37c853c82b9715548c245564447bf79135972822625125c832b"
   }
 }

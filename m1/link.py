@@ -30,14 +30,15 @@ def names(path, flag):
 
 def invalidate(obj, changed):
     # The upstream Makefiles do not track every per-object command line change.
-    stems = {Path(name).stem for name in changed}
+    stems = {Path(name).stem for name in changed if Path(name).suffix != ".h"}
     stems.update(("KernelConfigTables", "IOUserClient", "IOKitBSDInit"))
     removed = []
     for path in obj.glob("*/DEVELOPMENT/*"):
         if path.stem in stems and path.suffix in (".o", ".cpo"):
             path.unlink()
             removed.append(path.name)
-    b35.need({"bsd_init.o", "kern_exec.o", "pe_kprintf.o"} <= set(removed), "object layout drift")
+    missing = stems - {Path(name).stem for name in removed}
+    b35.need(not missing, "object layout drift " + repr(sorted(missing)))
     print("M1_INVALIDATED", sorted(removed), flush=True)
     return sorted(removed)
 
@@ -49,18 +50,21 @@ def package(path, target):
     return b35.sha(target)
 
 
-def attempt(uni, obj, env, evidence, mode):
+def attempt(uni, obj, env, evidence, mode, row):
     kernel = obj / "mach.development.bcm2837.unstripped"
     for p in (kernel, kernel.with_suffix(".unstripped.noctf")):
         p.unlink(missing_ok=True)
     env = dict(env, XNU_KERNEL_CHAINED_FIXUPS="1" if mode == "collection" else "0")
     log = evidence / (mode + ".log")
     rc, raw = run(["/bin/bash", uni / "scripts/build-xnu-4k-baseline.sh"], uni, env, log)
-    row = {"build_rc": rc, "log_sha256": b35.sha(log), "status": "HOLD"}
+    row.update(build_rc=rc, log_sha256=b35.sha(log))
     row["ld_missing"] = sorted(set(re.findall(r'^\s*"([^"]+)", referenced from:', raw, re.M)))
     for p in (kernel, kernel.with_suffix(".unstripped.noctf")):
         if p.is_file():
             row[p.name] = {"bytes": p.stat().st_size, "sha256": b35.sha(p)}
+    intermediate = kernel.with_suffix(".unstripped.noctf")
+    if not kernel.is_file() and intermediate.is_file():
+        row["intermediate_sha256"] = package(intermediate, evidence / (mode + "-diagnostic.der"))
     if kernel.is_file():
         # Always preserve a private diagnostic copy even if a downstream audit fails.
         row["encrypted_sha256"] = package(kernel, evidence / (mode + ".der"))
@@ -70,6 +74,7 @@ def attempt(uni, obj, env, evidence, mode):
         defined = names(kernel, "-U")
         forbidden = ("_opd2513_", "_opd_ufs_", "_native_ufs_", "_iceland_ufs_", "_iceland_bootb_",
                      "_iceland_shutdown_", "_iceland_willshutdown_", "_native_legacy_display_",
+                     "_native_gpu_addon_stage", "_native_macos_gpu_bundle_vnode_",
                      "_arm64_platform_idle_", "_native_verified_block_", "_native_ram_block_")
         leaks = sorted(n for n in defined if n.startswith(forbidden))
         b35.need(not leaks, "excluded features linked: " + repr(leaks[:25]))
@@ -81,7 +86,6 @@ def attempt(uni, obj, env, evidence, mode):
         b35.need(not row["required_missing"], "missing providers: " + repr(row["required_missing"]))
         if rc == 0 and not row["ld_missing"]:
             row["status"] = "PASS"
-    return row
 
 
 def main(rd, evidence):
@@ -113,12 +117,13 @@ def main(rd, evidence):
     report["links"] = {}
     classic = subprocess.run(["xcrun", "--sdk", "iphoneos", "--find", "ld-classic"]).returncode == 0
     for mode in (["collection", "standalone"] if classic else ["collection"]):
+        row = {"status": "HOLD"}
         try:
-            row = attempt(uni, obj, env, evidence, mode)
+            attempt(uni, obj, env, evidence, mode, row)
         except Exception as e:
             import traceback
             traceback.print_exc()
-            row = {"status": "HOLD", "reason": str(e)}
+            row["reason"] = str(e)
         report["links"][mode] = row
         print("M1_RESULT", mode, json.dumps(row, sort_keys=True), flush=True)
     report["classic_available"] = classic

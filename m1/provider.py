@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
-from cache import digest
+from cache import digest, provider_record
 from minimal import HERE, b35
 
 PATHS = ("refer/corecrypto-2023", "build/corecrypto-2023")
@@ -13,7 +13,10 @@ PATHS = ("refer/corecrypto-2023", "build/corecrypto-2023")
 def prepare(root, command):
     uni = root / "unixnu"
     hold = root.parent / "local-provider"
+    item = provider_record(root)
+    archive = uni / item["path"]
     if command == "detach":
+        b35.need(digest(archive) == item["sha256"], "unverified cold provider")
         hold.mkdir()
         for path in PATHS:
             (uni / path).rename(hold / path.split("/")[0])
@@ -34,12 +37,8 @@ def prepare(root, command):
     else:
         raise ValueError(command)
     if command != "detach":
-        providers = json.loads((root / "b36-result.json").read_text())["providers"]
-        item = providers["corecrypto-namespace"]
-        archive = uni / item["path"]
-        b35.need(item["status"] == "PASS" and archive.is_file(), "provider missing")
         report = json.loads((uni / PATHS[1] / "build-report-namespaced.json").read_text())
-        b35.need(report["failures"] == 0 and digest(archive) == report["archive_sha256"], "provider drift")
+        b35.need(report["failures"] == 0 and digest(archive) == report["archive_sha256"] == item["sha256"], "provider drift")
         print("M1_LOCAL_PROVIDER", command, digest(archive), flush=True)
 
 

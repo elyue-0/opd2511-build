@@ -18,6 +18,7 @@ OMIT = {
     179: "iceland-ufs-part-read",
     175: "iceland-early-panic-diag",   # panic writes through OPD2513 UFS
     173: "iceland-board-ufs-pac",      # KPRINTF writes, boot checkpoints, reset
+    156: "macos-gpu-bundles-sandbox-map",  # no GPU addon or storage in M1
     118: "macos-droidvm-k27-parity",   # only optional exit trace in kern_exit.c
     116: "macos-owner-root-authenticated-open",  # no owner volume in M1
 }

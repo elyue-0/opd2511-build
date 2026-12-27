@@ -24,24 +24,39 @@ def inventory(root):
                 raise ValueError(rel)
 
 
-def check(root, legacy):
+PROVIDER = "build/corecrypto-2023/libcorecrypto_kernel_noasm-namespaced.a"
+
+
+def provider_record(root):
+    record = json.loads((root / "b36-result.json").read_text())["providers"]["corecrypto-namespace"]
+    if (record.get("status") != "PASS" or record.get("arch") != "arm64e"
+            or record.get("path") != PROVIDER or len(record.get("sha256", "")) != 64):
+        raise RuntimeError("unqualified provider")
+    return record
+
+
+def check(root):
     report = json.loads((root / "b36-result.json").read_text())
     base = report["baseline"]
     if (base["link_objects"], base["link_missing"], base["macos_target"]) != (1086, 0, True):
         raise RuntimeError("unexpected XNU configuration")
     obj = root / "unixnu/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
     paths = (obj / "link.filelist").read_text().splitlines()
-    if len(paths) != 1086 or not all((obj / p.strip()).is_file() for p in paths):
+    if len(paths) != 1086 or len(set(paths)) != 1086 or not all((obj / p.strip()).is_file() for p in paths):
         raise RuntimeError("incomplete link.filelist")
-    if (obj / "mach.development.bcm2837.unstripped").exists():
+    if digest(obj / "link.filelist") != base["link_sha256"]:
+        raise RuntimeError("changed link.filelist")
+    fire = root / "unixnu/.cache/fakeroot/usr/local/lib/kernel/libfirehose_kernel.a"
+    if base["firehose"]["archs"] != "arm64e" or digest(fire) != base["firehose"]["sha256"]:
+        raise RuntimeError("firehose drift")
+    if any(obj.glob("mach.development.bcm2837.unstripped*")):
         raise RuntimeError("stale kernel")
     providers = ["ArmCpu", "ArmDTPlatform", "libpthread"]
-    if legacy:
-        providers.append("corecrypto-namespace")
-    else:
-        for folder in ("refer", "build"):
-            if (root / "unixnu" / folder / "corecrypto-2023").exists():
-                raise RuntimeError("provider must be detached")
+    provider_record(root)
+    for folder in ("refer", "build"):
+        path = root / "unixnu" / folder / "corecrypto-2023"
+        if path.exists() or path.is_symlink():
+            raise RuntimeError("provider must be detached")
     for key in providers:
         item = report["providers"][key]
         if item["status"] != "PASS" or digest(root / "unixnu" / item["path"]) != item["sha256"]:
@@ -53,7 +68,7 @@ def check(root, legacy):
 
 def main(command, root, key):
     root = Path(root).resolve()
-    check(root, key.startswith("opd-base-v1-"))
+    check(root)
     seal = root.with_suffix(".json")
     data = {"key": key, "root": str(root), "files": dict(inventory(root))}
     if command == "seal":

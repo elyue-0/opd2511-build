@@ -1,0 +1,163 @@
+{
+  "board": {
+    "adreno840/IcelandA840HwInit.h": "4b87fecf2553d238d35e5d6044cc2ceffc6ba8b4",
+    "adreno840/IcelandCmdDb.h": "ad4b4db6a03fb5e45bb32a81cdf5185532bf6bb8",
+    "adreno840/IcelandGmu.h": "56b72dfe7592ace90a128c023c6a5d74ee0ba6ba",
+    "adreno840/IcelandGpuBoard.h": "8a0a213c2bdccef13e36d5b7230601cf73d3210a",
+    "adreno840/IcelandGpuPower.cpp": "cba0d13c9b0c4a70a29bfaa737136bb653f794b2",
+    "adreno840/IcelandHfi.h": "8ded8bcce2dabf9fc0481ee3d2d4fa867ef63e40",
+    "adreno840/NativeAdrenoGpuContext.h": "dd067d75ec0010296d5810a88f4d5d35295082e7",
+    "touch/IcelandNvtProtocol.h": "2dab79c5e380ceeecba4302fceeb35f0e0a5210a",
+    "touch/IcelandTouchBoard.h": "56a9d636c1478ea19d3ef3c62b8e733a2a1e6ddf",
+    "touch/IcelandTouchNoise.h": "a0a65b6b4088675378e7c437c950ad4842c07801",
+    "touch/IcelandTouchProbe.cpp": "fc3e1b028545d36d089171ba5444b0d8467c97f7",
+    "video/IcelandVideoProbe.cpp": "d729b06abf0572aa091d7853b242528b5ca404a7",
+    "video/KaanapaliVideoCc.h": "8dc9804d33c1335ccdad1e75a35247c13e79e19e",
+    "wifi/IcelandWifiNet.cpp": "06bcd5c34a359b06bfe8b0b01301497044c82349",
+    "wifi/IcelandWifiPbkdf2.h": "43049c76af4ea5bd3bf66dbcd8c16ae3cfcd71ac"
+  },
+  "board_commit": "1c42c75a3682133055f0293b48e55ff4772922c9",
+  "linux": {
+    "blob": "f43aea10090d8f1d6ae5c20547e5f6321b2ca203",
+    "commit": "d50d994bffa3c7c6db2d8bc4c5f0c55e3f46b0cd",
+    "path": "drivers/media/platform/qcom/iris/iris_hfi_gen2_defines.h",
+    "sha256": "4caef320905199464babd26a7cb381866f5420e08a13b542c105a6e845c6463a"
+  },
+  "sources": {
+    "Adreno740": {
+      "blobs": {
+        "NativeAdrenoABI.h": "bac58f7cc91d4da235c4e13fd4f9a18ff5277fef",
+        "NativeAdrenoCpInit.h": "502aefda25d855156543b8c3b7b4861f623cde93",
+        "NativeAdrenoGlobalImportIndex.h": "2c849cd0dc4337f27596af429a2652f87a18f581",
+        "NativeAdrenoGmuContext.h": "5d78194b226463c2dc0b82ce91449b0c71bd5bc9",
+        "NativeAdrenoGmuMemory.h": "0c47cdfdcd6cb4062553a7931c86a4cf1b4a6099",
+        "NativeAdrenoHandleIndex.h": "016708c0e7ce81ebd46740a30527096b853c405a",
+        "NativeAdrenoIrq.h": "3640610cfc68e7e2b7e5af3f23788172e0d6e404",
+        "NativeAdrenoMemory.h": "c0c5589c4c797c1c243da518942e84633f136ca2",
+        "NativeAdrenoPhysPageIndex.h": "c439c82673ec85389fc77b1a6a557390af4bf696",
+        "NativeAdrenoPreempt.h": "e1aa519dd192da995aee788e1897a0abec5bb367",
+        "NativeAdrenoRing.h": "5cd4e391dcfa178e04f6511c401d7171094a2e19",
+        "NativeAdrenoScanoutSync.h": "d1b67da4247f9b064a18f0887c21bbcc3c0979eb",
+        "NativeAdrenoSmmuContext.h": "c98c7d92420cf93f350a774b9ea7397a9dc5899e",
+        "NativeAdrenoSmmuMemory.h": "2070a49412acf1d9ee70695591c065cd27291581",
+        "NativeAdrenoStatus.h": "fa69ac8ec1094f14ad20cc8742c8283485e7b270",
+        "NativeAdrenoSubmit.h": "e987090a894109e162f1d5e3c7ec254ec186fbf4",
+        "NativeAdrenoTimer.h": "436610558d2b3a7968a88c3a55e151462bacde0c",
+        "NativeAdrenoUserClient.h": "6a8079c4775d3be37ff91dcc494fdd6997ae772a",
+        "NativeAdrenoVm.h": "8235c3f1de1fc16d08a8534cc1fcbcebcf22832d"
+      },
+      "commit": "0bd6c5e4528833401bd635224862c3f111587866",
+      "parent": "UniXNU",
+      "path": "drivers/Adreno740",
+      "tree": "61c5b3c854925d7f97355f627ffe48bf87f29df0"
+    },
+    "AdrenoFirmware": {
+      "blobs": {
+        "AdrenoHfi.h": "15986b53311704b43aec43edc55751381b80d0b6"
+      },
+      "commit": "20ad3d7aca14bd46aecab6335c780f5413fa054b",
+      "parent": "UniXNU",
+      "path": "kits/AdrenoFirmware",
+      "tree": "2328160bffab454dbea936cf7b477917f9608da2"
+    },
+    "AdrenoPM4": {
+      "blobs": {
+        "AdrenoPM4.h": "ceaefa233ac357face8f0ef5d8801c7849b8ffb0"
+      },
+      "commit": "282606b528b2595bc4274ea7490b62b323f35a5f",
+      "parent": "UniXNU",
+      "path": "kits/AdrenoPM4",
+      "tree": "c939cb2964d923ae29de28ee3b53e05e67e519b1"
+    },
+    "ArmSmmu4K": {
+      "blobs": {
+        "ArmSmmu4K.h": "1b09a295aba4137638784d7dfb7f0554a972c5ad",
+        "ArmSmmu4KContext.h": "1b1eba2718a15150d13987f94dc0b1466f0a5144",
+        "ArmSmmu4KLive.h": "ed99322b0392c7d5011adc5f23c288d803ae5ed6",
+        "ArmSmmu4KProgram.h": "023a172a61f98c7a0997a131a66cc10404676e06",
+        "ArmSmmu4KStreams.h": "56d3d2e2647abe9790d570fec52974689de74f1f"
+      },
+      "commit": "caa70b01196ddc4c19f464076478aece48e1e389",
+      "parent": "UniXNU",
+      "path": "kits/ArmSmmu4K",
+      "tree": "4a6fc138a8ec172a2443c2ed0d2971cfcee7f87f"
+    },
+    "Ath12kWifi": {
+      "blobs": {
+        "include/nw_abi.h": "ff07da1a61b05a58a0cc358bd2d958f384976789",
+        "include/nw_control.h": "fda8e3a4241b22cb7dfdd10aa6d74b10f1160092",
+        "include/nw_control_endpoint.h": "0be2e1971e974bb0f864fae1bb317a615480f22c",
+        "src/nw_mainline.c": "1b8927ab9a4659521178fe6c6422fd7c91a63581"
+      },
+      "commit": "aa9a1b024ffb5ca782fda6a4f43c23e32f5383af",
+      "parent": "UniXNU-sheng",
+      "path": "drivers/Ath12kWifi",
+      "tree": "6faacfd6e4df56a51a027bbe99680d20ad34642a"
+    },
+    "QcomGeniSpi": {
+      "blobs": {
+        "GeniSpi.h": "21fde5eff8c69e4e3b8f641ce2d6f4ca9663ec70"
+      },
+      "commit": "d73c35bae52f2404477c352239920ca5df8fba01",
+      "parent": "UniXNU",
+      "path": "drivers/QcomGeniSpi",
+      "tree": "8ad0f784ba514c402411b9b491f9e729564466ad"
+    },
+    "QcomIris": {
+      "blobs": {
+        "include/QcomIrisBuffers.h": "7bd66b1de4c7917efc55e1b58ad353b0b31286cc",
+        "include/QcomIrisCore.h": "d31d157cdaba4b4f222938fdfe60b78288f75121",
+        "include/QcomIrisDevice.h": "2cbe131b28205b915a754fd28a266d4dbf3a6eaf",
+        "include/QcomIrisHfi.h": "3524b89a676aed7c7e0bfd7a5c46da2a8e8e8f89",
+        "include/QcomIrisIova.h": "c2ffa5f96fa145084d6237363c397daacb7c6064",
+        "include/QcomIrisMmu.h": "0f0139afb414f6c3e8f68329cb6560f2e119af73",
+        "include/QcomIrisSession.h": "32d6481efa3e2f504c885f5b746aefcd119db0c1",
+        "include/QcomIrisVpu.h": "2190ca1c25c1f7cab4b8a4b9dce0bd9446c0639f",
+        "shim/linux/types.h": "1e7fe356ee1e998dd4b5a3e4582bd6f05324d9b9",
+        "tools/source-lock.json": "c9de8cf1c6d455ad2e0e315f666dd7ff33c493f0"
+      },
+      "commit": "d037ff989b174053979275f0cb444811fa397c86",
+      "parent": "UniXNU-sheng",
+      "path": "drivers/QcomIris",
+      "tree": "60a752a0a663e11cdb448445c07f7cfda0cd1ae5"
+    },
+    "UniXNU": {
+      "blobs": {},
+      "commit": "0531d414fd04dcf60a3019e6e247547c8b33a326",
+      "tree": "20a35781be6272957d436039b9721cacf920419e"
+    },
+    "UniXNU-sheng": {
+      "blobs": {
+        "package/QcomMdt.h": "57282972e38e9448f927ef73fe0b262ab02614d1",
+        "package/QcomScm.h": "9a43d343a2b0ae684ae10ab4faca3641e7ac5728",
+        "package/WifiScan.h": "29a2edef218dd290ba0e1b278eeeadf8d883656d",
+        "package/WifiScanPolicy.h": "a371b4aeea8de243ed1fda6cede10a0064cae0c6",
+        "package/WifiScanResult.h": "3654cc1597d6ea24f30b42a1d57fc08a7d9fda4c"
+      },
+      "commit": "57c106525f340cb869d4f6f98501bc7a1fcbc054",
+      "tree": "18d72ae892e1ecc81137846113a6904619cae581"
+    }
+  },
+  "units": {
+    "adreno840/IcelandGpuPower.cpp": [
+      "Adreno740",
+      "AdrenoFirmware",
+      "AdrenoPM4",
+      "ArmSmmu4K"
+    ],
+    "touch/IcelandTouchProbe.cpp": [
+      "QcomGeniSpi"
+    ],
+    "video/IcelandVideoProbe.cpp": [
+      "UniXNU-sheng/package",
+      "ArmSmmu4K",
+      "QcomIris/include",
+      "QcomIris/shim",
+      "linux"
+    ],
+    "wifi/IcelandWifiNet.cpp": [
+      "UniXNU-sheng/package",
+      "Ath12kWifi/include"
+    ]
+  }
+}

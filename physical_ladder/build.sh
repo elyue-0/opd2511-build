@@ -12,7 +12,7 @@ umask 077
 mkdir -p "$ws/m1-work/physical-ladder"
 out=$(mktemp -d "$ws/m1-work/physical-ladder/run-XXXXXXXX")
 echo "$out"
-python3 -B "$here/stage_ladder.py" "$out"
+python3 -B "$here/stage_ladder.py" "$out" "$@"
 export WORKSPACE="$out/workspace" PACKAGES_PATH="$EDK2:$out"
 export CONF_PATH="$WORKSPACE/Conf"
 mkdir -p "$CONF_PATH"

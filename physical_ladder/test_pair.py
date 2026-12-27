@@ -8,7 +8,7 @@ import tempfile
 from unittest.mock import patch
 
 from review import check, core, replay, verify_saved
-from stage_ladder import OUT, stage
+from stage_ladder import OUT, stage, coded
 
 
 def source_check(work):
@@ -16,7 +16,7 @@ def source_check(work):
     # random labels. Normalize only the two corresponding literal definitions.
     with tempfile.TemporaryDirectory(dir=OUT,prefix="run-") as tmp:
         generated=Path(tmp)
-        stage(generated)
+        stage(generated,phase=coded(work))
         expected=json.loads((generated/"ids.json").read_bytes())
         actual=json.loads((work/"ids.json").read_bytes())
         for name in ("Opd2511B22Pkg","host-tests","tools"):
@@ -77,6 +77,8 @@ def controls(work):
     reject({d/"mapped.bin":flip(d/"mapped.bin",8)},"post-exit gates")
     reject({d/"header.bin":flip(d/"header.bin",0)},"real map key or EBS status")
     reject({d/"cyan_done.count":flip(d/"cyan_done.count",0)},"cyan count")
+    if coded(work):
+        reject({d/"final_daif.bin":flip(d/"final_daif.bin",0)},"final DAIF drift")
     wrong=work/"Board/serial.log"
     reject({wrong:wrong.read_bytes()+b"\nB28 BEGIN\n"},"wrong CPU not refused")
     # Simultaneously alter the GDB and monitor views. Reject by meaning.

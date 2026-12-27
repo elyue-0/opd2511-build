@@ -9,7 +9,7 @@ import time
 
 from audit import legacy
 from audit import audit, check, core, executable
-from stage_ladder import OUT
+from stage_ladder import OUT, coded
 from verify import QMP, RSP, frame
 from review import arguments, base_address, replay
 
@@ -85,6 +85,8 @@ def observe_twin(work, sites):
                         check(alloc+40*4096<=count<=alloc+48*4096-8,"owned stack")
                     if site.endswith("_done"):
                         dump(site+".count",count,8)
+                    if site=="violet_begin" and coded(work):
+                        dump("final_daif.bin",alloc+0x120,8)
                     if site=="exit":
                         snapshot("violet")
                     if site=="returned":

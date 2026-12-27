@@ -23,7 +23,16 @@ def base_address(log,image):
     return base
 
 
-def screens(folder,serial,label,pre,post):
+def phase_pixel(x,y,code,plain):
+    # Build all four egress ranges from an independently serialized bit string.
+    n = (x if y//6 in (0,15) else y)//6
+    if code is None or not 1<=n<=12:
+        return plain
+    bits="".join("10" if bit=="1" else "01" for bit in format(code,"06b"))
+    return (b"\xff" if bits[n-1]=="1" else b"\0")*3
+
+
+def screens(folder,serial,label,pre,post,final=None):
     # Check all channels against QMP including the locator, unmodified data
     # modules and reserved bytes. Only endpoints carry distinct optical data.
     def read(stage):
@@ -41,12 +50,14 @@ def screens(folder,serial,label,pre,post):
     violet=bytearray(green)
     cyan=bytearray(green)
     outside=bytearray(orange)
+    vcode = 16+final//64 if final is not None else None
+    ccode = 32+post.post_daif//64 if final is not None else None
     count=0
     for i,p in enumerate(positions):
         y,x=divmod(i,96)
         if (x<6 or y<6 or x>=90 or y>=90) and not (x<6 and y<6):
-            violet[p:p+3]=b"\xff\x00\xb0"
-            cyan[p:p+3]=b"\xff\xff\x00"
+            violet[p:p+3]=phase_pixel(x,y,vcode,b"\xff\x00\xb0")
+            cyan[p:p+3]=phase_pixel(x,y,ccode,b"\xff\xff\x00")
             count+=1
         outside[p:p+3]=green[p:p+3]
     check(count==2124 and outside==green,"orange wrote outside RGB set")
@@ -117,7 +128,12 @@ def replay(work):
     timer=regs["dwell_end"]
     ticks=timer[12]-timer[10]
     check(timer[8]==a.hz and a.hz<=ticks<2*a.hz,"cyan hold time")
-    evidence,violet,changed=screens(d,log,a.tile,a,b)
+    final=None
+    if report.get("phase_code"):
+        final,=struct.unpack("<Q",(d/"final_daif.bin").read_bytes())
+        check(final == regs["violet_begin"][33]&0x3c0, "final DAIF drift")
+        report["final_daif"]=hex(final)
+    evidence,violet,changed=screens(d,log,a.tile,a,b,final)
     check(f'B28 FINAL {regs["exit"][31]-a.alloc:016X} {violet}' in log.splitlines(),"violet signature")
     report.update(qemu=evidence,scope="Only the ArmVirt twin ran the accepted path",
                   physical_handoff="HOLD",boot_demonstrated=False,physical_execution=False,

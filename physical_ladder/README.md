@@ -40,3 +40,27 @@ It cannot predict external firmware behavior. The board file takes only the
 wrong-CPU path in ArmVirt. The twin's captures and the independent fault
 injections in `ebs_ladder/` are virtual evidence only. Board-profile builds
 exclude both the injection logic and emulator-only output.
+
+## Coded phase build
+
+Use `bash physical_ladder/build.sh --phase` for the coded variant. Use the
+same capture and review sequence as above. Also run the host controls and
+the decoder against that build's saved ArmVirt images.
+
+```sh
+python3 -B physical_ladder/test_phase_host.py
+PHASE_TWIN="$P" python3 -B -m unittest telemetry_ladder.test_phase \
+    telemetry_ladder.test_camera_code telemetry_ladder.test_optical
+```
+
+The four complementary strips encode the phase and the four DAIF bits.
+Violet samples the worker before drawing. Cyan samples after the retained
+image and masked-interrupt checks. Neither sample is the first instruction
+at the firmware return. Both strips preserve the earlier interior record.
+
+The board application has no automatic restart. A pre-exit failure may
+restore the previous tile and print a hold line. After an exit attempt the
+error path and the successful last marker both end in a local WFE loop.
+A visible violet frame might be stale. Its persistence and the time of a
+host USB disconnect cannot identify the terminal branch. Re-entry into
+Android is a separate, manually observed event.

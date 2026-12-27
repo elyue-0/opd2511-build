@@ -3,7 +3,7 @@ import re
 import subprocess
 import sys
 
-from stage_ladder import FRAME, ROOT, TITLE, prepare
+from stage_ladder import ROOT, TITLE, PHASE_TITLE, coded, prepare
 sys.path.insert(0,str(ROOT/"physical"))
 import panel as legacy
 sys.path.insert(0,str(ROOT/"observation"))
@@ -36,6 +36,10 @@ def plan(work,target):
     check(ins[map_site-32]=="ldr x9, [x0, #0x38]" and ins[ebs-4]=="ldr x8, [x8, #0xe8]" and
           ins[ebs-8]=="ldr x1, [x19, #0x128]" and ins[ebs+4].startswith("cbnz x0, ") and
           capture<violet<ebs<first<cyan<recheck<rewrite<written,"map, key, or gate order")
+    if coded(work):
+        final, = find("Worker","Post","mrs x8, DAIF")
+        check(capture < final < violet and ins[final+4]=="str x8, [x19, #0x120]",
+              "unexpected final snapshot store")
     # Follow direct calls and both conditional branches. The pre-exit worker
     # may return to its caller for restoration. Stop at that function return.
     todo=[map_site+4,capture+4,ebs+4]
@@ -82,8 +86,8 @@ def audit(work):
     app=pkg/"Application"
     common=(app/"Common.c").read_text()
     code=(work/"Board.i").read_text()
-    check((app/"FrameStep.inc").read_bytes()==FRAME.read_bytes() and
-          (app/"Observation.h").read_bytes()==(ROOT/"observation/Observation.h").read_bytes() and
+    phase=coded(work)
+    check((app/"Observation.h").read_bytes()==(ROOT/"observation/Observation.h").read_bytes() and
           (app/"Tile.h").read_bytes()==(ROOT/"telemetry/Tile.h").read_bytes(),"shared source drift")
     check(all(s not in common+code for s in ("INJECT_STOP","BAD_KEY","QEMU_OBSERVATION_ONLY","QEMU_LADDER_ONLY")) and
           "0x09000000" not in code and "0x512f0021ULL" in code and
@@ -98,7 +102,9 @@ def audit(work):
               "changed original gate "+start)
     result["sites"]={}
     files=[work/"Board.i",work/"Qemu.i",work/"ids.json"]
-    for target,title in (("Board",TITLE),("Qemu",legacy.VIRT+" LADDER")):
+    if phase:
+        result["phase_code"]=True
+    for target,title in (("Board",PHASE_TITLE if phase else TITLE),("Qemu",legacy.VIRT+(" PHASE" if phase else " LADDER"))):
         binary=legacy.binary(work,target)
         check(title.encode("utf-16le") in binary.read_bytes() and not binary.is_symlink(),"profile identity")
         check(subprocess.check_output(["gcc","-pipe","-E","-P","-I","host-tests",f"Opd2511B22Pkg/Application/{target}.c"],

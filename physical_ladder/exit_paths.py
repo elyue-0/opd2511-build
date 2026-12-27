@@ -51,7 +51,8 @@ def walk(ins, stop, start, blocked=()):
             if op in ("cbz", "cbnz", "tbz", "tbnz") or op.startswith("b."):
                 todo.append((target(line), stack))
             else:
-                check(op in ALLOWED, f"unexpected transfer or opcode {pc:#x}: {line}")
+                check(op in ALLOWED or line == "ubfx w10, w10, #6, #4",
+                      f"unexpected transfer or opcode {pc:#x}: {line}")
             todo.append((pc+4, stack))
     return {pc for pc, _ in seen}
 
@@ -123,6 +124,16 @@ def review(d, sha256):
     check({owner(p) for p in error} == {"Worker", "Trace", "Text", "PostHold", "Stop"},
           "failure path leaves private hold code")
     check(stop in success and sym["Post"] in success, "missing Post or Stop")
+    extracts = [p for p in success if ins[p].startswith("ubfx ")]
+    if report.get("phase_code"):
+        extract, = extracts
+        check(owner(extract)=="PhaseColor" and
+              ins[extract-8]=="ldr x10, [x0, #0x120]" and ins[extract-4]=="mov w9, #0x10" and
+              ins[extract-16]=="ldr x10, [x10, #0x7110]" and ins[extract-20]=="mov w9, #0x20" and
+              ins[extract-24]=="add x10, x9, #0x20, lsl #12" and ins[extract-28]=="ldr x9, [x0, #0x10]",
+              "phase DAIF inputs")
+    else:
+        check(not extracts, "unexpected phase code")
     stores = {p for p in success if ins[p].startswith("str w") and ins[p+4] == "dsb sy"}
     check(sorted(owner(p) for p in stores) == (["LadderMark", "Post"] if "LadderMark" in sym else ["Post"]),
           "frame store sites")

@@ -11,7 +11,14 @@ B28 = WS/"b28-board-scanout-continuity-v1"
 OUT = WS/"m1-work/ebs-ladder"
 
 
-def harness(tmp):
+def harness(tmp, *, source=None, frame=None):
+    if (source is None) != (frame is None):
+        raise ValueError("supply a native test and its frame implementation together")
+    if frame is None:
+        source = HERE/"test_host.c"
+        frame = (HERE/"FrameStep.inc").read_text()
+    else:
+        (tmp/"FrameStep.inc").write_text(frame,encoding="ascii")
     manifest = (B28/"SHA256SUMS").read_bytes()
     if sha256(manifest).hexdigest() != "1d7bd930b23af259ce2b49d7f0dab222866fd62930cc1c0c18e89b946fd6c7a8":
         raise ValueError("B28 manifest drift")
@@ -32,7 +39,7 @@ def harness(tmp):
         raise ValueError("B27 rewrite drift")
     (tmp/"host_visual.h").write_text(visual.replace("B25Color(Y,X)","LadderSource(Ctx,X,Y)")
                                      .replace("B27Color(Y,X)","Color(Ctx,X,Y,2)"))
-    asm=[s.strip() for s in (HERE/"FrameStep.inc").read_text().splitlines() if "__asm__" in s]
+    asm=[s.strip() for s in frame.splitlines() if "__asm__" in s]
     if asm != ['__asm__ __volatile__("mov %0, sp":"=r"(Sp));']:
         raise ValueError("unexpected assembly in shared frame core")
     exe = tmp/"test-frame"
@@ -40,7 +47,7 @@ def harness(tmp):
     subprocess.run(["gcc","-std=c11","-O2","-Wall","-Wextra","-Werror","-fshort-wchar",
                     "-fsanitize=undefined","-fno-sanitize-recover=all","-fno-omit-frame-pointer",
                     "-I",tmp,"-I",B28/"host-tests","-I",pkg/"Library","-I",HERE.parent/"telemetry",
-                    HERE/"test_host.c","-o",exe],check=True,env=env)
+                    source,"-o",exe],check=True,env=env)
     subprocess.run([exe],check=True,env=env)
 
 

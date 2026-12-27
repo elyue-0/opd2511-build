@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from . import check, configure, derive, objects
+from . import check, configure, derive, native, objects
 
 
 class Source(unittest.TestCase):
@@ -60,6 +60,23 @@ class Offline(unittest.TestCase):
             self.assertEqual(outputs['cs']['initial_values'], dict.fromkeys(objects.GLOBALS, 1))
             self.assertEqual(outputs['priv']['calls'][0], '_mac_priv_check')
             self.assertFalse((folder / 'xnu/.git').exists())
+            expected = native.generated(folder / 'obj')
+            self.assertEqual(len(expected), 1086)
+            # Only filenames are exercised. No fabricated objects or link.
+            listing = folder / 'obj/link.filelist'
+            lines = sorted(expected)
+            listing.write_text('\n'.join(lines) + '\n')
+            self.assertEqual(native.link_inputs(folder / 'obj', expected), lines)
+            listing.write_text('\n'.join(lines[1:] + lines[-1:]) + '\n')
+            with self.assertRaisesRegex(ValueError, 'cold link set mismatch'):
+                native.link_inputs(folder / 'obj', expected)
+            listing.write_text('\n'.join(lines[1:] + ['../prior.o']) + '\n')
+            with self.assertRaisesRegex(ValueError, 'foreign object'):
+                native.link_inputs(folder / 'obj', expected)
+            self.assertEqual(native._inspect(Path('kern_cs.o'), (folder / 'cs.o').read_bytes()), [1, 1, 1])
+            native._inspect(Path('kern_priv.o'), (folder / 'priv.o').read_bytes())
+            with self.assertRaisesRegex(ValueError, 'mandatory policy interface'):
+                native._inspect(Path('kern_cs.o'), (folder / 'priv.o').read_bytes())
             with self.assertRaisesRegex(ValueError, 'overlay drift'):
                 derive.validate(derive.inventory(derive.BASE), {}, result['source'])
 

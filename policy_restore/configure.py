@@ -92,6 +92,10 @@ def part(work, name):
             '-platform', 'iPhoneOS', '-d', dst, '-s', src, '-m', root / 'config', 'DEVELOPMENT']
     subprocess.run(args, cwd=dst, env=dict(environment(work), SOURCE=str(src) + '/'),
                    timeout=45, check=True, capture_output=True)
+    return generated(dst, name)
+
+
+def generated(dst, name):
     normalized = profile((dst / PROFILE).read_text())
     checked(dst / 'ioconf.c', IOCONF)
     line, = re.findall('^OBJS=(.*)$', (dst / 'Makefile').read_text().replace('\\\n', ' '), re.M)

@@ -63,22 +63,24 @@ def inventory(folder):
     return files
 
 
-def _apple(*args):
-    return subprocess.check_output(['/usr/bin/git', '--no-replace-objects', *args], cwd=BASE,
-                                   env={'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'}, timeout=10)
+def _apple(repository, *args):
+    return subprocess.check_output(['/usr/bin/git', '--no-replace-objects', *args], cwd=repository,
+                                   env=dict(LC_ALL='C', PATH='/usr/bin:/bin', GIT_ALLOW_PROTOCOL='',
+                                            GIT_NO_LAZY_FETCH='1', GIT_CONFIG_NOSYSTEM='1',
+                                            GIT_CONFIG_GLOBAL=os.devnull, GIT_OPTIONAL_LOCKS='0',
+                                            GIT_TERMINAL_PROMPT='0'), timeout=10)
 
 
-def _rows():
+def _rows(repository, uni):
     locks = json.loads(checked(ROOT / 'b35/locks.json', LOCK))
-    recipe = checked(ROOT / 'm1/derived.json', M1)
-    need(checked(LAB / 'check-devices/derived.json') == recipe, 'M1 differential drift')
+    checked(ROOT / 'm1/derived.json', M1)
     need(locks['pins']['xnu'] == dict(repo='apple-oss-distributions/xnu', commit=APPLE, tree=APPLE_TREE)
-         and _apple('rev-parse', 'HEAD', 'HEAD^{tree}').decode().splitlines() == [APPLE, APPLE_TREE],
+         and _apple(repository, 'rev-parse', 'HEAD', 'HEAD^{tree}').decode().splitlines() == [APPLE, APPLE_TREE],
          'Apple revision drift')
     for index in ORDER:
         row = locks['patches'][index - 1]
         need(row['index'] == index and row['role'] == 'unixnu', 'reviewed patch identity')
-        data = checked(UPSTREAM / row['path'])
+        data = checked(uni / row['path'])
         need(len(data) == row['size'] and
              sha1(b'blob %d\0' % len(data) + data).hexdigest() == row['sha'], 'patch drift')
         yield index, data
@@ -150,9 +152,9 @@ def _strict_cs(source):
             b'\n\t}\n' + debug + b'\n#endif\n}\n' + end + suffix)
 
 
-def _profile(base):
+def _profile(base, source, uni, repository):
     overlay = {}
-    for index, raw in _rows():
+    for index, raw in _rows(repository, uni):
         for path, n, rows in _hunks(raw):
             # Restore exec selection and page authentication, retain additional
             # deny-only policy and respect the original M1 exit-source decision.
@@ -160,16 +162,16 @@ def _profile(base):
                                      path == 'bsd/kern/ubc_subr.c' and n == 0):
                 continue
             if path not in overlay:
-                overlay[path] = checked(BASE / path, base[path])
+                overlay[path] = checked(source / path, base[path])
             overlay[path] = _restore(overlay[path], rows)
     mapping = b'options\t\tCONFIG_ENFORCE_SIGNED_CODE  # <config_enforce_signed_code>\n'
     mark = b'options\t\tCONFIG_ENFORCE_LIBRARY_VALIDATION'
-    master = checked(BASE / MASTER, base[MASTER])
+    master = checked(source / MASTER, base[MASTER])
     need(master.count(mark) == 1 and mapping not in master, 'signing map drift')
     overlay[MASTER] = master.replace(mark, mapping + mark)
-    overlay[CS] = _strict_cs(checked(BASE / CS, base[CS]))
+    overlay[CS] = _strict_cs(checked(source / CS, base[CS]))
     for name in STOCK:
-        need(overlay[name] == _apple('cat-file', 'blob', APPLE + ':' + name), 'Apple stock drift ' + name)
+        need(overlay[name] == _apple(repository, 'cat-file', 'blob', APPLE + ':' + name), 'Apple stock drift ' + name)
     return overlay
 
 
@@ -188,7 +190,8 @@ def derive(destination):
     pins = json.loads(checked(Path(__file__).with_name('restored.json'), RESTORED))
     base = inventory(BASE)
     need(canonical(base) == FROZEN, 'M1 source inventory drift')
-    overlay = _profile(base)
+    checked(LAB / 'check-devices/derived.json', M1)
+    overlay = _profile(base, BASE, UPSTREAM, BASE)
     full = validate(base, overlay, pins)
     destination.mkdir(mode=0o700)
     for name, pin in full.items():

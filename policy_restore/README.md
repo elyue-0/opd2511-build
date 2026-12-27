@@ -36,3 +36,29 @@ The [Apple macOS template](https://github.com/apple-oss-distributions/xnu/blob/a
 * All 11 changed translation units preprocess under B31 with the reviewed configuration and the project-specific UBC flag. Their complete syntax checks stop on 17 occurrences of Apple's four-argument pointer-authentication qualifier. The locations are ucred.h, ipc_port.h and task.h. The tool accepts only the recorded errors and preserves all warning logs. No PAC declaration or operation is rewritten.
 * Three arm64e Mach-O objects compile. One is the complete generated BSD device table. The other two are exact excerpts of preprocessed native definitions with external dependencies left unresolved. The privilege object calls MACF before checking the UID or grants. The startup object contains three values of 1 in its constant data section and imports panic. Object and normalized preprocessor digests are pinned in the compiler report check.
 * A compatible Apple toolchain, fresh complete link, final binary inspection, signed inputs, authenticated trust loading and real negative and positive launch tests are still required. The recorded PID 1 failure predates the signed-page preparation call. Restoring enforcement supplies no missing authorization and makes no claim of PID 1 progress at runtime.
+
+## Cold Apple build callbacks
+
+The [native module](native.py) supplies two checked Python calls. The calling runner is responsible for its own clean checkout and Apple host, toolchain, provider, compilation-log and final link checks. This module does not start a build, change a workflow or accept a saved object cache.
+
+~~~python
+from policy_restore import native
+
+source = rd / "unixnu/.cache/xnu-work"
+obj = rd / "unixnu/build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837"
+native.prepare(source, rd / "xnu", obj, report=report)
+# The runner performs its complete cold compilation and both native links.
+native.verify(source, obj, report=report)
+~~~
+
+Use resolved paths under a fresh disposable runner directory. Call prepare after the locked B35 header restoration and M1 differential, before any XNU compile. Keep the ordered patch list active throughout. The input contains the 6,124 files reviewed above plus exactly five separately pinned Apple TrustCache headers. The 6,129-file inventory must change from cc3eb492499e411b2e68e09598c315aa4e771ea1570cee19e21a2d67a1eab6eb to fe0cdfa03a30830a33c18b3b25f8201c5e4827914cef453721de35228387158e. The callback reserves a single-use receipt in the runner directory and replaces only the 14 reviewed files. On interruption discard the private working copy.
+
+The first call returns SOURCE_PREPARED in the policy_restore report field. Verification rechecks that receipt, the 6,129 source files, all eight generated configurations and the precise 1,086 paths in link.filelist. Each linked object must be a regular ARM64 Mach-O file in the new tree with no hard links or pre-receipt timestamp. Five arm64e object symbol tables provide further evidence for native privilege checks, IOKit access, launch constraints, page validation and the three initialized signing globals. The OBJECTS_VERIFIED receipt identifies the complete object set by digest. Time and file checks complement the runner's separate proof of cold compilation. Both receipts keep user-space and hardware admission on HOLD.
+
+Run the local contract checks with the WSL caches.
+
+~~~sh
+python3 -B -O -m unittest -v policy_restore.test_native policy_restore.test_restore
+~~~
+
+These tests exercise a private replica of the Apple source layout, reject a pre-existing object tree, missing original headers, stale or foreign inputs, and inspect the two real arm64e excerpts. They do not manufacture a successful full-object receipt. Verification of a complete Apple output still requires the native runner.

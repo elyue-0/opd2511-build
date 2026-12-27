@@ -92,3 +92,5 @@ trial retained firmware translation. A valid yellow x25 must imply the reviewed
 kernel offset, argument placement, 2 MiB allocation alignment, and full span
 inside one allowed static bank. Real firmware allocations and the final map
 remain outside this optical check.
+
+[OPD2511 panel and touch inventory](panel/README.md) records the independent hardware checks and remaining dependencies.

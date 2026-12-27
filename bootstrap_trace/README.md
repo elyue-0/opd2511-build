@@ -12,6 +12,7 @@ checks with LLVM 22 and the original sibling m1-work directory.
 
 ~~~sh
 python3 -B -m bootstrap_trace.verify
+python3 -B -m bootstrap_trace.verify --guarded
 python3 -B -m unittest -v bootstrap_trace.test_verify
 ~~~
 
@@ -22,8 +23,13 @@ each selected guard from the graph in turn and requires the pixel store to
 be unreachable. It assumes uninterrupted execution from the reviewed branch
 with intact code. The original ArmVirt monitor and memory captures provide
 separate checks of the table bytes, the 196 emitted bits and loop counters.
-The ArmVirt execution label is 0x57c855df. Board labels 0xd9f319bc and
-0xb9f319bc are statically bound here. No board launch is performed.
+Each mode requires its own pinned source, images and full capture set.
+No board launch is performed.
+
+| Input | Board EFI | Board XNU | ArmVirt XNU |
+| --- | --- | --- | --- |
+| Original | 0xd9f319bc | 0xb9f319bc | 0x57c855df |
+| Guarded | 0xd6681808 | 0xb6681808 | 0x5b2f28e8 |
 
 ## Why the screen cannot establish the terminal PC
 

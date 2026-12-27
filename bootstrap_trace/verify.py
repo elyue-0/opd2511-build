@@ -4,6 +4,7 @@ The CFG is deliberately limited to the digest-pinned direct cold branch and
 logger. It assumes ordinary AArch64 execution with no externally injected PCs.
 A still image is never classified as a successful terminal stop here.
 """
+import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -138,25 +139,30 @@ def terminal_registers(x, regions, center, stride):
     need(x[0] == x[2] and x[0] & 0xffffff == 0xffff00, "terminal pixel readback")
 
 
-def audit():
-    pin.witness(pin.CAPTURE)
-    program = prelog.material(pin.MACH, pin.KERNEL, False)
+def audit(spec=pin):
+    """Accept a checkpoint module with externally pinned PE and capture identities."""
+    need(spec.KERNEL == pin.KERNEL, "only CI 52109868284 is supported")
+    spec.witness(spec.CAPTURE)
+    program = prelog.material(spec.MACH, pin.KERNEL, False)
     offsets, cold, _, _ = program
     source, staged = assemble()
     cfg = flow(offsets, cold, source)
-    data, review = kernel.admit(pin.MACH, pin.KERNEL)
+    data, review = kernel.admit(spec.MACH, pin.KERNEL)
     r, payload = kernel.prepare(data, review, tcg.probe.LOW_DRAM)
     pos = r["log"] - r["pa"]
     need(source == payload[pos:pos+len(source)], "assembled instructions differ from Mach-O")
-    images = {name: pin.SOURCE / run.REL / (name+"EntryLogger.efi") for name in ("Board", "Qemu")}
-    ids = labels.validate(pin.SOURCE, pin.MANIFEST, images)["targets"]
-    for name, digest_hex in (("Board", pin.BOARD), ("Qemu", pin.VIRTUAL)):
+    images = {name: spec.SOURCE / run.REL / (name+"EntryLogger.efi") for name in ("Board", "Qemu")}
+    ids = labels.validate(spec.SOURCE, spec.MANIFEST, images)["targets"]
+    expected = dict(Board=spec.BOARD, Qemu=spec.VIRTUAL)
+    for name, digest_hex in expected.items():
         pe = mem.sealed(images[name], digest_hex)
         need(pe.count(data) == 1 and pe.count(source) == 1, "kernel or logger not unique in "+name)
-    need((ids["Board"]["panel_id"], ids["Board"]["log_id"]) == (0xd9f319bc, 0xb9f319bc),
-         "board labels")
+    record = run.read(spec.CAPTURE / "result.json")
+    need(record["images"] == expected and record["kernel"] == pin.KERNEL and
+         record["physical_handoff"] == "HOLD" and record["status"] == "ARMVIRT_EFI_XNU_COLD_PARK",
+         "wrong guest identity")
     # Reuse replay code for RSP/HMP samples, untouched memory and exact pixels.
-    folder = pin.CAPTURE / "Qemu"
+    folder = spec.CAPTURE / "Qemu"
     frame = tcg.FRAME
     tag = ids["Qemu"]["log_id"]
     image, _ = tcg.inputs(r, payload, frame, tag)
@@ -172,10 +178,12 @@ def audit():
     for address, value in expected.items():
         struct.pack_into("<Q", table, address-r["root"], value)
     need(digest(table) == cold_vm["table_sha256"], "cold table model vs ArmVirt")
-    pin.witness(pin.CAPTURE)
+    need(record["stops"] == {k: hex(v) for k, v in r.items()} and
+         record["entry"] == cold_vm["observation"]["entry"], "inconsistent guest record")
+    spec.witness(spec.CAPTURE)
     return dict(status="LINKED_LOGGER_AND_ARMVIRT_TRACE_VERIFIED", source_sha256=diag.LOG_SHA,
                 instrumented_start_sha256=staged, logger_sha256=digest(source), kernel_sha256=pin.KERNEL,
-                board_pe_sha256=pin.BOARD, virtual_pe_sha256=pin.VIRTUAL, capture_sha256=pin.WITNESS,
+                board_pe_sha256=spec.BOARD, virtual_pe_sha256=spec.VIRTUAL, capture_sha256=spec.WITNESS,
                 control_flow=cfg, board_labels=[hex(ids["Board"][k]) for k in ("panel_id", "log_id")],
                 logger_offset=hex(pos), last_pixel_store_offset=hex(pos+PIXEL),
                 armvirt=dict(stops={k: hex(r[k]) for k in ("entry", "first", "log", "park")},
@@ -187,4 +195,10 @@ def audit():
 
 
 if __name__ == "__main__":
-    print(json.dumps(audit(), indent=2))
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--guarded", action="store_true", help="use the separately pinned vector takeover capture")
+    if cli.parse_args().guarded:
+        from entry_board import guarded_checkpoint as selected
+    else:
+        selected = pin
+    print(json.dumps(audit(selected), indent=2))

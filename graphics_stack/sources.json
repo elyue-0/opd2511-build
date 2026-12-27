@@ -1,0 +1,62 @@
+{
+  "Mesa": {
+    "commit": "85fda3b36405bcaea8bffc64aa4f2651dc90770d",
+    "repository": "https://gitlab.freedesktop.org/mesa/mesa",
+    "sha256": {
+      "src/freedreno/common/freedreno_dev_info.c": "c26ac1937306ac15d5537ca8e3cfed1517cd644783ce88f7afbc75352175e6f7",
+      "src/freedreno/common/freedreno_dev_info.h": "bd0e8681a5058dbc76d5a3b26ea4e9149875dff2d838edd750f9092d1e0f7a43",
+      "src/freedreno/common/freedreno_dev_info.py": "54a80c0947173aaa405482ff207efa8a58508f47d18fa1d7ca3b0ae23cb6d74f",
+      "src/freedreno/common/freedreno_devices.py": "3a343e614b30509a01db4a22380eaa4604abafbb59552cd8b177c5912b29aef6"
+    },
+    "tree": "b72ff1eb2138026ed6aba524770899faabf7d7c8"
+  },
+  "NativeMetal": {
+    "commit": "5620c1960cfd2d2fb6588a87cbf409ea61e52134",
+    "repository": "https://github.com/zhangxucheng018/NativeMetal",
+    "sha256": {
+      "cpp/air-to-nir/include/air_to_nir/air_module.hpp": "cb060f062963a00c075835860479d284cb57e16e53ca5e20b5552c4dfa908b3d",
+      "cpp/air-to-nir/include/air_to_nir/air_to_nir_cabi.h": "6dd5065aa3f3f055c0544a9adc007c4d25be48bc9f8d570908ea0e13c435d349",
+      "cpp/air-to-nir/include/air_to_nir/bitcode_reader.hpp": "f38f37fa7ab69f0cde56c25e66847bab055546082aaa52488b2a4af36f4ecb94",
+      "cpp/air-to-nir/include/air_to_nir/mtlb_parser.hpp": "ae8d0ee21f599144e9308b9c2b1e3cddf503074672ca1a1ea6d49f546b2143de",
+      "cpp/air-to-nir/src/air_metadata.cpp": "a9832ecfa73c80516c9b5b1cef7e076d5ec9b4abbc8ee6226e0ad7ac886f199c",
+      "cpp/air-to-nir/src/air_to_nir_cabi.cpp": "81b505eab2a5c3f47253be7cfa0611a37bf889f4f52762d90d20848de6d8c4eb",
+      "cpp/air-to-nir/src/bitcode_reader.cpp": "4c2a07da4d4f4345a3e563cf47bfdef01de0145cdb8530c9d0f72b2e055f7b9a",
+      "cpp/air-to-nir/src/mtlb_parser.cpp": "32770bbf07bccd09a1c284c678fc4ef2bec40cc2973ca01ce0d64276aca966cb",
+      "cpp/pm4-a740/include/pm4_a740/descriptors_a740.h": "37f26b38f70b0abf48a97d5e9a570e1c5120b3a5a011845d8cabe5c7274f1d96",
+      "cpp/pm4-a740/include/pm4_a740/fail_site.hpp": "7eea8cf17e9fcddab0470a4338503e16b88cffd28259f5b681a83c7a3456b520",
+      "cpp/pm4-a740/include/pm4_a740/gmem_a740.h": "9c0ae9bbc47cacc2f4f9a771384aadddfac8531cd6ad0afbad0c2a8699accb34",
+      "cpp/pm4-a740/include/pm4_a740/ib_writer.hpp": "7f66d6fe2123b212fbb8818f7abc19d56d6f9e60a4aaea318f5da1ecaf82999f",
+      "cpp/pm4-a740/include/pm4_a740/mesa_a740_regs.hpp": "421799c00e01b8f939da504df501b03aa21b6469a40093fc6e8d7806e2bec740",
+      "cpp/pm4-a740/include/pm4_a740/pm4_a740_cabi.h": "3ef30905715822f34eec474b3d3758d41dc86d5237040fa7a22cb6299650fd7e",
+      "cpp/pm4-a740/include/pm4_a740/ubwc_a740.h": "59e4a99d64307f45d4f837618eccc656bb7bc0039e5d5045839cfe144d1b01cb",
+      "cpp/pm4-a740/src/descriptors_a740.cpp": "8f2bcad518f84da579e3050e69288a363c2c0b635a0fe31c2a722327b6e2e047",
+      "cpp/pm4-a740/src/emitter.cpp": "0336e286b75be09ac5fcd363f25b16db93b24d168c10fe8487d071a39b057349",
+      "cpp/pm4-a740/src/gmem_a740.cpp": "b8472dd34eb4a890d810005fc315a2714faeed31f641fb151c39912328cf4975",
+      "cpp/pm4-a740/src/ib_writer.cpp": "674ac0f10057370d46c5c1c4720e548ed8b670d85c185e297d3482a29b0fa4d0",
+      "cpp/pm4-a740/src/sysmem_3d.cpp": "7fa2435c08e934eb87018f2c535828303fe9e42562465199b3481641dd373535",
+      "cpp/pm4-a740/src/ubwc_a740.cpp": "a8cb55cfa3eb8d5df6e62b6ce6da5ea96c6f0a1c22b3c2d1e1a99a55872372dc",
+      "cpp/pm4-a740/tests/pm4_a740_test.cpp": "4a8dfad6e1bfce101e685061329b3cfac59ea70464ab120635b09e259e00f412",
+      "manifests/mesa_pin.json": "5a06728240e40fb4286025765b1b65ab74d41984f815521704ab29c32a3c5a43",
+      "rust/backend-xnu-adreno/src/abi.rs": "980732e206c076d8e4a39e097e1bac7a04c74aeaf62bf0e15b83d6a593a6d3bb",
+      "rust/backend-xnu-adreno/src/lib.rs": "213ee9ac37d75eab0a3e3b3891fbb6e18a3d3b554f8b7e52b4e6c55c9f6053a4",
+      "rust/backend-xnu-adreno/src/transport.rs": "64bcb9cb98bb87ed5e039700100fed1c57078fb629d755bfa740bca2d049a695",
+      "rust/metal-plan/src/batch_builder.rs": "21d072a9be7e8da611c09d5a7a62b69aca86d5c1c15f70f6b677d7909c9c0b03",
+      "rust/metal-plan/src/layout.rs": "9a29edfd270a0c404e5084aeee79a1786e71ecb988de893a63724d6da41ca786",
+      "rust/metal-plan/src/lib.rs": "2c714ebc0c608530b9278f136b0a9a99b2217df0df3e1e8cc9c6220bcc51d449",
+      "rust/metal-plan/src/render_pass.rs": "8dbff8b42fce0e7f3914c5cdcaf464599875094e25e9d8ed348749dc68fe5476",
+      "rust/metal-plan/src/resource.rs": "c8e4d3f6f80e3898b4dcd8db3745e403aa184751b5aa10659fb1fc07b7343fe6",
+      "rust/metal-plan/src/sync.rs": "da255c6ddaec38359f773c469c0c1a000871a6851eea8092ca83ff8085d72c46",
+      "schema/include/native_metal/command_batch.h": "6d4b19809e19fbee72508eff5b1075a1b5e77e901a1103c6ebc949792008c0ed",
+      "schema/include/native_metal/fence_contract.h": "6237484229b9c34b1ec380889d5a7dc3e5c8aa9e9d8f29d027c60e7471731030",
+      "schema/include/native_metal/resource_contract.h": "cddf557951893f9103563ac9f65e04b0752ed8394028880c98db8e996c17c0a9",
+      "schema/include/native_metal/rpc_protocol.h": "7e15da0d8385815246be54e2becb9504e8928e1ecbc44c558695bcb47722b2c3",
+      "schema/rust/src/command_batch.rs": "dade2702e165a18fb0fb1a22c08d5dbd78fa717c1baa732505b2e9e830c29f05",
+      "schema/rust/src/fence.rs": "eadc7575d25dfd842b34bc5ae3810fa60ad998dd9be4740976b3c017fe72bac6",
+      "schema/rust/src/lib.rs": "380b8790f91c149409d0568ee884b861d612c39d8137e6b5d7f49d9c1f5bb99f",
+      "schema/rust/src/resource.rs": "202c8470dab288a1ecd9605dc5dcd7c5195293b7c3b2eddf560f604d108298a8",
+      "schema/rust/src/rpc.rs": "5f7a8c0e9cd0aeee0ef3f0110bd5dca877cea40c526f8c9974fdbafb3f74e1c4",
+      "schema/tests/schema_layout_test.cpp": "35c9ffe0e7ff7d634959203f4f88ef1976094122a2321da538340211b1287eab"
+    },
+    "tree": "b5f31c9ff1f76a1ac952e388c19499b226b8303c"
+  }
+}

@@ -85,6 +85,10 @@ def test(opt):
               "RAMDisk requires APFS and interrupt observation on the 4 GiB guest")
     check(not opt.init_trace or (opt.md_trace and opt.ram_origin in ("resolute","macos","restore")),
           "init observation requires --md-trace with a reviewed mountable input")
+    if opt.trust_trace:
+        from platform_lab import vfs
+        check(opt.init_trace and origin=="restore" and opt.sha256==vfs.COMPRESSION,
+              "trust observation requires the reviewed compressed recovery init trace")
     if opt.irq_trace:
         from platform_lab import vfs
         check(opt.root_trace and opt.sha256 in vfs.REVIEWED, "IRQ follow requires a reviewed root lookup")
@@ -320,7 +324,7 @@ def test(opt):
                                                                       late["stages"],symbols,base,buf,
                                                                       apfs=opt.apfs_probe,irq_trace=opt.irq_trace,
                                                                       md_trace=opt.md_trace,origin=opt.ram_origin or "noble",
-                                                                      init_trace=opt.init_trace)
+                                                                      init_trace=opt.init_trace, trust_trace=opt.trust_trace)
                     except Exception as exc:
                         proof.update(status="HOLD",reason=str(exc))
                         emit(out/"failure.json",proof)
@@ -372,6 +376,7 @@ if __name__=="__main__":
     cli.add_argument("--fileset",action="store_true",help="validate the paired KC and include --advance")
     cli.add_argument("--platform-trace", action="store_true", help="trace early IOKit options service on a control run")
     cli.add_argument("--volatile-platform", action="store_true", help="ArmVirt CHRP bank in RAM and explicit two-cell bus ranges")
+    cli.add_argument("--trust-trace", action="store_true", help="record XNU cache counts and PID 1 signature calls in ArmVirt")
     cli.add_argument("--init-trace", action="store_true", help="follow the kernel through its initial launchd lookup")
     cli.add_argument("--md-trace", action="store_true", help="observe the actual md0 selection and first mount return")
     cli.add_argument("--ram-origin",choices=("noble","resolute","macos","restore"),

@@ -31,7 +31,7 @@ def slots(raw):
 
 class Tail:
     def __init__(self, data, meta, monitor_cpu, previous, timers, folder, providers=False, detailed=False, apfs=False, irq_trace=False, registration=False, md_trace=False,
-                 origin=None, init_trace=False):
+                 origin=None, init_trace=False, trust_trace=False):
         import advance
         self.cpu = deepcopy(monitor_cpu, {id(monitor_cpu.fields): monitor_cpu.fields})
         self.folder = folder
@@ -51,8 +51,15 @@ class Tail:
         self.compression = meta["sha256"] == vfs.COMPRESSION
         if self.compression:
             names += ("_decompressors",)
+        self.trust = None
+        if trust_trace:
+            from platform_lab import trust_trace as tc
+            check(self.compression and init_trace and origin == "restore", "trust trace scope")
+            names += tc.NAMES
         self.symbols = advance._load_symbols(data, header=meta["kernel_header_offset"], extra=names)
         check(all(n in self.symbols for n in (*CALLS, *DATA, "_panic")), "root trace symbols")
+        if trust_trace:
+            self.trust = tc.Probe(data,meta,self.symbols)
         self.watch = {self.symbols[k]: k for k in (*CALLS, *advance.PANICS) if k in self.symbols}
         if detailed:
             check(all(k in self.symbols for k in (*vfs.COUNTERS,*vfs.APFS,vfs.PROBE)), "VFS symbols")
@@ -131,6 +138,10 @@ class Tail:
                 value, = re.findall(r"\bX0"+str(n)+r"=([0-9a-fA-F]+)",hmp)
                 check(regs["x"+str(n)] == int(value,16), "init QMP arguments")
             row["init"] = self.init.observe(stage,mem,regs,self.watch)
+        if self.trust:
+            trust = self.trust.observe(stage,mem,regs,hmp,self.watch,self.init.path_sp)
+            if trust:
+                row["trust"] = trust
         if stage == EXIT:
             x20, = re.findall(r"\bX20=([0-9a-fA-F]+)",hmp)
             check(regs["x20"] == int(x20,16), "ArmCpu QMP context")
@@ -172,6 +183,8 @@ class Tail:
             options["md_trace"] = True
         if self.init:
             options["init_trace"] = True
+        if self.trust:
+            options["trust_trace"] = self.trust.report()
         if self.registration:
             options["registration"] = True
         if self.irq:
@@ -184,10 +197,10 @@ class Tail:
                     physical_handoff="HOLD", boot_demonstrated=False)
 
 
-def run(g,q,out,data,meta,monitor,prior,symbols,base,buf,*,apfs=False,irq_trace=False,md_trace=False,origin=None,init_trace=False):
+def run(g,q,out,data,meta,monitor,prior,symbols,base,buf,*,apfs=False,irq_trace=False,md_trace=False,origin=None,init_trace=False,trust_trace=False):
     import advance
     detailed = meta["sha256"] in vfs.REVIEWED
-    observer = Tail(data,meta,monitor.cpu,prior,monitor.timers,out,True,detailed,apfs,irq_trace,apfs and irq_trace,md_trace,origin,init_trace)
+    observer = Tail(data,meta,monitor.cpu,prior,monitor.timers,out,True,detailed,apfs,irq_trace,apfs and irq_trace,md_trace,origin,init_trace,trust_trace)
     late = {"stages":[]}
     while observer.watch:
         stage = advance.runner.first_of(g,observer.watch)
@@ -221,7 +234,7 @@ def verify(folder, report, read, snapshot, data, meta, cpu, timers, symbols, buf
     check(not md_trace or ram.enabled(report), "md trace without fixture")
     tail = Tail(data,meta,cpu,prior,timers,folder,providers,detailed,apfs,"irq_trace" in follow,
                 "registration" in follow,md_trace,ram.origin_for(report) if md_trace else None,
-                "init_trace" in follow)
+                "init_trace" in follow, "trust_trace" in follow)
     for stage in stages:
         regs = snapshot(stage)
         evidence = read(stage+"-translations")
@@ -306,7 +319,10 @@ def verify(folder, report, read, snapshot, data, meta, cpu, timers, symbols, buf
                         return read(stage+"-translations")["reads"][name]["raw"]
                     check(opaque("md_bdevvp_ret","md._rootvp")==opaque("md_mount_ret","md._rootvp")
                           ==opaque("init_root_set","init._rootvp"), "init root device vnode drift")
-                    ram.verify_init(report,stages[end:],read(stages[-1]+"-ramlog")["msgbuf_tail"])
+                    init_stages = stages[end:]
+                    if tail.trust:
+                        init_stages = [name for name in init_stages if not name.startswith("tc_")]
+                    ram.verify_init(report,init_stages,read(stages[-1]+"-ramlog")["msgbuf_tail"])
                 else:
                     check(end==len(stages), "unexpected continuation after VFS mount")
             else:

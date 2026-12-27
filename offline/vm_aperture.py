@@ -70,6 +70,19 @@ class Window:
             need((stage,part["size"])==expected and size==PAGE and self.top+2*PAGE<=begin
                  and not LINK<=va<LINK+self.top-self.pa, "init local outside stack storage")
             return "dynamic", begin, end
+        if key == "tc.cdhash" or (key.startswith("pid1.") and key not in ("pid1.callsite", "pid1.format")):
+            widths = {"arguments": 40, "namespace": 4, "code": 8, "ip_flags": 4,
+                      "ip_mac_return": 4, "ip_cs_error": 8, "imgp": 8, "imgp_again": 8,
+                      "proc": 8, "proc_again": 8, "kill_reason": 8, "signal_errno": 8,
+                      "fp0": 8, "fp1": 8, "fp2": 8, "fp3": 8}
+            if key == "tc.cdhash":
+                need(re.fullmatch(r"tc_query_[0-9]{2}",stage) and part["size"] == 20,
+                     "unexpected digest observation")
+            else:
+                need(stage == "_panic" and widths.get(key[5:]) == part["size"], "unexpected exec field")
+            need(size == PAGE and self.top+2*PAGE <= begin and
+                 not LINK <= va < LINK+self.top-self.pa, "PID 1 field outside dynamic kernel storage")
+            return "dynamic", begin, end
         if key=="md.oflags":
             need(stage=="md_find_ret" and part["size"]==4 and size==PAGE and self.top+2*PAGE<=begin
                  and not LINK<=va<LINK+self.top-self.pa,"root output flags outside stack storage")
@@ -161,7 +174,8 @@ def sample(win, stage, regs, paths, *, task_ttbr=None):
         task_pa = task_ttbr & ((1 << 48)-1)
         need(regs["TTBR0_EL1"]==task_ttbr and task_ttbr>>48==1 and not task_pa%PAGE
              and win.top+2*PAGE <= task_pa <= win.pa+win.span-PAGE and
-             (stage.startswith("init_") or stage=="_panic") and regs["cpsr"]&0x1f in (4,5), "unexpected BSD task root")
+             (stage.startswith("init_") or stage=="_panic" or
+              re.fullmatch(r"tc_(mac|query)_[0-9]{2}(_ret)?",stage)) and regs["cpsr"]&0x1f in (4,5), "unexpected BSD task root")
     owners, leaves = {}, set()
     chunks = 0
     for key, item in paths["reads"].items():

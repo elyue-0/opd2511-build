@@ -1,0 +1,84 @@
+--- a/IcelandSourceStorage.cpp
++++ b/IcelandSourceStorage.cpp
+@@ -60,7 +60,16 @@
+ static uint64_t g_unixnu_total_sectors = 0;
+ static uint64_t g_data_store_rel_lba = 0;
+ static uint64_t g_data_store_sectors = 0;
+-static bool g_data_store_open = false;
++// The board leaves a 64 MiB guard and may publish Extra beyond this range.
++// 128 GiB at 4 KiB per block plus one header block and 1024 bitmap blocks.
++constexpr uint64_t kMaxOverlayBlocks = 33555457ULL;
++static uint64_t g_data_store_open_blocks = 0;
++
++static bool overlayContains(uint64_t block, uint32_t count)
++{
++    const uint64_t limit = __atomic_load_n(&g_data_store_open_blocks, __ATOMIC_ACQUIRE);
++    return count != 0 && block < limit && count <= limit - block;
++}
+
+ static thread_call_t g_hb_call = nullptr;
+ static uint32_t g_hb_ticks = 0;
+@@ -309,7 +318,17 @@
+         if (why) *why = "requested Data overlay exceeds unixnu free space";
+         return 0;
+     }
+-    g_data_store_open = true;
++    if (blocks > kMaxOverlayBlocks) {
++        if (why) *why = "Data overlay exceeds reserved region";
++        return 0;
++    }
++    // RamBlock attaches once. Reject attempts to resize a live store.
++    uint64_t prior = 0;
++    if (!__atomic_compare_exchange_n(&g_data_store_open_blocks, &prior, blocks, false,
++                                     __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE) && prior != blocks) {
++        if (why) *why = "different Data overlay already attached";
++        return 0;
++    }
+     if (first_lba) *first_lba = g_unixnu_first_lba + g_data_store_rel_lba;
+     if (why) *why = "ok";
+     IOLog("IcelandUfs: opened persistent Data store at unixnu rel_lba=%llu (%llu blocks = %llu MiB)\n",
+@@ -319,7 +338,7 @@
+
+ int native_ufs_store_read(uint64_t block, uint32_t count, void *dst)
+ {
+-    if (!g_data_store_open || !dst || count == 0 || block >= g_data_store_sectors || count > g_data_store_sectors - block) {
++    if (!dst || !overlayContains(block, count)) {
+         return 0;
+     }
+     iceland_ufs_io_lock();
+@@ -330,7 +349,7 @@
+
+ int native_ufs_store_write(uint64_t block, uint32_t count, const void *src)
+ {
+-    if (!g_data_store_open || !src || count == 0 || block >= g_data_store_sectors || count > g_data_store_sectors - block) {
++    if (!src || !overlayContains(block, count)) {
+         return 0;
+     }
+     iceland_ufs_io_lock();
+@@ -341,7 +360,7 @@
+
+ int native_ufs_store_write_cached(uint64_t block, uint32_t count, const void *src)
+ {
+-    if (!g_data_store_open || !src || count == 0 || block >= g_data_store_sectors || count > g_data_store_sectors - block) {
++    if (!src || !overlayContains(block, count)) {
+         return 0;
+     }
+     iceland_ufs_io_lock();
+@@ -352,7 +371,7 @@
+
+ int native_ufs_store_sync(void)
+ {
+-    if (!g_data_store_open) return 0;
++    if (!__atomic_load_n(&g_data_store_open_blocks, __ATOMIC_ACQUIRE)) return 0;
+     iceland_ufs_io_lock();
+     int r = opd_ufs_unixnu_sync();
+     iceland_ufs_io_unlock();
+@@ -590,7 +609,7 @@
+
+     /* Plan A: Expose remaining unused unixnu tail (> 128 GiB PersistOverlay + 64 MiB guard) as a
+      * native 4K read-write persistent UFS disk ("Extra", ~155.6 GiB) without touching existing Data. */
+-    constexpr uint64_t kDataOverlayReserve = 33555457ULL + 16384ULL; // 128 GiB PersistOverlay + 64 MiB guard
++    constexpr uint64_t kDataOverlayReserve = kMaxOverlayBlocks + 16384ULL; // 128 GiB PersistOverlay + 64 MiB guard
+     const uint64_t extra_rel_lba = (g_data_store_rel_lba + kDataOverlayReserve + 255ULL) & ~255ULL;
+     if (g_unixnu_total_sectors > extra_rel_lba + 262144ULL) {
+         const uint64_t extra_sectors = (g_unixnu_total_sectors - extra_rel_lba) & ~255ULL;

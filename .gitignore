@@ -1,0 +1,8 @@
+__pycache__/
+entry/slice/
+entry/fixture-*/
+entry/kernel-*/
+entry/.vm-*/
+handoff/run-*/
+chain/test-*/
+adt/out/

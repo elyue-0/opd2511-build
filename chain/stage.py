@@ -1,0 +1,36 @@
+"""Enable the QEMU guest image path on a staged, positive-only RAM witness."""
+from pathlib import Path
+import shutil
+import sys
+
+app = Path(sys.argv[1])/"Opd2511B22Pkg/Application"
+shutil.copyfile(sys.argv[2], app/"Payload.h")
+shutil.copyfile(Path(__file__).with_name("load.inc"), app/"load.inc")
+with (app/"Qemu.inf").open("a") as f:
+    f.write("\n  gEfiSimpleFileSystemProtocolGuid ## CONSUMES\n")
+
+
+def replace(file, before, after):
+    path = app/file
+    text = path.read_text()
+    if text.count(before) != 1:
+        raise ValueError("stage drift " + before)
+    path.write_text(text.replace(before, after))
+
+
+replace("probe.inc", '#include "Mode.h"', '#include "Mode.h"\n#include "load.inc"')
+replace("probe.inc", 'return Numbers("RAM_ARMED",', 'return LoadGuest(C)&&Numbers("RAM_ARMED",')
+replace("probe.inc", 'R[5]=(UINT64)(UINTN)RamProbe;', 'R[5]=K_ENTRY;')
+replace("probe.inc", 'DarwinEnter((UINT64)(UINTN)PROBE_ARGS(C),(UINT64)(UINTN)RamProbe,C->Allocation,B25_BYTES,0,0);',
+        'DarwinEnter(K_ARGS,K_ENTRY,K_PA,K_BYTES,0,0);')
+replace("Common.c", "QEMU_RAM_PROBE_ONLY", "QEMU_GUEST_IMAGE_ONLY")
+replace("Common.c", "if(!ScreenImage(C))return;", "if(!ScreenImage(C)||!B22Cover(&C->Map,K_PA,K_WINDOW,2,FALSE))return;")
+# Pinned QEMU TCG max MIDR, observed with MRS MIDR_EL1. The board check is untouched.
+replace("../Library/Policy.c","return A->Midr==0x411fd070ULL;","return A->Midr==0x000f0510ULL;")
+replace("Common.c"," if(!Arch(&A))return EFI_UNSUPPORTED;",''' A.El=A.Midr=A.Mmfr3=A.Sctlr=A.Tcr=0;
+ if(!Arch(&A)){
+  CONST UINT8 W[3]={16,16,16};
+  UINT64 Ids[3]={A.El,A.Midr,A.Mmfr3},Controls[2]={A.Sctlr,A.Tcr};
+  Numbers("CPU",Ids,W,3);Numbers("CTRL",Controls,W,2);
+  return EFI_UNSUPPORTED;
+ }''')

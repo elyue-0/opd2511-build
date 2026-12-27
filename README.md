@@ -1,2 +1,46 @@
-# opd2511-build
-Reproducible public compiler probes for ARM64e XNU development. Synthetic test inputs only.
+# OPD2511 arm64e XNU bring-up
+
+The development branch uses the original B42 sources at f7c51ab62e29886ec230e2493fc509680a3e8a8a. The diskless configuration targets early kernel entry. It leaves UFS, boot slot changes, persistent panic logging, the GPU add-on and the legacy display out of the kernel. No device image or flashing path is produced. Physical boot, partition writes and persistent firmware changes each require separate owner approval.
+
+## Build and check the kernel
+
+The OPD2511 arm64e XNU build workflow runs on changes to m1, peripherals or its own workflow. It verifies the Apple compiler and reuses a sealed base of B35 through B42 inputs. The corecrypto provider is built separately from pinned sources. Inspect the individual M1_RESULT rows, build exit status, undefined symbol set, required providers and Mach-O audit. Check the four separate Apple peripheral compilations independently.
+
+A collection input still needs a kernel collection. Only a standalone executable with its own threaded rebase information is eligible for the current direct execution tests past the first instruction of arm_init. Neither mode establishes a booted system.
+
+The link artifact contains logs, the input fingerprint, a JSON result and encrypted binaries. Keep the recipient key outside this repository. Verify the artifact ZIP against its GitHub digest and set ARCHIVE, REVISION and SHA256 to the local archive, build commit and plaintext standalone SHA-256 in that job's log. From the build-ci root in the existing WSL workspace run
+
+```sh
+(cd m1 && python3 -B -m unittest)
+mkdir -p ../m1-work/kernel
+KERNEL=../m1-work/kernel/mach.opd2511.standalone
+python3 -B m1/import_kernel.py "$ARCHIVE" ../m1-work/private/recipient.key "$KERNEL" \
+  --mode standalone --revision "$REVISION" --expected "$SHA256"
+python3 -B entry/entry.py --kernel "$KERNEL" --sha256 "$SHA256" --arm-init
+python3 -B entry/verify_saved.py "$ENTRY_EVIDENCE_DIR" --kernel "$KERNEL" --sha256 "$SHA256"
+python3 -B chain/run.py --kernel "$KERNEL" --sha256 "$SHA256"
+```
+
+Use the evidence directory printed by the entry test for ENTRY_EVIDENCE_DIR. The importer refuses existing outputs. The entry test directly sets initial x0 and PC in an isolated QEMU guest. The chain test instead boots ArmVirt firmware with a temporary read-only virtual ESP. It checks the loaded bytes before ExitBootServices and at the actual kernel entry. Both stop before the first C instruction and use minimal boot arguments without a device tree.
+
+## Local regression tests
+
+The inherited B28 package, DarwinBoot sources, built EDK2 ArmVirt firmware, B31 compiler, B33 workspace, upstream checkouts, LLVM 22, QEMU AArch64 and private capture files live outside Git. From the same directory run
+
+```sh
+UNI=../b33-xnu-work/b33-49gdmrso/UniXNU
+python3 -B m1/verify_sources.py "$UNI" ../upstream-references/canoe-kernel \
+  "$UNI/.cache/xnu-work" ../m1-work/ArmCpu "$NEW_SOURCE_DIR"
+cmp m1/derived.json "$NEW_SOURCE_DIR/derived.json"
+bash entry/build_slice.sh "$NEW_SOURCE_DIR/xnu"
+python3 -B entry/entry.py --fixture --arm-init
+python3 -B entry/entry.py --fixture --negative
+python3 -B chain/run.py --fixture
+bash handoff/build.sh
+python3 -B handoff/observe.py "$HANDOFF_DIR"
+python3 -B handoff/verify_saved.py "$HANDOFF_DIR"
+```
+
+Choose a new directory for NEW_SOURCE_DIR. Use the first line from handoff/build.sh for HANDOFF_DIR. The startup fixture has synthetic storage and a C entry sentinel. The separate handoff test uses a RAM receiver and a wrong-map-key control. Neither supplies evidence of physical EBS or panel continuity.
+
+The scripts offline/board_evidence.py, offline/touch_evidence.py and offline/gpu_evidence.py inspect local captures. The overlay/test.py regression inside offline uses process memory only. Its candidate storage limit change is excluded from M1. The offline/wsl_objects.py cross-compile returns a failure if any B42 unit cannot compile with the local compiler. The Apple toolchain remains authoritative for the target ABI.

@@ -16,15 +16,33 @@ def require(ok, message):
         raise ValueError(message)
 
 
+def readback_profile(source):
+    """Recognize the two reviewed comparisons without executing the recipe."""
+    lines = [line.strip() for line in source.splitlines()]
+    old = 'check(loaded.read_bytes()==buf,"guest payload mismatch at "+stamp)'
+    streamed = ('READBACK_CHUNK = 1 << 20', 'def payload_matches(stream, expected):',
+                'block = bytearray(min(READBACK_CHUNK, len(reference)))',
+                'count = stream.readinto(block)', 'return stream.read(1) == b""',
+                'with loaded.open("rb") as stream:',
+                'check(payload_matches(stream,buf),"guest payload mismatch at "+stamp)')
+    if lines.count(old)==1 and not any(line in lines for line in streamed):
+        return "whole"
+    require("loaded.read_bytes()" not in source and all(lines.count(s)==1 for s in streamed),
+            "review changed recipe chain/run.py readback")
+    return "stream_1mib"
+
+
 def recipe(root=ROOT):
     """Read source as text. Never import a build script or open the cached inputs."""
     def check(name, *strings):
         text = (root/name).read_text()
         require(all(text.count(s)==1 for s in strings), "review changed recipe "+name)
+        return text
     check("entry/entry.py", "LOW_DRAM, HIGH_DRAM, SPARSE_DRAM = 1 << 30, 4 << 30, 34 << 30")
-    check("chain/run.py", 'opt.high and not opt.historic_pa', 'HIGH_DRAM if opt.high',
-          '"-smp","1"', 'ram.attach(buf,tree,pa,args,out,origin)', 'loaded.read_bytes()==buf',
+    chain = check("chain/run.py", 'opt.high and not opt.historic_pa', 'HIGH_DRAM if opt.high',
+          '"-smp","1"', 'ram.attach(buf,tree,pa,args,out,origin)',
           'esp.build(temp,image.read_bytes(),buf)', 'ROOT/"handoff/build.sh"')
+    mode = readback_profile(chain)
     check("chain/esp.py", "DISK = 640 << 20", "PAYLOAD = 0x1f7fc000")
     check("offline/ram_layout/layout.py", "RESTORE_WINDOW = 768 << 20", "RESTORE_BYTES = 368 << 20")
     check("platform_lab/ram.py", "RD_PA = 0x110800000", "BOOT_PA = 0x108004000")
@@ -33,7 +51,7 @@ def recipe(root=ROOT):
     payload = 0x110800000 + 368*MIB - 0x108004000
     require(payload == 0x1f7fc000, "restore geometry")
     return dict(guest_mib=4096, vcpu=1, restore_mib=368, window_mib=768,
-                payload_bytes=payload, esp_mib=640, edk_workers=2, object_workers=4)
+                payload_bytes=payload, readback=mode, esp_mib=640, edk_workers=2, object_workers=4)
 
 
 def meminfo(text):
@@ -115,9 +133,11 @@ def plan(host,quota,disk,tools,cfg,*,busy=False,job_mib=1024):
     if busy or not tools["clang"]:
         build = 0
     # During prepare() the two EDK workers share the host with the prepared
-    # buffer. The VM starts only after they return. At readback two buffers coexist.
+    # buffer. The VM starts only after they return. Keep the whole-buffer
+    # allowance even on streaming builds until an actual peak is established.
     edk = cfg["edk_workers"]
     prepare = payload + edk*job_mib + overhead
+    readback = 1 if cfg["readback"]=="stream_1mib" else payload
     runtime = cfg["guest_mib"] + 2*payload + overhead
     disk_peak = max(cfg["esp_mib"]+payload,edk*per_job_disk) + scratch
     blockers = [msg for failed,msg in (
@@ -135,6 +155,7 @@ def plan(host,quota,disk,tools,cfg,*,busy=False,job_mib=1024):
         estimates_mib=dict(host_reserve=reserve,disk_reserve=disk_floor,worker=job_mib,
             worker_disk=per_job_disk,trace_scratch=scratch,vm_and_python_overhead=overhead,
             m3_prepare=prepare,m3_runtime=runtime,m3_disk=disk_peak,
+            readback_buffer=readback,readback_extra_reserve=payload-readback,
             m3_min_available=max(prepare,runtime)+reserve,m3_min_disk=disk_peak+disk_floor),
         alternatives=dict(
             cached_compile=dict(max_workers=build,guests=0,

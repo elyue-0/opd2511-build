@@ -74,6 +74,29 @@ class Budget(unittest.TestCase):
             with self.assertRaises(ValueError):
                 b.meminfo(bad)
 
+    def test_both_readback_profiles(self):
+        old = 'check(loaded.read_bytes()==buf,"guest payload mismatch at "+stamp)'
+        new = """
+        READBACK_CHUNK = 1 << 20
+        def payload_matches(stream, expected):
+            block = bytearray(min(READBACK_CHUNK, len(reference)))
+            count = stream.readinto(block)
+            return stream.read(1) == b""
+        with loaded.open("rb") as stream:
+            check(payload_matches(stream,buf),"guest payload mismatch at "+stamp)
+        """
+        for source,mode,size in ((old,"whole",504),(new,"stream_1mib",1)):
+            self.assertEqual(b.readback_profile(source),mode)
+            with patch.object(b,"recipe",return_value=b.recipe()|{"readback":mode}):
+                costs = self.calculate()["estimates_mib"]
+            self.assertEqual(costs["readback_buffer"],size)
+            self.assertEqual(costs["readback_extra_reserve"],504-size)
+            self.assertEqual(costs["m3_min_available"],6640)
+        for source in ("",old+"\n"+new,new*2,new.replace("1 << 20","2 << 20"),
+                       new.replace("stream.readinto(block)","stream.read()")):
+            with self.assertRaisesRegex(ValueError,"readback"):
+                b.readback_profile(source)
+
     def test_recipe_change(self):
         original = Path.read_text
         for before,after in (("4 << 30, 34","8 << 30, 34"),("640 << 20","720 << 20"),

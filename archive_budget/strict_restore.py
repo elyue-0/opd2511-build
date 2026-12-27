@@ -94,22 +94,27 @@ def audit_tar(bundle, count, expected):
 def load_pair(root, current, entries):
     """Pin even a new, not-yet-frozen outer archive by the two original recordings."""
     name = current_member(entries)
-    data = bounded(current / name, 8 << 20, entries[name])
-    # The two recordings occupy 3,159,531 bytes before tar headers and padding.
+    members = unpack(root, current / name, entries[name], 181, PAIR, 8 << 20)
+    actual = {**strict.checked_delta(root), **strict.checked_delta(root, advance=True)}
+    need(actual == members, "recording membership drift")
+    return members
+
+
+def unpack(root, path, checksum, count, inventory, limit):
+    """Fully authenticate and bound both archive layers before writing selected files."""
+    data = bounded(path, 8 << 20, checksum)
     # Bound gzip expansion before trusting any tar header or writing members.
     with gzip.GzipFile(fileobj=BytesIO(data)) as gz:
-        plain = gz.read((8 << 20) + 1)
-    need(len(plain) <= 8 << 20, "archive expansion limit")
+        plain = gz.read(limit + 1)
+    need(len(plain) <= limit, "archive expansion limit")
     with tarfile.open(fileobj=BytesIO(plain), mode="r:") as bundle:
-        members = audit_tar(bundle, 181, PAIR)
+        members = audit_tar(bundle, count, inventory)
         need(len(plain) >= bundle.offset + 1024 and not any(plain[bundle.offset:]), "trailing archive data")
     # Reopen only these authenticated bytes, never a second read of mutable media.
     with tempfile.NamedTemporaryFile(dir=root) as copy:
         copy.write(data)
         copy.flush()
         history.extract(root, Path(copy.name), members)
-    actual = {**strict.checked_delta(root), **strict.checked_delta(root, advance=True)}
-    need(actual == members, "recording membership drift")
     return members
 
 
@@ -145,7 +150,7 @@ def shared(root, old):
     return strict.inherited(root)
 
 
-def export(root, bundle=None):
+def export(root, bundle=None, *, revision=REVISION, tree=TREE):
     """Use the fixed verifier revision from the trusted checkout or a checked local bundle."""
     here = Path(__file__).resolve().parents[1]
     env = dict(HOME=str(root), PATH="/usr/bin:/bin", LC_ALL="C.UTF-8", GIT_NO_REPLACE_OBJECTS="1",
@@ -159,8 +164,9 @@ def export(root, bundle=None):
         here.mkdir(mode=0o700)
         git("init", "--quiet", "--bare", "--template=")
         git("bundle", "unbundle", bundle)
-    need(git("rev-parse", REVISION + "^{tree}").decode().strip() == TREE, "wrong replay revision")
-    source = git("archive", "--format=tar", "--prefix=build-ci/", REVISION)
+    need(all(re.fullmatch("[0-9a-f]{40}", pin) for pin in (revision, tree)), "full Git IDs required")
+    need(git("rev-parse", revision + "^{tree}").decode().strip() == tree, "wrong replay revision")
+    source = git("archive", "--format=tar", "--prefix=build-ci/", revision)
     with tarfile.open(fileobj=BytesIO(source), mode="r:") as bundle:
         need(all(i.isdir() or i.isfile() for i in bundle), "unexpected source file type")
         bundle.extractall(root, filter="data")

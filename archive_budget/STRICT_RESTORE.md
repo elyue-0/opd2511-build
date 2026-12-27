@@ -75,3 +75,30 @@ OPD_STRICT_HISTORY="$base" OPD_ENFORCED_KERNEL="$KERNEL" \
 
 可选 OPD_STRICT_BUNDLE 指定新检查点中的 Git bundle，OPD_STRICT_OLD
 指定 21:30 的等摘要 WSL 镜像。省略 OPD_STRICT_CURRENT 只做合成负控。
+
+## 五根集合的独立复验
+
+[measured_restore.py](measured_restore.py) 只依赖 21:30 和 01:33 两代检查点、已授权的本地映射目录、原始 ADT 和 368 MiB 恢复卷。仍须保留中间两代检查点用于其他记录。运行前在 WSL 的 build-ci 中设置以下路径。
+
+~~~sh
+base=/mnt/e/OPD2511/evidence
+work=$(realpath ../m1-work)
+python3 -B -m archive_budget.measured_restore \
+  --old "$base/checkpoint-20261227-2130" \
+  --current "$base/checkpoint-20261228-0133" \
+  --mapping "$work/enforced/52137415235/mapping-00xaopgp" \
+  --tree "$work/next-platform/tree.adt" \
+  --volume "$work/volume-bf50583775b5617c/volume.apfs"
+~~~
+
+01:33 的 SHA256SUMS 摘要锁定为 38ff44b16dcc5abdabffd54b9d6f2a5f6739c4d018694db7d239d22bd14e521b。
+验证包中 1,057 件证据及 21:30 中的 5 项共享输入。每组记录分别在新的目录内从 Git bundle 导出 8659820 的源码，核对树对象。取证脚本仅在临时副本中可逆地重定位六个路径字符串和两个相关摘要。映射目录的 13 个文件和 tree.adt 在原处读取。仅恢复组需要额外提供权限为 0400 的原始卷。不要把这些输入、临时目录或设备信息提交到 Git。
+
+冻结版 offline/vm_aperture.py 不认识严格观测的 9 个装载和退出停点，在 tc_load 拒绝了后段记录。恢复组额外使用本版本的单个离线检查文件，替换前后均固定 SHA-256。它复用 policy_restore.recovery.scope 和 platform_lab.loader_trace 的完整调用、返回、策略与退出原因检查。先核对从 init_task 到 panic 的 23 个停点顺序，再检查每个停点的 EL1t、相同 TTBR0、ASID、对齐、范围、TTBR1 页表和所采内核页的别名关系。历史记录仍使用原先规则。所有取证都在主机上进行，无需运行 guest 或读取用户页。
+
+| 记录 | 新增文件 | 快照 | 读取分段 | 规范化地址证明 SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| 无盘 test-8ptae97v | 322 | 49 | 1,025 | 21fb6bfe4fc0c250b69a6082a24d584d2637f01403fcc80e115a5792c9a21ee1 |
+| 恢复 test-nmw420yp | 735 | 131 | 3,591 | 94aa51ba41d2555c9358ede7c8c83160302ee267e613726b683b24ba6d046e78 |
+
+程序核对上表的快照数、读取分段数和摘要。内存峰值及临时空间计数可能随主机变化。恢复卷挂载及 PID 1 终止的结论见 [严格恢复观测](../policy_restore/MEASURED.md)。这项验证只说明上述保存记录可在隔离目录复验，运行时信任、EL0 和物理交接依然未获证明。

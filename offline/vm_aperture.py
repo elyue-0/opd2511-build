@@ -162,7 +162,21 @@ def ramfb(win, serial):
     return size
 
 
-def sample(win, stage, regs, paths, *, task_ttbr=None):
+def measured_task_stages(report):
+    """Bind the additional loader stops to the reviewed recovery route only."""
+    if "strict_measurement" not in report or "root_follow" not in report:
+        return ()
+    from platform_lab.loader_trace import EXPECTED
+    from policy_restore.recovery import scope
+
+    scope(report)
+    steps = ("init_task", "init_load", "init_path", "init_path_ret", *EXPECTED)
+    stages = report["root_follow"]["stages"]
+    need(tuple(stages[stages.index("init_task"):]) == steps, "unexpected measured task stages")
+    return steps
+
+
+def sample(win, stage, regs, paths, *, task_ttbr=None, measured=()):
     # arm64/arm_vm_init.c:2333-2355. For these builds with no exclusion
     # table, invalid_tte and cpu_tte are the first two alloc_ptpage calls.
     need(regs["TTBR1_EL1"] == int(paths["root"], 16) == win.top + PAGE, "unexpected VM roots in kernel")
@@ -172,10 +186,15 @@ def sample(win, stage, regs, paths, *, task_ttbr=None):
         # The BSD AST now runs with a different TTBR0. Record the register
         # and bound its base only. No reads through the user translation table.
         task_pa = task_ttbr & ((1 << 48)-1)
-        need(regs["TTBR0_EL1"]==task_ttbr and task_ttbr>>48==1 and not task_pa%PAGE
-             and win.top+2*PAGE <= task_pa <= win.pa+win.span-PAGE and
-             (stage.startswith("init_") or stage=="_panic" or
-              re.fullmatch(r"tc_(mac|query)_[0-9]{2}(_ret)?",stage)) and regs["cpsr"]&0x1f in (4,5), "unexpected BSD task root")
+        mode = regs["cpsr"] & 0x1f
+        if measured:
+            allowed = stage in measured and mode == 4
+        else:
+            allowed = mode in (4, 5) and (stage.startswith("init_") or stage == "_panic" or
+                      re.fullmatch(r"tc_(mac|query)_[0-9]{2}(_ret)?", stage))
+        need(regs["TTBR0_EL1"] == task_ttbr and task_ttbr >> 48 == 1 and not task_pa % PAGE
+             and win.top + 2 * PAGE <= task_pa <= win.pa + win.span - PAGE and allowed,
+             "unexpected BSD task root")
     owners, leaves = {}, set()
     chunks = 0
     for key, item in paths["reads"].items():
@@ -237,12 +256,14 @@ def review(folder, kernel, sha256):
     tables, leaves = set(), set()
     chunks = 0
     task_ttbr = None
+    measured = measured_task_stages(report)
     for stage in stages:
         values = regs(stage)
         if stage == "init_task":
             need(report["root_follow"]["init_trace"] is True and task_ttbr is None, "unreviewed BSD AST")
             task_ttbr = values["TTBR0_EL1"]
-        n, pages, spans = sample(win, stage, values, read(stage + "-translations"),task_ttbr=task_ttbr)
+        n, pages, spans = sample(win, stage, values, read(stage + "-translations"),
+                                 task_ttbr=task_ttbr, measured=measured)
         chunks += n
         tables.update(pages)
         leaves.update(spans)
@@ -250,6 +271,8 @@ def review(folder, kernel, sha256):
     extra = {}
     if task_ttbr is not None:
         extra["bsd_task"] = dict(ttbr0_at_el1=hex(task_ttbr), user_pages_read=False, el0_observed=False)
+        if measured:
+            extra["bsd_task"]["verified_el1t_stops"] = len(measured)
     return dict(scope="ArmVirt recorded translation paths only", physical_handoff="HOLD", **extra,
                 boot_demonstrated=False, kernel_sha256=sha256, guest_ram_bytes=report["guest_ram_bytes"],
                 managed_pa=[hex(win.pa), hex(win.pa + win.span)], vm_roots=[hex(win.top), hex(win.top + PAGE)],

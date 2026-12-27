@@ -82,6 +82,32 @@ class Bounds(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "subtrees"):
             vm.sample(self.win, "_panic", self.roots, paths)
 
+    def test_measured_loader_requires_stable_el1t_task(self):
+        from platform_lab.loader_trace import EXPECTED
+        task = (1 << 48) | (self.top + 6 * P)
+        regs = dict(self.roots, TTBR0_EL1=task, cpsr=4)
+        part = chunk(0xfffffff4b89ef000, self.top + 4 * P, self.tables)
+        paths = dict(root=hex(self.top + P), reads={"tc.cdhash": {"pages": [dict(part, size=20)]}})
+        empty = dict(root=hex(self.top + P), reads={})
+        for label in EXPECTED:
+            vm.sample(self.win, label, regs, empty, task_ttbr=task, measured=EXPECTED)
+        for name, state, stages in [
+            ("tc_load", regs, ()), ("tc_load", dict(regs, cpsr=0), EXPECTED),
+            ("tc_query_00", dict(regs, cpsr=5), EXPECTED),
+            ("tc_query_00", dict(regs, TTBR0_EL1=task+P), EXPECTED),
+            ("tc_signature_again", regs, EXPECTED), ("tc_process", regs, EXPECTED),
+        ]:
+            with self.subTest(label=name), self.assertRaisesRegex(ValueError, "BSD task root"):
+                vm.sample(self.win, name, state, empty, task_ttbr=task, measured=stages)
+        vm.sample(self.win, "tc_query_00", regs, paths, task_ttbr=task, measured=EXPECTED)
+        for base in (self.tables[-1], self.top + 4 * P):
+            alias = (1 << 48) | base
+            with self.assertRaisesRegex(ValueError, "aliases sampled kernel"):
+                vm.sample(self.win, "tc_query_00", dict(regs, TTBR0_EL1=alias), paths,
+                          task_ttbr=alias, measured=EXPECTED)
+        self.assertEqual(vm.measured_task_stages({"root_follow": {}}), ())
+        self.assertEqual(vm.measured_task_stages({"strict_measurement": {}}), ())
+
     def test_video_exception_is_narrow(self):
         lo, hi = self.win.video, self.win.pixels_end
         for label, pa in (("vc.first", lo), ("vc.last", hi - 32)):

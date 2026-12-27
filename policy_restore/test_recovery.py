@@ -49,6 +49,19 @@ class Recovery(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.review(self.folder.parent/'test-vh31_rc_')
 
+    def test_recorded_task_route(self):
+        from offline.vm_aperture import measured_task_stages
+        steps = measured_task_stages(self.doc)
+        self.assertEqual(len(steps), 23)
+        self.assertEqual(steps[4:], loader_trace.EXPECTED)
+        for tag in ("init_load", "tc_signature", "tc_reason_ret"):
+            doc = deepcopy(self.doc)
+            seq = doc["root_follow"]["stages"]
+            pos = seq.index(tag)
+            seq[pos:pos+2] = seq[pos:pos+2][::-1]
+            with self.subTest(tag=tag), self.assertRaises(ValueError):
+                measured_task_stages(doc)
+
     def reject(self,*cases):
         for path,value in cases:
             x = deepcopy(self.doc)

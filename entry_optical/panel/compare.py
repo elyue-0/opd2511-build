@@ -4,6 +4,7 @@ import re
 
 from physical.check import need
 from .snapshot import ROOT, describe, load, sealed, single
+from . import android
 
 CACHE = ROOT.parent / "upstream-references"
 LOG_SHA = "653372c03b6662598018b57e23514a931cf1ff79f59a5add928cf88611885515"
@@ -95,7 +96,9 @@ def compare(record, log, code):
 def report():
     record = describe(*load())
     record["comparison"] = compare(record, *sources())
-    record["sources"].update({"Android timing log": LOG_SHA, **CODE_SHA})
+    record["android"] = android.corroborate(record, android.records())
+    record["sources"].update({"Android timing log": LOG_SHA, **CODE_SHA, **android.LOGS,
+                              "power/IcelandBacklight.cpp": android.BACKLIGHT})
     return record
 
 

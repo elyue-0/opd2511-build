@@ -178,6 +178,7 @@ class Board:
              "pinctrl selection")
         if is_input:
             flag(cfg, "input-enable")
+        return cfg
 
     def touch(self, width, height):
         qup = child(self.soc, "qcom,qupv3_4_geni_se@1ac0000")
@@ -229,16 +230,26 @@ class Board:
         need(panel.strings(DSI + "panel-status-check-mode") == ["error_flag"] and
              panel.strings(DSI + "bl-pmic-control-type") == ["bl_ctrl_external"] and
              panel.strings("qcom,bl-update-flag") == ["delay_until_first_frame"], "backlight dependency")
-        buses = []
+        buses, pads = [], []
         # Preserve the vendor's 'salve' spelling when matching the second device.
         for role in ("master", "salve"):
             chip = single((n for n in self.soc.walk() if n.enabled() and n.name == "ktz8869@11" and
                            n.strings("compatible") == ["ktz8869-i2c-" + role]), "backlight topology")
             need(chip.cells("reg") == [0x11] and chip.parent.strings("compatible") == ["qcom,i2c-geni"],
                  "KTZ8869 bus")
+            port = len(buses) + 1
+            pins = [8, 9] if port == 1 else [12, 13]
+            need(chip.parent.strings("pinctrl-names")[:1] == ["default"], "backlight pins")
+            handles = chip.parent.cells("pinctrl-0")
+            need(len(handles) == 2, "I2C pins")
+            for index, handle in enumerate(handles):
+                cfg = self.pin(handle, self.resolve(gpio_id), pins[index], f"qup3_se{port}_l{index}", 2)
+                flag(cfg, "bias-pull-up")
+            pads.append(pins)
             buses.append(hex(self.reg(chip.parent)[0]))
         need(len(set(buses)) == 2, "KTZ8869 bus collision")
-        return dict(vddio_uv=1900000, gpios=gpios, backlight="KTZ8869", i2c_bases=buses, address="0x11",
+        return dict(vddio_uv=1900000, gpios=gpios, backlight="KTZ8869", i2c_bases=buses, i2c_pads=pads,
+                    address="0x11",
                     levels=[panel.scalar(DSI + "bl-min-level"), panel.scalar("oplus,dsi-brightness-default-level"),
                             panel.scalar(DSI + "bl-max-level")],
                     inverted_dbv=True, defer_until_first_frame=True, sequence_verified=False)

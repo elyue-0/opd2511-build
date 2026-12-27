@@ -57,3 +57,15 @@ python3 -B -m unittest -v entry_optical.panel.test_touch
 - 校准和重新校准只能在未共享状态且触点全部抬起时进行。显示观察者只传递已经生效的顺时针角度。只允许单个触控帧线程调用映射函数。拖动过程中新增手指继续用旧方向，全部抬起后的第一次接触采纳最新角度。
 - 将上游读取原始返回值和触点数量一起传递。读失败、重复编号、无效坐标或未标定时返回 0，调用者必须丢弃本次输出。成功返回 1，坐标和范围以十分之一像素为单位。成功的零点帧表示全部抬起，未使用槽清零。上游读取器会跳过部分无效状态，所以这里不能证明原始包完整性。实际依赖还包括包格式验证、通信错误恢复和取消悬挂触点的策略。
 - 主机合成用例覆盖四种安装方向、四种旋转、十个触点和边界值。该结果不证明本机实际方向、噪声抑制、十指并发能力、触控笔事件、输入延迟或任何硬件链路已经工作。
+
+## Android 交叉核验
+
+`panel.compare` 同时检查四份同型号公开档案和已固定的背光源码。执行 `python3 -B -m unittest -v entry_optical.panel.test_android` 可复核完整输入以及错误的中断号、触点范围、亮度引脚、时钟、EDID 校验和与保持校验和不变的错误几何。
+
+[DRM 原始列表与 EDID](https://github.com/zhang1240/UniXNU-opd2511/blob/6219152635cf1aec95296ed3dad02e1856b3f69c/evidence/panel/2026-12-15-drm-dsi-modes.txt#L5-L47) 所列七种分辨率与刷新率组合和设备树完全一致。该次读取的 DPMS 为 Off，仅支持模式枚举结论。128 字节 EDID 校验和正确，物理大小为 27×19 厘米。依照 [Linux DRM 的详细时序字段定义](https://github.com/torvalds/linux/blob/v6.12/drivers/gpu/drm/drm_edid.c#L3340-L3353) 解出三个描述符。其有效分辨率均为 3392×2400，脉宽、前后肩和几何总尺寸分别命中设备树的 120、144、90 Hz 配置。三个描述符的像素时钟却均为 453,600,000 Hz，按总尺寸反算约为 45.902、51.843、42.615 Hz。不能将此 EDID 用作桌面刷新率来源。
+
+[DSI 时钟记录](https://github.com/zhang1240/UniXNU-opd2511/blob/6219152635cf1aec95296ed3dad02e1856b3f69c/evidence/panel/2026-12-15-dsi-clocks.txt#L7-L18) 的 DSI0 byteclk 为 170,504,946。该数值乘以八与设备树的 panel-clockrate 相差 2。记录中的软件启用计数为零，无法证明当次采集时的实际链路速率和双路状态。
+
+[触控绑定与中断记录](https://github.com/zhang1240/UniXNU-opd2511/blob/6219152635cf1aec95296ed3dad02e1856b3f69c/evidence/panel/2026-12-15-touch-binding.txt#L5-L14) 中 GENI SPI 对应 GICv3 888 Level，触控对应 msmgpio 158 Edge，均与本机树相符。[原始输入范围](https://github.com/zhang1240/UniXNU-opd2511/blob/6219152635cf1aec95296ed3dad02e1856b3f69c/evidence/panel/2026-12-15-touch-proc.txt#L116-L141) 的手指与笔均以 23999 和 33919 为坐标上界。手指触面主轴为 0 至 255，压力范围未知。上游读取器复用面积字节填充压力，不应将其对外声明为已校准的手指压力。笔压上界为 16383，X 倾角为 ±60，记录没有给出 Y 倾角。
+
+设备树中两组背光 I²C 默认引脚分别为 8/9 和 12/13，均配置上拉和驱动强度 2。两份上游背光代码相同，[默认亮度及手动上限](https://github.com/qqraise/OPPO-Pad-5-Pro-macOS/blob/1c42c75a3682133055f0293b48e55ff4772922c9/board/opd2511/package/power/IcelandBacklight.cpp#L79-L95) 分别为 1417、3542。本机树内默认值为 913，面板上限 4095。手动上限和面板上限的语义不同，不能套用该分支的亮度曲线、总线接管和唤醒默认值。

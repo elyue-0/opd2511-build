@@ -1,0 +1,30 @@
+{
+  "usb_memmap": {
+    "relative": "efi-test/usb-map-20261226-160106-192576/memmap.json",
+    "collector": "usb-memmap-v1/tools/capture_usb.py",
+    "collector_sha256": "ae3be7b2443c31594adcc288f3ba67f2e52eab8541e4c630087e946769d6d23a",
+    "query_sha256": "41617d43a434bb1f153852467d60d44c385479da119cb729f3e601bac8e0ec8b",
+    "recorded_efi_sha256": "64c7d5d73752d05bd0b431034940ad39f410a656fddfcaf0e54f73251ef98aa1"
+  },
+  "bootenv": {
+    "relative": "efi-test/usb-bootenv-20261226-162723-481505/bootenv.json",
+    "collector": "usb-bootenv-v1/tools/capture_bootenv.py",
+    "collector_sha256": "ec5e2190320790dbf3811ee2a6588e28f095d0f4681720681323bedc007d58a6",
+    "query_sha256": "e401a365d6451f85534527a2471bbe713d47e44e2d7744037b3f33cff1e03bbb",
+    "recorded_efi_sha256": "a580bfdaf7102b5f03385cee46ddaa02415ac19589222cbc8def3993fe1bc8cd"
+  },
+  "b11_pre": {
+    "relative": "efi-test/usb-alignedspan-20261226-172722-769130/alignedspan.json",
+    "collector": "b11-aligned-span-v1/tools/capture_alignedspan.py",
+    "collector_sha256": "76615ed34aec010453377453bac48906f40fe619940ff276560b11b993d6caf1",
+    "query_sha256": "26dba7259373e1dc9066ca268313ebc133cae5059e78bc89bff8ebf501dbb731",
+    "recorded_efi_sha256": "5b40133c54b97f2ef96b73de0417c771c45f76b1e08f42b14b3413100b4487e2"
+  },
+  "b12_pre": {
+    "relative": "efi-test/usb-ownedcanary-20261226-173958-300782/ownedcanary.json",
+    "collector": "b12-owned-canary-v1/tools/capture_ownedcanary.py",
+    "collector_sha256": "034b0732d0fd8c6b4bbc88cd4ff41c861c6d9f8572fd960e2b2555c4ccc3d219",
+    "query_sha256": "d3600d3b006bf2d252ea4ba9b5e6432ca1d3a8697ff657f4f420f77de51c3fa0",
+    "recorded_efi_sha256": "6a63cba9a85427a1a735185ef05bbe3167e3cc2fb4b7012a6b55335ba437a6a4"
+  }
+}

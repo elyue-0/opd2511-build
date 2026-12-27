@@ -1,0 +1,107 @@
+--- a/cpp/pm4-a740/src/emitter.cpp
++++ b/cpp/pm4-a740/src/emitter.cpp
+@@ -580,3 +580,25 @@
++// An sRGB view changes sampling but never the encoded blocks. Equal block
++// sizes alone do not imply compatible BC codecs, signedness or float types.
++static uint16_t bc_copy_family(uint16_t fmt) {
++    switch (fmt) {
++        case NM_FMT_BC1_RGBA_SRGB:       return NM_FMT_BC1_RGBA;
++        case NM_FMT_BC2_RGBA_SRGB:       return NM_FMT_BC2_RGBA;
++        case NM_FMT_BC3_RGBA_SRGB:       return NM_FMT_BC3_RGBA;
++        case NM_FMT_BC7_RGBA_UNORM_SRGB: return NM_FMT_BC7_RGBA_UNORM;
++        case NM_FMT_BC1_RGBA:
++        case NM_FMT_BC2_RGBA:
++        case NM_FMT_BC3_RGBA:
++        case NM_FMT_BC4_R_UNORM:
++        case NM_FMT_BC4_R_SNORM:
++        case NM_FMT_BC5_RG_UNORM:
++        case NM_FMT_BC5_RG_SNORM:
++        case NM_FMT_BC6H_RGB_FLOAT:
++        case NM_FMT_BC6H_RGB_UFLOAT:
++        case NM_FMT_BC7_RGBA_UNORM:      return fmt;
++        default:                         return NM_FMT_NONE;
++    }
++}
++
+ // Format for a byte-exact blit copy. 4:2:2 textures (MTLPixelFormatGBGR422 / BGRG422) have no A2D render format
+ // and are always linear, like Turnip's 4:2:2 images (tu_image.cc tiling_possible), so their 2 bytes per pixel are
+ // copied as R8G8; every other format copies with its own format.
+@@ -7066,6 +7088,78 @@
+                     (src_stride & 0x3Fu) != 0 || (dst_stride & 0x3Fu) != 0) {
+                     return NM_EMIT_ERR_INVALID_ALIGNMENT;
+                 }
++                // Only whole, independent linear base surfaces. Region payloads
++                // also express subresources and must retain their own bounds.
++                const auto bc = bc_copy_family(src_fmt);
++                if (bc != NM_FMT_NONE || bc_copy_family(dst_fmt) != NM_FMT_NONE) {
++                    if (bc == NM_FMT_NONE || bc != bc_copy_family(dst_fmt) ||
++                        cmd.payload_bytes || src_layout != NM_LAYOUT_LINEAR ||
++                        dst_layout != NM_LAYOUT_LINEAR) {
++                        return NM_EMIT_ERR_UNSUPPORTED_FEATURE;
++                    }
++                    uint32_t bw, bh;
++                    const uint16_t alias = bc_raw_copy_alias_format(bc, bw, bh);
++                    if (bw != 4 || bh != 4 ||
++                        (alias != NM_FMT_RG32_UINT && alias != NM_FMT_RGBA32_UINT)) {
++                        return NM_EMIT_ERR_UNSUPPORTED_FEATURE;
++                    }
++                    // In block units these dimensions fit both A2D windows.
++                    // TPL1 encodes pitch in bytes, RB in units of 64 bytes.
++                    if (copy_w > 16384u || copy_h > 16384u ||
++                        src_stride > (A7XX_TPL1_A2D_SRC_TEXTURE_PITCH_PITCH__MASK >>
++                                      A7XX_TPL1_A2D_SRC_TEXTURE_PITCH_PITCH__SHIFT) ||
++                        (dst_stride >> 6) > A6XX_RB_A2D_DEST_BUFFER_PITCH__MASK) {
++                        return NM_EMIT_ERR_BOUNDS_OVERFLOW;
++                    }
++                    const uint32_t cols = (copy_w + bw - 1u) / bw;
++                    const uint32_t rows = (copy_h + bh - 1u) / bh;
++                    const uint64_t row_bytes = cols * pixel_format_bpp(alias);
++                    if (src_stride < row_bytes || dst_stride < row_bytes) {
++                        return NM_EMIT_ERR_BOUNDS_OVERFLOW;
++                    }
++                    // Accept an explicit resource span or the Rust planner's
++                    // per-command read/write relocations. Never infer authority
++                    // from another command's descriptors or the inline VAs.
++                    const bool direct = cmd.resource_count == 2 && cmd_relocs.empty();
++                    if (!direct && (cmd.resource_count || cmd_relocs.size() != 2)) {
++                        return NM_EMIT_ERR_INVALID_ARGUMENT;
++                    }
++                    const NmResourceDescriptor *src = nullptr, *dst = nullptr;
++                    for (uint32_t n = 0; n < 2; ++n) {
++                        const NmRelocEntry *rel = direct ? nullptr : &cmd_relocs.ptr[n];
++                        const uint64_t idx = rel ? rel->resource_index :
++                            static_cast<uint64_t>(cmd.resource_start) + n;
++                        if (idx >= hdr.resource_count) return NM_EMIT_ERR_INVALID_ARGUMENT;
++                        const auto &r = resources[idx];
++                        const auto &a = r.gpu_addr;
++                        const bool read = a.va == src_va;
++                        const uint32_t access = read ? 1u : 2u;
++                        const uint32_t pitch = read ? src_stride : dst_stride;
++                        auto &slot = read ? src : dst;
++                        if (slot || (!read && a.va != dst_va) || r.token.kind != NM_RES_TEXTURE_2D ||
++                            !(r.visibility.gpu_access_mask & access) || r.layout != NM_LAYOUT_LINEAR ||
++                            r.pixel_format != (read ? src_fmt : dst_fmt) ||
++                            r.stride_bytes != pitch || r.width != copy_w || r.height != copy_h ||
++                            (rel && (rel->offset_in_resource || rel->expected_va != a.va ||
++                                     rel->access_flags != access))) {
++                            return NM_EMIT_ERR_INVALID_ARGUMENT;
++                        }
++                        if (a.size_bytes < static_cast<uint64_t>(rows - 1u) * pitch + row_bytes ||
++                            a.size_bytes > UINT64_MAX - a.va) {
++                            return NM_EMIT_ERR_BOUNDS_OVERFLOW;
++                        }
++                        slot = &r;
++                    }
++                    if (!src || !dst || src->token.id == dst->token.id ||
++                        (src_va < dst_va + dst->gpu_addr.size_bytes &&
++                         dst_va < src_va + src->gpu_addr.size_bytes)) {
++                        return NM_EMIT_ERR_INVALID_ARGUMENT;
++                    }
++                    src_fmt = dst_fmt = alias;
++                    src_surf_w = dst_surf_w = copy_w = cols;
++                    src_surf_h = dst_surf_h = copy_h = rows;
++                    raw_bit_copy = true;
++                }
+                 enum a3xx_color_swap src_swap{}, dst_swap{};
+                 enum a6xx_2d_ifmt src_ifmt{}, dst_ifmt{};
+                 bool src_srgb = false, dst_srgb = false;

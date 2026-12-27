@@ -43,7 +43,7 @@ Both full [upstream PM4 runs](https://github.com/zhangxucheng018/NativeMetal/blo
 | Default | 43 / 50 | 7994, 8998, 10215, 10978, 11689, 12196, 13474 |
 | `NATIVE_METAL_DISABLE_FAST_SYNC=1` | 45 / 50 | 8998, 10215, 10978, 11689, 13474 |
 
-The other cases cover tile culling, packet decoding, BC texture blits, write ordering and occlusion queries. These failures need separate triage. They prevent a general emitter qualification. The test runner preserves assertions and records the individual stderr messages.
+The [BC texture copy comparison](BC_COPY.md) diagnoses all seven failures and tests a separate patch for line 11689. The baseline runner continues to use the unmodified emitter. Six failures remain in the default configuration with that patch. Keep general emitter qualification on hold.
 
 ## Choosing source dependencies
 

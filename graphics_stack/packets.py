@@ -72,6 +72,13 @@ def upstream_tests(out, run, objects):
     """Keep the original suite and assertion exits. Isolate named tests for diagnosis."""
     src = GPU / "tests/pm4_a740_test.cpp"
     run([*CXX, src, *objects, "-o", "pm4_test"])
+    tests = isolate_tests(out)
+    run([*CXX, "isolated.cpp", *objects, "-o", "pm4_isolated"])
+    return observe_tests(out, run, tests)
+
+
+def isolate_tests(out):
+    src = GPU / "tests/pm4_a740_test.cpp"
     main = (out / src).read_text().split("\nint main(", 1)[1]
     tests = re.findall(r"^    (test_\w+)\((\w*)\);$", main, re.MULTILINE)
     require(len(tests) == len({name for name, _ in tests}) == 50, "upstream named test set")
@@ -82,14 +89,17 @@ def upstream_tests(out, run, objects):
                 + 'int main(int argc, char **argv) {\n    assert(argc == 2);\n'
                 + body + '    return 2;\n}\n')
     (out / "isolated.cpp").write_text(dispatch)
-    run([*CXX, "isolated.cpp", *objects, "-o", "pm4_isolated"])
+    return tests
+
+
+def observe_tests(out, run, tests, prefix="./"):
     results = {}
     for name, env in [("default", {}), ("slow", {"NATIVE_METAL_DISABLE_FAST_SYNC": "1"})]:
-        p = run(["./pm4_test"], extra=env, observation=True)
+        p = run([prefix + "pm4_test"], extra=env, observation=True)
         (out / (name + ".log")).write_bytes(p.stdout + p.stderr)
         failures = {}
         for case, _ in tests:
-            single = run(["./pm4_isolated", case], extra=env, observation=True)
+            single = run([prefix + "pm4_isolated", case], extra=env, observation=True)
             if single.returncode:
                 failures[case] = single.stderr.decode(errors="replace")[-512:]
         results[name] = dict(returncode=p.returncode, stderr=p.stderr.decode(errors="replace")[-512:],

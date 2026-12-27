@@ -35,6 +35,25 @@ class Inventory(unittest.TestCase):
                 sdk.optional_metal(self.work, self.out)
         self.assertEqual(list(self.out.iterdir()), [])
 
+    def test_aliased_sdk_root_and_escaping_header(self):
+        # macOS temporary paths can traverse /var -> /private/var.
+        real = self.work / "actual"
+        sdkpath = self.work / "alias"
+        headers = real / "System/Library/Frameworks/Kernel.framework/Headers"
+        hdr = headers / sdk.SDK_HEADERS[0]
+        hdr.parent.mkdir(parents=True)
+        hdr.write_text("local")
+        sdkpath.symlink_to(real, target_is_directory=True)
+        with patch.object(sdk, "visibility", return_value=[sdk.SDK_HEADERS[0]]):
+            r = sdk.headers(sdkpath, self.work)
+            self.assertEqual(r["headers"][sdk.SDK_HEADERS[0]]["bytes"], 5)
+            external = self.work / "other.h"
+            external.write_text("external")
+            hdr.unlink()
+            hdr.symlink_to(external)
+            with self.assertRaisesRegex(ValueError, "unexpected SDK member"):
+                sdk.headers(sdkpath, self.work)
+
     def test_userspace_does_not_qualify(self):
         root = self.work / "System/Library/Frameworks"
         k = root / "Kernel.framework/Headers"

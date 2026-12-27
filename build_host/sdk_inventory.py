@@ -17,6 +17,7 @@ PIN = "cfadd90dc7630598bbd05479b0312025cc6a704452e01d4ee532d40d06f6dac7"
 
 
 def headers(sdk, work):
+    sdk = sdk.resolve(strict=True)
     directory, files = locate(sdk)
     need(directory.is_dir() and directory.resolve().is_relative_to(sdk), "missing SDK kernel headers")
     # The include search is intentionally restricted to this one root. No B36 or user headers.

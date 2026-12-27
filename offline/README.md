@@ -1,0 +1,37 @@
+# Local kernel collection experiment
+
+This experiment keeps the Apple inputs, private key, binaries and RAM captures out of Git and CI logs. Use a private Linux directory and Python 3.11 or newer. The base checkout is [UniXNU at the B35 pin](https://github.com/UniXNU/UniXNU/tree/0531d414fd04dcf60a3019e6e247547c8b33a326). Use [XnuPrelink](https://github.com/UniXNU/XnuPrelink/tree/dde468a0dc0b9b876c60a4697f8a761c9fd59ddf) for KIT and [LZFSE](https://github.com/lzfse/lzfse/tree/e634ca58b4821d9f3d560cdc6df5dec02ffc93fd) for the decoder. These tools and the pinned Apple inputs are already cached in the original WSL workspace.
+
+For [build 52047863141](https://github.com/elyue-0/opd2511-build/actions/runs/52047863141), set ARCHIVE to the verified prelink ZIP from the same job. Run commands from the root of this checkout. The first stock.py invocation on a new workspace needs --fetch to read the two required IPSW members. Later runs only check local files.
+
+```sh
+umask 077
+S=$(realpath ../m1-work/stock)
+UNI=$(realpath ../b33-xnu-work/b33-49gdmrso/UniXNU)
+KIT="$S/XnuPrelink-dde468a0dc0b9b876c60a4697f8a761c9fd59ddf"
+ORIG="$S/ipsw/26C5035r"
+PROF="$UNI/profiles/os/macos-27.3-26C5035r/profile.toml"
+export UNIXNU_TOOLCHAIN="$S/tools" LD_LIBRARY_PATH="$S/tools/lib"
+python3 -B offline/stock.py "$UNI" "$S"
+python3 -B offline/prelink.py --kit "$KIT" --profile "$PROF" \
+  --stock "$ORIG/kernelcache.decompressed" --archive "$ARCHIVE" \
+  --key ../m1-work/private/recipient.key --work "$S" \
+  --expected 7572c660b816ca06515aa945274c19361061c0ae048fd9683464857a922a6033 \
+  --revision 65839e73f92bf45a8549c51a3bc57caf9129a290
+```
+
+Set D to the newly printed pair directory. The native input is the unstripped pre-CTF collection link. The final standalone binary has different fixups. Do not substitute it here.
+
+```sh
+N="$D/mach.development.bcm2837.unstripped.noctf"
+KERNEL="$D/kernel.macho"
+SHA256=ec1a3118877397d6ec2f3c231af05ee497a3517ff00e3ebbc85ad409bcd2cb37
+python3 -B offline/check_security_kc.py "$ORIG/kernelcache.decompressed" "$N" \
+  --manifest "$ORIG/BuildManifest.plist" --im4p "$ORIG/kernel.im4p"
+python3 -B offline/check_candidate.py "$KERNEL" "$ORIG/kernelcache.decompressed" \
+  "$N" "$D/kernel.map.json" --sha256 "$SHA256"
+```
+
+The manifest comparison establishes consistency of the original KernelCache digest. It supplies neither a personalized boot manifest nor signature validation. MAPPED_ONLY covers AppleImage4 and AMFI with their selected dependencies. The full matcher still reports 139 unpaired targets outside this closure.
+
+The independent audit compares the registered members, input and output pointers, XNU split relocations and leftover segment bytes. The observed file has eight registered images including XNU. It retains the text of 354 other unregistered extensions in an outer executable segment. The AMFI stack-size reference uses the upstream stack-shift mapping and still needs runtime qualification. Keep this file private and restricted to the [isolated QEMU lab](../adt/README.md). It is unsuitable for device handoff.

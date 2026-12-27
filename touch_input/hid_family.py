@@ -57,7 +57,7 @@ def stock_table(image, required):
                 target_method_order_verified=False,target_instance_size_verified=False)
 
 
-def source_order(data):
+def source_order(data, class_name="NativeHidInput"):
     """Only the public-source .o has name-bearing per-slot relocations. Never read KC table data."""
     from types import SimpleNamespace
     p.examine(data)
@@ -71,8 +71,9 @@ def source_order(data):
             commands[2]=at+8
         at += length
     rows = metadata(SimpleNamespace(data=data,commands=commands),False)
-    tab, = [r for r in rows if r[0]=="__ZTV14NativeHidInput"]
-    stop, = [r for r in rows if r[0]=="__ZTVN14NativeHidInput9MetaClassE"]
+    encoded = str(len(class_name))+class_name
+    tab, = [r for r in rows if r[0]=="__ZTV"+encoded]
+    stop, = [r for r in rows if r[0]=="__ZTVN"+encoded+"9MetaClassE"]
     need(tab[2]==stop[2] and tab[2]>0,"different object sections")
     section,segment,address,size,_,_,reloc,nrel = sections[tab[2]-1]
     need((section.rstrip(b"\0"),segment.rstrip(b"\0"))==(b"__const",b"__DATA"),"object table section")

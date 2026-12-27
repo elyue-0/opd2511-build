@@ -67,6 +67,19 @@ def derive(uni, board, source):
              "stack allocator drift")
     apply(source, HERE / "stack-layout.patch")
     changed[stack] = b35.sha(source / stack)
+    # Only the usable portion of a stack is aligned. Keep both leading
+    # guards and the trailing guard. Rebuild the three VM translation units.
+    allocator = {
+        "osfmk/vm/vm_kern.c": "e65e8f031cdce765bb506515a62bf66e17ab1d12460e3aab551e1ffba01354b5",
+        "osfmk/vm/vm_map.c": "51b0d44240ad11dbf51d4c7ef4ce57ef4820ce7ea84f146d8928a38ee9f806e0",
+        "osfmk/vm/vm_map_internal.h": "d5b9d809ce51c0e83c57be7098de661ce391a3545bf3a5e8b674fc796e29abfe",
+        "osfmk/vm/vm_map_store.c": "e7af6bb141b0d5152f3edba48d7e361b5ddc72c40dc9a21f16d259bf76d36e95",
+        "osfmk/vm/vm_map_store_internal.h": "b5f850b8ed88973d45aa54f4c4fbcdb7da5e1a2028cc637d90bfa455bc5bd923",
+    }
+    for name, digest in allocator.items():
+        b35.need(b35.sha(source / name) == digest, "VM allocator drift " + name)
+    apply(source, HERE / "stack-alignment.patch")
+    changed.update({name: b35.sha(source / name) for name in allocator})
     return changed
 
 

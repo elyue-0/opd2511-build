@@ -11,6 +11,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--run-id', type=int, required=True)
     cli.add_argument('--attempt', type=int, required=True)
+    cli.add_argument('--platform-inputs', action='store_true', help='require board clocks and DRAM profile')
     cli.add_argument('--cold-stacks', action='store_true', help='require the delayed cold entry profile')
     cli.add_argument('--revision', required=True)
     cli.add_argument('--artifacts', type=Path, required=True, help='independently saved Actions REST metadata')

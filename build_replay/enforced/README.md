@@ -49,3 +49,16 @@ python3 -B -Werror -m unittest -v build_replay.enforced.test_stacks bootstrap_tr
 ~~~
 
 No source fragment or link receipt alone establishes execution. Existing hardware authorization remains exhausted.
+
+## Platform inputs
+
+The development workflow selects both `--cold-stacks` and `--platform-inputs` for a push touching that workflow. Manual dispatch still builds the original strict profile. Pass both options to `build_replay.intake` and `policy_restore.final_image` only for the combined profile. The receipt must match the selection at each step.
+
+The third marker follows a checked five-file update of the delayed-stack tree. The [clock change](../../board_timing/README.md) requires a single running CPU and a valid timebase matching CNTFRQ_EL0 before optional scaling. Unknown CPU and bus rates remain absent at publication. The [DRAM change](../../boot_contract/dram-alignment.patch) checks both widths before copying from potentially four-byte aligned properties. Replacing just those five hashes must recover the preceding 6,129-file inventory. The resulting SHA-256 is `8e89f09434b5700180a107fe930e25c812aba1243fe2d669ecbc94f80aee7a08`.
+
+Each target object must be present in the full 1,086-object set built after the final marker. The three linked images must each contain a CNTFRQ_EL0 read in pe_identify_machine and the new error diagnostics. These checks cover static evidence only. Runtime checks must still demonstrate the optional rates, ADT mapping and CPU state on a specific target. No physical handoff is approved.
+
+~~~sh
+python3 -B -m build_replay.enforced.offline --scratch "$SCRATCH" --cold-stacks --platform-inputs
+python3 -B -Werror -m unittest -v build_replay.enforced.test_platform_inputs build_replay.enforced.test_runner
+~~~

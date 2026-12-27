@@ -83,7 +83,8 @@ def history(workspace, rd, evidence, native):
     return result
 
 
-def replay(workspace, scratch, evidence, *, cold_stacks=False):
+def replay(workspace, scratch, evidence, *, cold_stacks=False, platform_inputs=False):
+    runner.board.select(cold_stacks, platform_inputs)
     require(sys.platform == 'linux', 'WSL source-only test')
     native = policy_module()
     report = dict(apple_compilation=False, physical_handoff='HOLD', boot_demonstrated=False)
@@ -111,9 +112,11 @@ def replay(workspace, scratch, evidence, *, cold_stacks=False):
             raise ValueError('empty object tree accepted')
         if cold_stacks:
             stacks.prepare(native, uni, report)
+            if platform_inputs:
+                runner.board.prepare(native, uni, report)
             negative = dict(report)
             try:
-                stacks.verify(native, uni, negative)
+                stacks.verify(native, uni, negative, platform_inputs=platform_inputs)
             except FileNotFoundError as error:
                 require(negative['policy_restore']['stage'] == 'HOLD' and
                         Path(error.filename).is_relative_to(uni/'build'), 'unexpected missing inputs')
@@ -136,8 +139,9 @@ if __name__ == '__main__':
     parser.add_argument('--workspace', type=Path, default=ROOT.parent)
     parser.add_argument('--scratch', type=Path, required=True)
     parser.add_argument('--evidence', type=Path, default=Path('/mnt/e/OPD2511/evidence'))
+    parser.add_argument('--platform-inputs', action='store_true')
     parser.add_argument('--cold-stacks', action='store_true')
     args = parser.parse_args()
     print(json.dumps(replay(args.workspace.resolve(), args.scratch.resolve(), args.evidence.resolve(),
-                            cold_stacks=args.cold_stacks),
+                            cold_stacks=args.cold_stacks, platform_inputs=args.platform_inputs),
                      sort_keys=True, indent=2))

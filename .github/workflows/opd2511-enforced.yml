@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           cd "$RUNNER_TEMP/opd2511-enforced-source"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            python3 -Bu -m build_replay.enforced --apple-build --cold-stacks
+            python3 -Bu -m build_replay.enforced --apple-build --cold-stacks --platform-inputs
           else
             python3 -Bu -m build_replay.enforced --apple-build
           fi

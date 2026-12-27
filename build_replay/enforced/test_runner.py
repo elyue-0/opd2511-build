@@ -148,6 +148,9 @@ class Boundaries(unittest.TestCase):
         self.assertIn('    paths: [.github/workflows/opd2511-enforced.yml]\n', body)
         self.assertIn("    branches: [codex/opd2511-m1]\n", body)
         self.assertIn("  contents: read\n", body)
+        build = 'python3 -Bu -m build_replay.enforced --apple-build'
+        self.assertEqual([line.strip() for line in body.splitlines() if build in line],
+                         [build+' --cold-stacks --platform-inputs', build])
         self.assertNotRegex(body, r'actions/cache|restore-keys|secrets\.|continue-on-error|\.pem|\.log')
         self.assertEqual(body.count('uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f'), 3)
         self.assertEqual(body.count("if: success() && steps.links.outcome == 'success'"), 2)

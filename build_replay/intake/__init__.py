@@ -31,11 +31,11 @@ def paired(summary, report, revision):
     require(strict_equal(summary, expected), 'STATUS_REPORT_MISMATCH')
 
 
-def checks(report, revision, *, cold_stacks=False):
+def checks(report, revision, *, cold_stacks=False, platform_inputs=False):
     # Reuse the post-import checker's necessary receipt conditions. No
     # plaintext is present here. Only final_image.bundle can check images.
     from policy_restore import final_image, native
-    final_image._receipt(report, revision, cold_stacks=cold_stacks)
+    final_image._receipt(report, revision, cold_stacks=cold_stacks, platform_inputs=platform_inputs)
     require(report['classic_available'] is True and report['desktop'] == 'HOLD' and
             report['derived'] == DERIVED and report['patched_sha256'] == PATCHED and
             report['patch_list_sha256'] == PATCHES and report['config_sha256'] == CONFIG and
@@ -109,7 +109,7 @@ def publish(path, data):
 
 
 def verify(paths, artifacts, run_id, attempt, revision, *, report_out=None, metadata_sha256=None,
-           cold_stacks=False):
+           cold_stacks=False, platform_inputs=False):
     require(set(paths) == set(files.KINDS), 'NEED_ALL_THREE_PACKAGES')
     with files.ordinary(artifacts, 4 << 20) as source:
         raw = source.read()
@@ -123,7 +123,7 @@ def verify(paths, artifacts, run_id, attempt, revision, *, report_out=None, meta
         require(raw == z['prelink'].read(REPORT), 'CROSS_PACKAGE_RECEIPT_BYTES')
         report = files.document(raw)
         paired(summary, report, revision)
-        checks(report, revision, cold_stacks=cold_stacks)
+        checks(report, revision, cold_stacks=cold_stacks, platform_inputs=platform_inputs)
         verified = products(z['link'], z['prelink'], report)
     if report_out is not None:
         publish(report_out, raw)

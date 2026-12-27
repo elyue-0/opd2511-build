@@ -50,24 +50,41 @@ def prepare(native, uni, report):
     report['cold_stacks'] = dict(PROFILE)
 
 
-def verify(native, uni, report):
-    saved = report.get('policy_restore')
-    report['policy_restore'] = dict(stage='HOLD', status='HOLD')
+def provenance(native, uni, report, saved):
     source, obj, baseline, marker = original(native, uni, saved)
     require(report.get('cold_stacks') == PROFILE and native.checked(marker) == marker_bytes(saved)
             and marker.stat().st_nlink == (source/cold.FILE).stat().st_nlink == 1
             and marker.stat().st_mtime_ns >= max(baseline.stat().st_mtime_ns, (source/cold.FILE).stat().st_mtime_ns),
             'missing cold source provenance')
-    identity(native, source)
+    return source, obj, marker
+
+
+def verify(native, uni, report, *, platform_inputs=False):
+    from . import platform_inputs as board
+    saved = report.get('policy_restore')
+    report['policy_restore'] = dict(stage='HOLD', status='HOLD')
+    source, obj, marker = provenance(native, uni, report, saved)
+    require(type(platform_inputs) is bool and platform_inputs == ('platform_inputs' in report),
+            'wrong platform profile')
+    if platform_inputs:
+        marker = board.verify(native, source, marker, report, saved)
+    else:
+        identity(native, source)
     names = native.link_inputs(obj, native.generated(obj))
+    if platform_inputs:
+        require(board.OBJECTS.issubset(names), 'missing platform objects')
     detail = native._objects(obj, names, marker.stat().st_mtime_ns)
     require(detail['groups'] == 8 and detail['objects'] == 1086 and
             json.dumps(detail['initial_values']) == '[1, 1, 1]' and
             re.fullmatch('[0-9a-f]{64}', detail['object_manifest_sha256']), 'incomplete policy verification')
-    report['policy_restore'] = dict(saved, **detail, stage='OBJECTS_VERIFIED', source_sha256=TREE)
+    report['policy_restore'] = dict(saved, **detail, stage='OBJECTS_VERIFIED',
+                                    source_sha256=board.TREE if platform_inputs else TREE)
 
 
-def linked(path, expected):
+def linked(path, expected, *, platform_inputs=False):
     data = path.read_bytes()
     require(cold.diagnostic.sha(data) == expected, 'cold link changed')
+    if platform_inputs:
+        from . import platform_inputs as board
+        board.linked(data)
     return linked_stacks.audit(data)

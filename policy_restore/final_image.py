@@ -264,7 +264,7 @@ def _cold_record(row, mode):
     return row['prelink_cold_start' if mode == 'noctf' else 'cold_start']
 
 
-def _receipt(report, revision, *, cold_stacks=False):
+def _receipt(report, revision, *, cold_stacks=False, platform_inputs=False):
     """Necessary provenance only. No receipt alone can yield a positive result."""
     need(re.fullmatch('[a-f0-9]{40}', revision) and report['revision'] == revision, 'revision mismatch')
     need(report['status'] == 'PASS' and report.get('scope') == 'ENFORCED_NATIVE_LINKS_ONLY' and
@@ -282,6 +282,12 @@ def _receipt(report, revision, *, cold_stacks=False):
         from build_replay.enforced import stacks
         need(report['cold_stacks'] == stacks.PROFILE, 'cold source receipt mismatch')
         source = stacks.TREE
+    need(type(platform_inputs) is bool and platform_inputs == ('platform_inputs' in report),
+         'wrong platform profile')
+    if platform_inputs:
+        from build_replay.enforced import platform_inputs as board
+        need(cold_stacks and report['platform_inputs'] == board.PROFILE, 'platform source receipt mismatch')
+        source = board.TREE
     record = report['policy_restore']
     need(record['stage'] == 'OBJECTS_VERIFIED' and record['status'] == 'HOLD' and
          record['source_sha256'] == source and record['base_sha256'] == native.BEFORE and
@@ -314,14 +320,14 @@ def _receipt(report, revision, *, cold_stacks=False):
              re.fullmatch('[a-f0-9]{64}', product['sha256']), 'product receipt mismatch ' + mode)
 
 
-def bundle(paths, report_path, revision, *, report_sha256=None, cold_stacks=False):
+def bundle(paths, report_path, revision, *, report_sha256=None, cold_stacks=False, platform_inputs=False):
     """Require all three plaintext products, the native build JSON and an independent revision."""
     need(set(paths) == set(ROLES), 'expected collection, standalone and pre-CTF paths')
     if report_sha256 is not None:
         need(re.fullmatch('[a-f0-9]{64}', report_sha256), 'invalid pinned receipt digest')
     raw = checked(Path(report_path), report_sha256)
     report = json.loads(raw)
-    _receipt(report, revision, cold_stacks=cold_stacks)
+    _receipt(report, revision, cold_stacks=cold_stacks, platform_inputs=platform_inputs)
     images = {}
     for mode in ROLES:
         row, product = _product(report, mode)
@@ -333,6 +339,9 @@ def bundle(paths, report_path, revision, *, report_sha256=None, cold_stacks=Fals
             data = _read(Path(paths[mode]))
             need(digest(data) == product['sha256'], 'cold image drift')
             item['cold_start'] = cold_audit(data)
+            if platform_inputs:
+                from build_replay.enforced import platform_inputs as board
+                item['platform_inputs'] = board.linked(data)
             need(item['cold_start'] == _cold_record(row, mode), 'cold image/receipt mismatch ' + mode)
         images[mode] = item
     relationships = compare(images)
@@ -345,6 +354,7 @@ def bundle(paths, report_path, revision, *, report_sha256=None, cold_stacks=Fals
 
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument('--platform-inputs', action='store_true', help='require board clocks and DRAM profile')
     cli.add_argument('--cold-stacks', action='store_true', help='require the delayed cold entry on all products')
     cli.add_argument('--historical', action='store_true', help='recheck frozen rejection controls')
     cli.add_argument('--lab', type=Path, default=LAB)
@@ -357,7 +367,7 @@ def main():
     paths = {key: getattr(args, key) for key in ROLES}
     native_args = [*paths.values(), args.report, args.revision]
     if args.historical:
-        if any(native_args) or args.report_sha256 is not None or args.cold_stacks:
+        if any(native_args) or args.report_sha256 is not None or args.cold_stacks or args.platform_inputs:
             cli.error('choose either frozen controls or native inputs')
     elif not all(native_args):
         cli.error('provide --collection --standalone --noctf --report --revision')
@@ -366,7 +376,7 @@ def main():
             result = historical(args.lab, args.archive)
         else:
             result = bundle(paths, args.report, args.revision, report_sha256=args.report_sha256,
-                            cold_stacks=args.cold_stacks)
+                            cold_stacks=args.cold_stacks, platform_inputs=args.platform_inputs)
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, IndexError, struct.error, BadZipFile) as error:
         print(json.dumps(dict(status='HOLD', error=str(error), user_space_authorized=False,
                               physical_handoff='HOLD'), sort_keys=True))

@@ -75,25 +75,36 @@ def object_actions(raw):
     return sorted(actions)
 
 
+def link_report(z, job, revision):
+    require(sha256(z.read('base-inputs')).hexdigest() == BASE, 'unexpected Apple cache inputs')
+    record = json.loads(z.read(REPORT))
+    modes = {'collection', 'standalone'} | ({'entrylog'} if job == LOGGER else set())
+    require(record['revision'] == revision and record['status'] == 'PASS' and
+            record['classic_available'] is True and record['boot_demonstrated'] is False and
+            record['physical_handoff'] == 'HOLD' and set(record['links']) == modes,
+            'wrong Apple receipt')
+    actions = {}
+    for mode, row in record['links'].items():
+        checked_row(row)
+        actions[mode] = object_actions(z.read(f'm1-evidence/{mode}.log'))
+        for suffix, key in [('log', 'log_sha256'), ('der', 'encrypted_sha256')]:
+            with z.open(f'm1-evidence/{mode}.{suffix}') as f:
+                require(file_digest(f, 'sha256').hexdigest() == row[key], 'Apple member drift')
+    return record, actions
+
+
+def check_prelink(z, report):
+    require(json.loads(z.read(REPORT)) == report, 'prelink provenance')
+    with z.open('prelink-input/collection.noctf.der') as f:
+        require(file_digest(f, 'sha256').hexdigest() == report['links']['collection']['prelink_encrypted_sha256'],
+                'prelink container drift')
+
+
 def reports(evidence):
     records, actions = {}, {}
     for job, (revision, expected) in JOBS.items():
         with archive(evidence / f'link-{job}.zip', expected) as z:
-            require(sha256(z.read('base-inputs')).hexdigest() == BASE, 'unexpected Apple cache inputs')
-            record = json.loads(z.read(REPORT))
-            modes = {'collection', 'standalone'} | ({'entrylog'} if job == LOGGER else set())
-            require(record['revision'] == revision and record['status'] == 'PASS' and
-                    record['classic_available'] is True and record['boot_demonstrated'] is False and
-                    record['physical_handoff'] == 'HOLD' and set(record['links']) == modes,
-                    'wrong Apple receipt')
-            actions[job] = {}
-            for mode, row in record['links'].items():
-                checked_row(row)
-                actions[job][mode] = object_actions(z.read(f'm1-evidence/{mode}.log'))
-                for suffix, key in [('log', 'log_sha256'), ('der', 'encrypted_sha256')]:
-                    with z.open(f'm1-evidence/{mode}.{suffix}') as f:
-                        require(file_digest(f, 'sha256').hexdigest() == row[key], 'Apple member drift')
-            records[job] = record
+            records[job], actions[job] = link_report(z, job, revision)
     first, second = records[ORDINARY], records[LOGGER]
     for key in ('config', 'derived', 'armcpu', 'invalidated'):
         require(first[key] == second[key], 'Apple input mismatch: ' + key)
@@ -102,10 +113,7 @@ def reports(evidence):
             require(first['links'][mode][field] == second['links'][mode][field],
                     'Apple output mismatch: ' + mode + ' ' + field)
     with archive(evidence / f'prelink-{ORDINARY}.zip', PRELINK) as z:
-        require(json.loads(z.read(REPORT)) == first, 'prelink provenance')
-        with z.open('prelink-input/collection.noctf.der') as f:
-            require(file_digest(f, 'sha256').hexdigest() == first['links']['collection']['prelink_encrypted_sha256'],
-                    'prelink container drift')
+        check_prelink(z, first)
     full = actions[LOGGER]['collection']
     require(full == actions[ORDINARY]['collection'] and len(full) == 1086 and
             set(second['invalidated']) <= {name for _, name in full}, 'unexpected collection compile set')

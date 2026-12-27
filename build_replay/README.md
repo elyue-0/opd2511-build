@@ -132,3 +132,5 @@ No dependency is removed. This experiment leaves the Apple job unchanged. A runn
 trial would still need the original full source, compiler flags, header dependencies,
 forced BSD regeneration, provider verification and all per-mode binary audits. The host
 experiment establishes no count of objects saved on an Apple runner.
+
+See [Apple build recovery](runner.md) for the six GitHub ZIPs, their expiry and the scope of the checks.

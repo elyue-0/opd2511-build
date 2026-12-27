@@ -26,6 +26,8 @@ class Export(NamedTuple):
     flags: int
     ordinal: int = 0
     alias: bytes = b""
+    value: int | None = None
+    auxiliary: int | None = None
 
 
 def uleb(blob, pos, end):
@@ -78,13 +80,14 @@ def terminal(blob, pos, end, count):
     kind = flags & 3
     check(flags < 64 and kind != 3 and (flags & 0x38) in (0, REEXPORT, RESOLVER, VARIANT)
           and not (kind and flags & 0x38), "unsupported export flags")
-    item = Export(flags)
+    item = Export(flags, value=value)
     if flags & REEXPORT:
         check(1 <= value <= count, "re-export ordinal")
         alias, pos = cstring(blob, pos, end, empty=True)
         item = Export(flags, value, alias)
     elif flags & (RESOLVER | VARIANT):
-        _, pos = uleb(blob, pos, end)
+        auxiliary, pos = uleb(blob, pos, end)
+        item = Export(flags, value=value, auxiliary=auxiliary)
     check(pos == end, "trailing terminal data")
     return item
 

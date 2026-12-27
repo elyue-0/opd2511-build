@@ -45,9 +45,9 @@ class Controls(unittest.TestCase):
 
     def test_export_metadata(self):
         node = b"\0\x01x\0\x05"
-        self.assertEqual(s.exports(node+b"\x02\0\x02\0", 1), {b"x": s.Export(0)})
+        self.assertEqual(s.exports(node+b"\x02\0\x02\0", 1), {b"x": s.Export(0, value=2)})
         self.assertEqual(s.exports(node+b"\x04\x08\x01z\0\0", 1), {b"x": s.Export(8, 1, b"z")})
-        self.assertEqual(s.exports(node+b"\x03\x10\x01\x02\0", 0), {b"x": s.Export(16)})
+        self.assertEqual(s.exports(node+b"\x03\x10\x01\x02\0", 0), {b"x": s.Export(16, value=1, auxiliary=2)})
 
     def test_reject_corrupt_tries(self):
         node = b"\0\x01x\0\x05"

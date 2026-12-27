@@ -40,3 +40,5 @@ The slot layout digest covers the sorted file paths followed by a zero byte and 
 The 4 KiB units are an arithmetic partition of the original aligned file segments. No guest request, selected page-in mechanism, helper call, actual bind, loader decision or runtime trust outcome follows from these measurements. No images or security checks were changed.
 
 The [earlier two-subtype census](../source_checks/DYLD_PAGES.md) already measured forward distances in the required graph and a wider executable set. The page, crossing and location totals for this subtype agree. The additional results here link slots to import rows and independently compare each location and bind name with external tools. The wider census also covers format 1, which this reader deliberately excludes.
+
+The [provider section review](DYLD_TARGETS.md) connects these slots to export values, re-export names, addends and resolver ranges on the same unmodified volume.

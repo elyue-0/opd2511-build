@@ -56,6 +56,8 @@ python3 -B -m entry_transport.replay --profile guarded-v1 ../round4/a01/guarded
 
 ## Board review boundary
 
+The [fourth-trial host review](FOURTH.md) records one subsequent guarded-v1 transfer, a reported 768 MiB download limit and the two distinct Android comparison intervals. Its single authorization was consumed. The host logs cannot establish kernel execution.
+
 The [OPD2511 public loading review](PUBLIC_LOAD.md) checks 19 upstream firmware jobs against the source each job actually used. The largest complete CI image was 3,731,456 bytes. No reviewed report establishes a successful one-shot OPD2511 transfer and EFI entry above 25 MiB.
 
 The historical B28 launcher enforces a 2 MiB input limit in its host-side `check_efi`. Its launch authorization has expired. [UniXNU-opd2511's v4 packing notes](https://github.com/zhang1240/UniXNU-opd2511/commit/674a02621b1ec7f7b4d2b09138b6cdb824083065) concern the stock-style boot image path. The [95 MiB calculation](https://github.com/zhang1240/UniXNU-opd2511/blob/6219152635cf1aec95296ed3dad02e1856b3f69c/docs/boot-image.md) derives a disk budget from a 96 MiB partition. Neither number measures the available RAM download capacity.

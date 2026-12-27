@@ -83,3 +83,35 @@ clear TTBR0, TTBR1, TCR and SCTLR at the second stop, alias two otherwise
 identical samples and restore the original absolute EFI reference. Register
 controls update the private file hash so the translation check must detect
 the mismatch. No guest is started.
+
+## Independent headless continuation
+
+Add --advance to select test-5rt9skmo. This separate recording uses the same
+external kernel and five common dependencies. It requires none of the 59
+early files and contains no early initializer samples. Its original result
+digest is 117c970624429a86649412d15c6f16c834d36a770a8c400ba88f0e4f94b92dde.
+
+The incremental set has 122 files totaling 1,807,400 bytes. It includes 119
+recorded files, result.json, and the EFI and 20-byte public nonce from
+handoff/run-odyY2d/0. The manifest SHA-256 is
+21c0bf998f236b9a0372eb168786778517948c1ed98db3ceaaa4a78f5b9caab0.
+Use the same trusted checkout and common.sha256 members described above.
+These commands add the headless files to an export that lacks them.
+
+~~~sh
+python3 -B -m archive_budget.enforced_replay "$SOURCE" --advance --delta-sums > "$RESTORED/advance.sha256"
+cut -c67- "$RESTORED/advance.sha256" |
+    (cd "$SOURCE" && tar -cf - --verbatim-files-from -T -) | tar -xC "$RESTORED"
+(cd "$RESTORED" && sha256sum -c advance.sha256)
+python3 -B -m archive_budget.enforced_replay "$RESTORED" --advance --kernel "$KERNEL"
+OPD_ENFORCED_ADVANCE_ARCHIVE="$RESTORED" OPD_ENFORCED_KERNEL="$KERNEL" \
+  python3 -B -Werror -m unittest -v archive_budget.test_enforced_replay.AdvanceTests
+~~~
+
+A successful replay here verifies a HOLD. The saved continuation records the
+arm_vm_init return, the change of TTBR1 and 14 stops from vm_return through
+_trust_cache_runtime_init to _panic. The Image4 interface was unavailable
+at kern_trustcache.c line 592. The continuation verifier repeats the host
+SecureDT check, then verifies saved translations, code, logs and panic
+arguments. The tests reject the first recording's EFI digest, a false
+return claim and a changed panic line even with matching outer reports.

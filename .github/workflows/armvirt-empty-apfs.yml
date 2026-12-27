@@ -1,0 +1,46 @@
+name: ArmVirt blank APFS control
+on:
+  push:
+    paths:
+      - ".github/workflows/armvirt-empty-apfs.yml"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  control:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - name: Create a fresh empty unpartitioned test image
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP"
+          mkdir blank-apfs
+          cd blank-apfs
+          sw_vers
+          hdiutil create -size 128m -layout NONE -fs APFS -volname ArmVirtBlank -type UDTO blank.cdr
+          python3 -B - <<'PY'
+          import hashlib, json, os, pathlib, struct, subprocess
+          p = pathlib.Path("blank.cdr")
+          if not p.is_file() or p.is_symlink() or p.stat().st_size != 128 << 20:
+              raise SystemExit("unexpected blank image extent")
+          data = p.read_bytes()
+          if struct.unpack_from("<4sIQ",data,32) != (b"NXSB",4096,32768):
+              raise SystemExit("expected a raw 4KiB APFS container at byte zero")
+          r = dict(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data),
+                   revision=os.environ["GITHUB_SHA"], run_id=os.environ["GITHUB_RUN_ID"],
+                   source="hdiutil create 128m APFS UDTO NONE",
+                   macos_build=subprocess.check_output(["sw_vers","-buildVersion"],text=True).strip())
+          with open("fixture.json","x") as f:
+              json.dump(r, f, indent=2)
+          print("ARMVIRT_BLANK",json.dumps(r,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: opd2511-blank-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/blank-apfs/blank.cdr
+            ${{ runner.temp }}/blank-apfs/fixture.json
+          if-no-files-found: error
+          retention-days: 7

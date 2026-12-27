@@ -11,8 +11,11 @@ from stage import HERE, OUT
 from verify import check, command, FW, FW_SHA256, QMP, record, sha, verify
 
 
-def capture(q, folder, stage, pa):
-    q.freeze()
+def capture(q, folder, stage, pa, *, stopped=False):
+    if stopped:
+        check(q.call("query-status")["running"] is False, "expected a debugger stop")
+    else:
+        q.freeze()
 
     def dump(addr, size, suffix):
         check(0 < size <= 1920000 and 0x40000000 <= addr <= 0x80000000-size, "QEMU RAM range")
@@ -37,14 +40,14 @@ def capture(q, folder, stage, pa):
     check(q.call("query-status")["running"] is False, "CPU running")
 
 
-def run(folder):
+def run(folder, *, tracer=None):
     image = folder/"QemuObservation.efi"
     check(sha(FW) == FW_SHA256 and "QEMU_OBSERVATION_ONLY".encode("utf-16le") in image.read_bytes(),
           "wrong VM or executable")
     expected = sha(image)
     negative = folder.name == "1"
     serial = folder/"serial.log"
-    cmd = command(folder)
+    cmd = command(folder, debug=tracer is not None)
     (folder/"args.json").write_text(json.dumps(cmd))
     with serial.open("xb") as out:
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
@@ -72,17 +75,20 @@ def run(folder):
             check(devices == [], "unexpected block device")
             (folder/"block.json").write_text(json.dumps(devices))
             capture(q, folder, "pre", pa)
-            q.call("cont")
-            if not negative:
-                wait("POST_RETAIN_DWELL")
-                capture(q, folder, "retained", pa)
+            if tracer:
+                tracer(q, folder, pa)
+            else:
                 q.call("cont")
-            wait("EBS_REFUSED" if negative else "POST_MARKER_MEMORY_PASS")
-            time.sleep(.08)
-            capture(q, folder, "rejected" if negative else "post", pa)
+                if not negative:
+                    wait("POST_RETAIN_DWELL")
+                    capture(q, folder, "retained", pa)
+                    q.call("cont")
+                wait("EBS_REFUSED" if negative else "POST_MARKER_MEMORY_PASS")
+                time.sleep(.08)
+                capture(q, folder, "rejected" if negative else "post", pa)
             q.call("quit")
             check(proc.wait(timeout=10) == 0 and sha(image) == expected, "VM or image drift")
-        result = verify(folder)
+        result = verify(folder, debug=tracer is not None)
         (folder/"result.json").write_text(json.dumps(result, indent=2)+"\n")
         print(folder.name, result["status"], result["pre"], flush=True)
     finally:

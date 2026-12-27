@@ -6,22 +6,26 @@ import re
 import struct
 import sys
 
+_paths = sys.path[:]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from handoff.observe import FW, FW_SHA256, MASK, QMP, require as check, sha
 from telemetry.decode import decode_ppm, pair
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"entry"))
 from chain.scanout import check_frame, frame
+from rsp import RSP
+sys.path[:] = _paths
 
 Obs = namedtuple("Obs", """state tile negative alloc image size first count stride first_hash
                  midr mpidr hz tick el sctlr fb fb_bytes width height pitch fmt
                  final n step final_hash key used status sp pre_rgb stores post_rgb pre_daif post_daif""")
 
 
-def command(folder):
-    return ["qemu-system-aarch64", "-nodefaults", "-machine", "virt,accel=tcg", "-cpu", "cortex-a57",
+def command(folder, *, debug=False):
+    args = ["qemu-system-aarch64", "-nodefaults", "-machine", "virt,accel=tcg", "-cpu", "cortex-a57",
             "-m", "1024", "-smp", "1", "-display", "none", "-monitor", "none", "-serial", "stdio",
             "-nic", "none", "-no-reboot", "-device", "ramfb", "-bios", str(FW),
             "-kernel", str(folder/"QemuObservation.efi"), "-qmp", f"unix:{folder}/q,server=on,wait=off"]
+    return args + (["-gdb", f"unix:{folder}/g,server=on,wait=off"] if debug else [])
 
 
 def record(folder, stage):
@@ -110,13 +114,13 @@ def screen(folder, stage, r, before):
     return decoded, raw
 
 
-def verify(folder):
+def verify(folder, *, debug=False):
     neg = folder.name == "1"
     stop = "rejected" if neg else "post"
     image = (folder/"QemuObservation.efi").read_bytes()
     check(folder.name in ("0","1") and sha(FW) == FW_SHA256 and
           "QEMU_OBSERVATION_ONLY".encode("utf-16le") in image and
-          json.loads((folder/"args.json").read_text()) == command(folder) and
+          json.loads((folder/"args.json").read_text()) == command(folder, debug=debug) and
           json.loads((folder/"block.json").read_text()) == [], "VM profile")
     serial = (folder/"serial.log").read_text(errors="replace")
     trace = [line.split()[1] for line in serial.splitlines() if line.startswith("B28 ")]

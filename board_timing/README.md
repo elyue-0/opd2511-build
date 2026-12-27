@@ -1,5 +1,7 @@
 # OPD2511 timing and first timer interrupt
 
+See [Canoe interconnect dependencies](BUS_DEPENDENCIES.md) for the shared display, touch and UFS paths and offline tests.
+
 Run locally from the WSL build-ci checkout. These commands use Clang 22, the pinned B8 and B29 records, the raw OPD2511 FDT archive, the third experiment's archived readings, local M1 sources and the three chain captures named in guest.py. The last command also needs QEMU TCG and the linked diagnostic from CI 52109868284.
 
 ```sh

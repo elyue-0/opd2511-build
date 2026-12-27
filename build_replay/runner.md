@@ -131,3 +131,57 @@ python3 -B -m build_replay.runner --live-apple
 
 The live Mac probe is unexecuted in this WSL session. Its platform rejection and the
 offline parts have local test coverage. Neither command contacts a device or starts CI.
+
+## Push range and requested link outcomes
+
+The [current workflow on the development branch](https://github.com/elyue-0/opd2511-build/blob/codex/opd2511-m1/.github/workflows/opd2511-xnu.yml)
+has three separate selectors. GitHub checks push paths, the workflow decides whether
+to link, then [diagnostic.requested](../m1/diagnostic.py) consults only `HEAD^..HEAD`.
+A local counterfactual using two historical tips reproduces a missing logger.
+
+```sh
+python3 -B -m build_replay.plan --before 968501d --after 14ac1af --require-entrylog
+```
+
+This exits 2. The 70-file difference includes the logger edit at 1505c6d. The last
+commit changes other files, so this hypothetical single push would select the ordinary
+links and omit the logger. The successful recorded logger run was a different event.
+A base-only change under B35 through B42 can also change the cache key without matching
+the active push filter. A peripheral-only multi-commit push currently requests the kernel.
+
+The [GitHub push filter rules](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#git-diff-comparisons)
+use direct tip comparisons on an existing branch and different ancestry rules on new
+branches. The current documentation limits the visible diff to 3,000 files. A timed-out
+comparison or more than 1,000 commits can force a run. The offline planner assumes delivery
+and does not emulate server truncation or timeout.
+
+On 2026-12-27, GitHub's default-branch file lookup returned [main/README.md](https://github.com/elyue-0/opd2511-build/blob/main/README.md)
+and HTTP 404 for this workflow on that branch. The development branch returned workflow
+blob `8ab1c750134aafdd3d3232a7bd76d7043cdc0430`.
+[Manual trigger availability](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch)
+depends on the workflow existing on the default branch. Recheck that condition before
+relying on a manual run. Even if delivered, the frozen manual selector omits the logger.
+
+[push-range.patch](proposals/push-range.patch) is review material only. It changes no
+active workflow or M1 code. To test it locally without applying it to this checkout, run
+
+```sh
+git apply --check build_replay/proposals/push-range.patch
+python3 -B -m unittest -v build_replay.test_proposal
+```
+
+The temporary repository permits only file transport. It tests a two-commit shallow
+checkout, a missing previous tip retrieved from a local mirror, a logger edit followed
+by documentation, reverted inputs, mixed and peripheral-only changes, a new ref, manual
+input validation, malformed and missing old tips, and partial link outcomes. It tests
+the actual shell and Python selections from the patch. No GitHub Actions job is created.
+
+The proposal expands the eight base paths, compares the old and new tip trees even
+after a shallow fetch, and fails on an unverifiable boundary. On a new ref with no
+previous tip it conservatively includes the extra diagnostic. The manual boolean
+defaults to false. The link subprocess alone receives the explicit selection.
+The proposed summary includes the requested logger and requires every selected link
+to pass. The existing missing-ld-classic behavior for ordinary collection-only jobs
+is retained. A standalone or logger consumer must still require its own mode receipt.
+The patch does not change artifact retention, grant permissions or restore a cache.
+A workflow change would require a new review of the frozen planner and recipe pins.

@@ -1,0 +1,125 @@
+--- a/.github/workflows/opd2511-xnu.yml
++++ b/.github/workflows/opd2511-xnu.yml
+@@ -5,7 +5,21 @@
+       - ".github/workflows/opd2511-xnu.yml"
+       - "m1/**"
+       - "peripherals/**"
++      - "b35/**"
++      - "b36/**"
++      - "b37/**"
++      - "b39/**"
++      - "b40/**"
++      - "b40-intel/**"
++      - "b41/**"
++      - "b42/**"
+   workflow_dispatch:
++    inputs:
++      entrylog:
++        description: Include the separate terminal entry logger
++        type: boolean
++        required: false
++        default: false
+ permissions:
+   contents: read
+ concurrency:
+@@ -69,6 +83,7 @@
+         id: inputs
+         env:
+           BEFORE: ${{ github.event.before }}
++          DISPATCH_LOGGER: ${{ inputs.entrylog }}
+         shell: bash
+         run: |
+           set -euo pipefail
+@@ -78,12 +93,43 @@
+           git -C "$RUNNER_TEMP/b40-intel-orchestration" checkout --detach "$GITHUB_SHA"
+           repo="$RUNNER_TEMP/b40-intel-orchestration"
+           link=true
+-          # Only omit the kernel for a verified single-commit, peripheral-only push.
+-          if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" == "$(git -C "$repo" rev-parse HEAD^)" ]] &&
+-             git -C "$repo" diff --quiet "$BEFORE" HEAD -- . ':(exclude)peripherals/**'; then
+-            link=false
++          entrylog=false
++          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
++            case "$DISPATCH_LOGGER" in
++              true|false) entrylog="$DISPATCH_LOGGER" ;;
++              *) echo "::error::Invalid entrylog input"; exit 1 ;;
++            esac
++          elif [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ ]]; then
++            if [[ "$BEFORE" == 0000000000000000000000000000000000000000 ]]; then
++              # No previous tip on a new ref. Include the diagnostic conservatively.
++              entrylog=true
++            else
++              if ! git -C "$repo" cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
++                git -C "$repo" fetch --no-tags --depth=1 https://github.com/elyue-0/opd2511-build.git "$BEFORE"
++                test "$(git -C "$repo" rev-parse FETCH_HEAD)" = "$BEFORE"
++              fi
++              test "$(git -C "$repo" rev-parse --verify "$BEFORE^{commit}")" = "$BEFORE"
++              # Compare the two tip trees even when the intervening commits are absent.
++              if git -C "$repo" diff --quiet --no-renames "$BEFORE" HEAD -- m1/entry_log/ m1/diagnostic.py; then
++                entrylog=false
++              else
++                rc=$?
++                [[ "$rc" == 1 ]] || exit "$rc"
++                entrylog=true
++              fi
++              if git -C "$repo" diff --quiet --no-renames "$BEFORE" HEAD -- . ':(exclude)peripherals/**'; then
++                link=false
++              else
++                rc=$?
++                [[ "$rc" == 1 ]] || exit "$rc"
++              fi
++            fi
++          else
++            echo "::error::Missing or malformed push boundary"
++            exit 1
+           fi
+           echo "link=$link" >> "$GITHUB_OUTPUT"
++          echo "entrylog=$entrylog" >> "$GITHUB_OUTPUT"
+           shasum -a 256 "$RUNNER_TEMP/b40-intel-orchestration/b35/"{locks.json,bootstrap.py} "$RUNNER_TEMP/b40-intel-orchestration/b36/"{providers.json,providers.py} "$RUNNER_TEMP/b40-intel-orchestration/b37/"{pins.json,audit.py} "$RUNNER_TEMP/b40-intel-orchestration/b39/"{native.py,storage.py,ar_member.py} "$RUNNER_TEMP/b40-intel-orchestration/b40/"{native.py,matrix.py,matrix.json,readv.h,readv.cpp,readv_test.cpp}
+       - name: Prove host and arm64e target with the pinned Apple toolchain
+         shell: bash
+@@ -217,7 +263,7 @@
+           set -euo pipefail
+           cd "$RUNNER_TEMP/b40-intel-orchestration/m1"
+           python3 -B -m unittest -v
+-          python3 -Bu link.py "$RUNNER_TEMP/b40-intel-work" "$RUNNER_TEMP/m1-evidence"
++          OPD_ENTRYLOG="${{ steps.inputs.outputs.entrylog }}" python3 -Bu link.py "$RUNNER_TEMP/b40-intel-work" "$RUNNER_TEMP/m1-evidence"
+       - name: Summarize actual link and peripheral outcomes
+         if: always()
+         shell: bash
+@@ -234,7 +280,10 @@
+                       if "${{ steps.inputs.outputs.link }}" == "false":
+                           print("* Kernel link skipped for a peripheral-only change.", file=f)
+                           continue
+-                      for link in ("collection", "standalone"):
++                      modes = ["collection", "standalone"]
++                      if "${{ steps.inputs.outputs.entrylog }}" == "true":
++                          modes.append("entrylog")
++                      for link in modes:
+                           row = data.get("links", {}).get(link, {})
+                           print("*", link, row.get("status","HOLD"), row.get("static", {}).get("sha256", ""), file=f)
+                   else:
+--- a/m1/diagnostic.py
++++ b/m1/diagnostic.py
+@@ -70,6 +70,10 @@
+ def requested():
+     """Opt-in to exactly one extra relink on an entry logger change."""
+     import os
++    explicit = os.environ.get("OPD_ENTRYLOG")
++    if explicit is not None:
++        need(explicit in ("true", "false"), "invalid entrylog selector")
++        return explicit == "true"
+     if os.environ.get("GITHUB_EVENT_NAME") != "push":
+         return False
+     r = subprocess.run(["git", "diff", "--quiet", "HEAD^", "HEAD", "--",
+--- a/m1/link.py
++++ b/m1/link.py
+@@ -167,7 +167,7 @@
+         report["links"][mode] = row
+         print("M1_RESULT", mode, json.dumps(row, sort_keys=True), flush=True)
+     report["classic_available"] = classic
+-    report["status"] = "PASS" if any(r["status"] == "PASS" for r in report["links"].values()) else "HOLD"
++    report["status"] = "PASS" if all(report["links"][mode]["status"] == "PASS" for mode in modes) else "HOLD"
+     if extra and report["links"].get("entrylog", {}).get("status") != "PASS":
+         report["status"] = "HOLD"
+     (evidence / "result.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")

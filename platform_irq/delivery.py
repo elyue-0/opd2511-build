@@ -11,7 +11,7 @@ from platform_irq.check import HERE, board, lab, opt
 from platform_irq.tcg import geometry
 
 
-def build(work, source, *, linked_idle=False):
+def build(work, source, *, linked_idle=False, linked_deadline=False):
     part = opt.fragment
     pieces = [
         part(source, "static const uint32_t kVirtualTimerPpi", "static bool psciConduit"),
@@ -24,7 +24,10 @@ def build(work, source, *, linked_idle=False):
         part(source, "void ArmCpu::enableCPUTimeBase (bool enabled)", "void ArmCpu::quiesceCPU"),
     ]
     (work / "driver.inc").write_text("\n".join(pieces))
+    need(not (linked_idle and linked_deadline), "conflicting fixture modes")
     args = ["-DOPD_LINKED_IDLE"] if linked_idle else []
+    if linked_deadline:
+        args.append("-DOPD_LINKED_DEADLINE")
     subprocess.run(["clang++-22", *args, "-target", "arm64e-apple-macos13", "-ffreestanding",
                     "-mgeneral-regs-only", "-fno-rtti", "-fno-exceptions", "-O2", "-std=c++17",
                     "-Werror", "-I", work, "-c", HERE / "delivery_arm64e.cpp", "-o", work / "delivery.o"],
@@ -47,8 +50,8 @@ def build(work, source, *, linked_idle=False):
     return symbols, sha256(raw).hexdigest()
 
 
-def call(work, symbols, gd, rd, size, valid, *, before_irq=None, check_idle=None):
-    with guest(work, "delivery", gic=True) as g:
+def call(work, symbols, gd, rd, size, valid, *, before_irq=None, check_idle=None, files=()):
+    with guest(work, "delivery", files=files, gic=True) as g:
         vector = symbols["_vectors"]
         for offset in range(0, 2048, 128):
             if offset != 0x280 or not valid:

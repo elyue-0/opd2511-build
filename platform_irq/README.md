@@ -74,3 +74,25 @@ The probe checks the unmodified regular M1 and diagnostic M1 images separately, 
 Inside the 32 MiB virtual guest, the idle query returns -1 with M1 idle hooks absent. The SGI selfprobe uses two guard words around its ten results. The caller temporarily enables SIMD for its output stores, then restores CPACR_EL1. The trace must show a single local SGI 0 generation, pending indication, IAR and EOI. This selfprobe polls under a mask. It does not establish delivery to another CPU.
 
 The timer is enabled before DSB SY and WFI with IRQ masked. At WFI return, CNTV_CTL must be 5 and DAIF must still be 0x3c0. The guest must read INTID 27 from HPPIR1 before unmasking, with no exception yet recorded. The same IRQ vector and ERET checks as in the delivery probe then apply. This is a function test with no PSCI firmware call, XNU idle thread or platform sleep. It makes no assertion about tablet wake behavior or power savings.
+
+## Linked M1 deadline programming and idle wake
+
+~~~sh
+python3 -B -m platform_irq.deadline
+python3 -B -m unittest -v platform_irq.test_deadline
+~~~
+
+The test loads the contiguous 13,664,256-byte prefix through the file-backed part of `__DATA` from each sealed M1 binary. It uses an empty RAM tail for zero-initialized data. The monitor checks the prefix on entry and all 10,256,384 bytes of `__TEXT_EXEC` after the timed calls. Every referenced kernel symbol is resolved from the matching Mach-O. The caller checks instructions accessing the relevant thread and CPU fields against the pinned builds. Its small test structures contain a CPU pointer, synthetic clock and idle offsets, and room for the actual state written by M1. They do not represent an XNU thread capable of scheduling.
+
+Each run uses the archived APFS test ADT for the selected timebase, minimal boot arguments, fresh QEMU GIC addresses and no APFS disk. The original linked `PE_init_platform(false, args)` returns after SecureDT and clock initialization. The listener checks the ten reported clock fields, both scale factors, denominator shift and reciprocal. The source-level optional clock patch is absent here. The archived ADTs contain virtual CPU and bus rates.
+
+The test then follows the M1 calls through `setPop`, `ml_set_decrementer`, `ml_get_decrementer`, `SetIdlePop`, `ClearIdlePop` and `ml_get_timer_pending`. It samples the counter at the MRS in `ml_get_timebase`, observes the effective delay stored by M1, steps each MSR to CNTV_TVAL_EL0 and checks CNTV_CVAL_EL0. The configured delay in counter ticks must be `ceil(delay * den / num)`. A positive decrementer read must convert back to the published timebase. An expired signed value must retain its original bits.
+
+| Timebase | Expired target, minimum 10 ticks | Distant target, maximum 2147483647 ticks |
+| --- | ---: | ---: |
+| Native 19.2 MHz | 10 | 2147483647 |
+| Scaled 24 MHz | 8 | 1717986918 |
+
+A third request targets a point 100 ms ahead. Zero idle latency preserves the programmed deadline. A test latency of 10 ms advances the idle target while preserving the original target. The virtual timer wakes WFI with IRQ masked. The linked clear path must remove the idle marker without rearming a pending timer. On unmask, the test vector receives INTID 27 exactly once and the normal delivery checks apply.
+
+The two periods are synthetic inputs. Trace times include debugger operations. This check establishes neither physical latency nor a complete interrupt dispatcher. It uses a private stack, a test vector and a single virtual CPU. No XNU scheduler, kernel boot, firmware sleep, physical MMIO or device change occurs. Physical handoff remains **HOLD**.

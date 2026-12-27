@@ -23,6 +23,9 @@ struct ArmCpu {
     void enableCPUTimeBase(bool);
 };
 #include "driver.inc"
+#ifdef OPD_LINKED_DEADLINE
+#include "deadline_arm64e.hpp"
+#endif
 #ifdef OPD_LINKED_IDLE
 #include "linked.inc"
 extern "C" {
@@ -74,11 +77,15 @@ extern "C" int opd_delivery(uintptr_t gd, uintptr_t rd, uint64_t size) {
     sgi_samples[11] = UINT64_MAX;
     m1_probe(&sgi_samples[1]);
     __asm__ volatile("msr cpacr_el1, %0\n isb" :: "r"(cpacr) : "memory");
-#else
+#elif !defined(OPD_LINKED_DEADLINE)
     cpu.enableCPUTimeBase(false);
 #endif
     uint64_t hz;
     __asm__ volatile("mrs %0, cntfrq_el0" : "=r"(hz));
+#ifdef OPD_LINKED_DEADLINE
+    const uint64_t start = counter();
+    run_deadlines(&cpu);
+#else
     const uint64_t start = counter(), deadline = start + hz / 100;
     witness[6] = deadline;
     __asm__ volatile("msr cntv_cval_el0, %0\n isb" :: "r"(deadline) : "memory");
@@ -96,6 +103,7 @@ extern "C" int opd_delivery(uintptr_t gd, uintptr_t rd, uint64_t size) {
     if (witness[1] || pending != kVirtualTimerPpi || ctl != 5 || !(mask & 0x80)) return 6;
 #else
     cpu.enableCPUTimeBase(true);
+#endif
 #endif
     __asm__ volatile("msr daifclr, #2\n isb" ::: "memory");
     while (witness[1] == 0) {

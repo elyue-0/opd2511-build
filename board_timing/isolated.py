@@ -52,6 +52,20 @@ def machine(*, cpus=1, gic=False, dump=False):
             "-serial", "none", "-nic", "none", "-no-reboot"]
 
 
+class CheckedGuest(RSP):
+    """Compare larger ranges through the local monitor while stopped at a breakpoint."""
+
+    def __init__(self, gs, monitor, work):
+        super().__init__(gs)
+        self.monitor = monitor
+        self.snapshot = work / "loaded.bin"
+
+    def compare(self, address, expected):
+        need(0x40000000 <= address < address + len(expected) <= 0x42000000, "outside test RAM")
+        self.monitor.call("pmemsave", val=address, size=len(expected), filename=str(self.snapshot))
+        need(self.snapshot.read_bytes() == expected, "guest RAM readback")
+
+
 @contextmanager
 def guest(work, stem, *, files=(), cpus=1, gic=False):
     (work / "end.bin").write_bytes(bytes.fromhex("00000014"))
@@ -71,11 +85,11 @@ def guest(work, stem, *, files=(), cpus=1, gic=False):
             gs.connect(str(work / "g"))
             qs.settimeout(8)
             qs.connect(str(work / "q"))
-            g, q = RSP(gs), QMP(qs)
+            q = QMP(qs)
+            g = CheckedGuest(gs, q, work)
             need(g.read("cpsr") & 15 == 5 and g.read("VBAR") == 0, "expected EL1h reset")
             image = (work / (stem + ".macho")).read_bytes()
-            q.call("pmemsave", val=LOAD, size=len(image), filename=str(work / "loaded.bin"))
-            need((work / "loaded.bin").read_bytes() == image, "image transfer")
+            g.compare(LOAD, image)
             for vector in (0, 0x200, 0x400):
                 need(g.request(f"Z1,{vector:x},4") == "OK", "fault guard")
             yield g

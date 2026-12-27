@@ -41,3 +41,23 @@ The harness extracts the patched ArmCpu selection, distributor initialization, w
 The truncated case checks that the only controller access is a GICD_PIDR2 read. The full case checks the first three identification reads, the complete sequence of virtual MMIO writes, the mask enabling only SGI 0 and PPI 27, a single exception at VBAR_EL1 + 0x280 and a pending, enabled timer. The witness contains INTID, count, saved SPSR, ELR, CNTV_CTL, counter at IRQ, programmed deadline and final counter. QEMU must record the rising line, IAR1 read, falling line and matching EOIR1. The test steps ERET, verifies the restored PC, mode and masks, then checks the caller stack. Counter samples vary between runs. They do not measure hardware latency.
 
 This experiment exercises controller operations inside QEMU. The vector acknowledges the interrupt itself. It has no IOService registration, XNU interrupt dispatch, rtclock_intr, PSCI call or physical boot path. A pass keeps OPD2511 on **HOLD**.
+
+## CPU idle and clock provenance
+
+~~~sh
+python3 -B -m platform_irq.power
+python3 -B -m unittest -v platform_irq.test_power
+~~~
+
+The reader follows phandles from each CPU in the archived live FDT. It validates the [PSCI provider](https://github.com/torvalds/linux/blob/master/Documentation/devicetree/bindings/arm/psci.yaml) and separates [CPU idle states](https://github.com/torvalds/linux/blob/master/Documentation/devicetree/bindings/cpu/idle-states.yaml) from the states of parent power domains. Times are firmware declarations in microseconds. They have no measured counterpart in this experiment.
+
+| Nodes | FDT idle state | Suspend parameter | Entry | Exit | Minimum residency |
+| --- | --- | --- | ---: | ---: | ---: |
+| CPU reg 0 through 0x500, step 0x100 | ret | 0x4 | 93 | 129 | 560 |
+| CPU reg 0x10000 and 0x10100 | ret | 0x4 | 172 | 130 | 686 |
+| cluster-pd0 and cluster-pd1 | ret-pll-off | 0x01000054 | 2150 | 1983 | 9144 |
+| cluster-pd2, shared parent | apps-pc | 0x0200c354 | 2800 | 4400 | 10150 |
+
+The [pinned upstream ArmCpu header](https://github.com/UniXNU/ArmCpu/blob/13a27d44b1693cfe9073af6ab6264f8a307eccf7/ArmCpuPsciIdle.h) assigns 0x40000004 to SM8550 core power-down. That value is absent from this device tree. Keep the M1 WFI path. These declarations alone cannot establish firmware call availability, OS-initiated coordination, a working resume vector, a wake source or timer survival.
+
+The two [SCMI](https://github.com/torvalds/linux/blob/master/Documentation/devicetree/bindings/firmware/arm%2Cscmi.yaml) services in the capture each own a child called scmi-shmem@0 under a different SRAM parent. The CPU clock references select the PDP performance protocol's domains 0 and 1. They establish no CPU or bus rate. The two 128-byte PDP buffers are inside the 1 MiB no-map reservation starting at 0x81f00000. All four archived maps put the SRAM in one type 0 descriptor. The mailbox controller spans are absent from those descriptions. Keep the reservation out of normal RAM. The reader issues no firmware call, maps no hardware and provides no permission to transact with the mailbox.

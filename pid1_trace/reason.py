@@ -94,9 +94,9 @@ def from_hmp(hmp, regs, symbols):
         require(len(values) == 1, "HMP register " + label)
         return int(values[0], 16)
 
-    for key in ("pc", "sp", "x0", "x20", "x21", "x22", "x30"):
+    for key in ("pc", "sp", "x0", "x20", "x21", "x22", "x24", "x25", "x26", "x30"):
         label = "X00" if key == "x0" else key.upper()
-        require(value(label) == regs[key], "HMP drift " + label)
+        require(value(label) == regs.get(key), "HMP drift " + label)
     require(value("PSTATE", 8) == regs["cpsr"], "HMP PSTATE")
     result = decode(regs, (regs["x22"], value("X08"), value("X11"), value("X09"), value("X10")))
     return dict(result, evidence="HMP_source_registers")

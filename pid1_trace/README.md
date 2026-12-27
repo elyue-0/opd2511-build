@@ -1,0 +1,69 @@
+# PID 1 failure evidence on ArmVirt
+
+Run from this repository in WSL with the original or restored inputs.
+
+```sh
+python3 -B -m pid1_trace.historical
+python3 -B -m pid1_trace.test_reason
+```
+
+Both commands accept `--chain PATH` for the capture directory. The first also
+accepts `--kernel PATH`, defaulting to the checked 26C5035r diagnostic collection
+at `../m1-work/root-prelink/apfs-w08yv6tg/kernel.macho`. They do not run QEMU.
+The second command requires the new `chain/test-6_b7wuta` capture, which
+postdates the 21:30 checkpoint. Run the project's full saved-chain replay
+separately to verify all page tables and the boot path. The focused test here
+authenticates the original report and files, then mutates only in-memory copies.
+
+## Evidence from the two earlier captures
+
+The digest-pinned `test-mcuwef85` and `test-ukjspwvx` records end at EL1 in
+`_panic` at `0xfffffff00c2027e4`. Their caller at `0xfffffff00c26e1fc` is the
+branch in `_psignal_internal.cold.4` immediately after storing the arguments to
+the unexpected SIGKILL panic. The prior JSON omitted the variadic arguments.
+Both HMP register files retain the five source registers used at that branch.
+The compiled instructions store the following Darwin arm64 arguments.
+
+| SP offset | Source | Field |
+| --- | --- | --- |
+| 0 | X22 | Process name pointer, never followed |
+| 8 | X8 | Empty string or CS_KILLED marker |
+| 16 | W11, zero-extended | Reason namespace |
+| 24 | X9 | Reason code |
+| 32 | X10 | Description pointer or the literal for no description |
+
+These registers indicate namespace 9 and code 8 on both timebases. The older
+records contain neither a stack read nor an `os_reason` read. The tool checks
+19 static branch targets in the matching fileset. This does not establish that
+every site executed. In particular, the Mach-O image activator dispatch is
+indirect. The 752-byte distance from fallback entry SP to panic SP agrees with
+the five reviewed frame sizes and the tail branch in `_psignal_with_reason`.
+
+## Direct reads at the new stop
+
+`platform_lab.trust_trace` calls the observers at the same panic entry before
+the prologue. `reason.observe` checks the code, format and five stack slots,
+then independently reads the two scalar fields of the kernel reason object.
+`reason.from_hmp` cross-checks their source registers. `exec_context.observe_exec`
+checks four saved frame pointers at fixed offsets. It requires repeated copies
+of the same image and process pointers before reading three fields of
+`struct image_params`. It never follows the pending signing error pointer,
+reads return addresses, or accesses user strings.
+
+The new capture directly confirms `OS_REASON_EXEC` (9) and
+`EXEC_EXIT_REASON_SECURITY_POLICY` (8). It records `ip_mac_return = 1` with a
+pending `ip_cs_error` and no CS_KILLED marker in the panic arguments.
+The marker's absence is consistent with XNU's unexpected-failure branch.
+
+| Evidence | Interpretation and source in the paired XNU tree |
+| --- | --- |
+| First development-path lookup returned 2 | ENOENT in `bsd/sys/errno.h`. The next attempt is `/sbin/launchd` |
+| MACF and PID 1 signature checks returned 1 for both files | EPERM. See `security/mac_vfs.c:1316–1378` and `bsd/kern/ubc_subr.c:4893–4904,5202–5205` |
+| Both Mach-O log entries reported 4 | LOAD_FAILURE in `bsd/kern/mach_loader.h:140`, from `mach_loader.c:3896–3913`. It is a loader status |
+| Exec policy errno was 1 while a signing error was pending | `bsd/kern/kern_exec.c:8032,11352–11367` examines the MAC result first. The saved signing error does not supply the final reason on this path |
+| SIGKILL with namespace 9 and code 8 | `bsd/sys/reason.h:153,327`, `bsd/kern/kern_exec.c:11563–11578` and `bsd/kern/kern_sig.c:2081–2094` |
+
+The diagnostic result remains an EL1 denial. It supplies no evidence of
+userspace execution, physical-device execution or authorization to load a
+trust cache. An authenticated boot input accepted by the guest remains a
+separate dependency.

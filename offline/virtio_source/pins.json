@@ -1,0 +1,42 @@
+{
+  "unixnu": {
+    "repo": "UniXNU/UniXNU",
+    "commit": "0531d414fd04dcf60a3019e6e247547c8b33a326",
+    "tree": "20a35781be6272957d436039b9721cacf920419e",
+    "blobs": {
+      "components.toml": "1675ac29823846b2bb27ef90fdc1bd114aef37d7",
+      "profiles/arch/arm64e/patches/xnu/series": "dd574df013bbd6767fc9844b012eaea3b85bc586",
+      "profiles/os/macos-27.3-26C5035r/profile.toml": "9fd2f063654170dd4654e814e6c825e373941175",
+      "patches/xnu-12377/native-aes-personality.patch": "6b5259c9d7792b308a4c50f216f51916a5cab932",
+      "scripts/unixnu/kernel.py": "c9fca1300621af8381f9e5ffadd60d95ca422030",
+      "scripts/build-arm-driver.py": "b027a9b922ec719d330054b4e14297b9a200faa6",
+      "scripts/build-sheng-source-storage.py": "d4e2b6566de0dabbb13f28544179a54dc3245668",
+      "scripts/build-xnu-4k-baseline.sh": "e183de2e2050c651ac761e3e54fd0f4033ce29f1",
+      "scripts/kernel_target.py": "985e5bbb625a494a86e7e49b00d34d7708c37a0a",
+      "scripts/prepare-storage-headers.py": "638b7d9cda84a9a132969c2f8bada75d912dddb3",
+      "scripts/audit-storage-interface.py": "a79fd8bcf3c9a0f0e361980142c144a81e31478f",
+      "scripts/build-virtio-mmio-bindings.py": "aaee9fb1b82ca9533da31ccb352b7ba70d87abe0"
+    }
+  },
+  "storage": {
+    "repo": "apple-oss-distributions/IOStorageFamily",
+    "commit": "7edb88fbae296fb7c8ce2f64e115e116e566d51c",
+    "tree": "2fd0d0ff2f43b5125fa982ee6410d1da33d44352",
+    "blobs": {
+      "IOBlockStorageDevice.h": "e39c7fd78599f3b7e8202c85984803185a246543",
+      "IOStorage.h": "8df61b9128791abbf1528864e0f7ea7a9c7f3859"
+    }
+  },
+  "driver": {
+    "repo": "UniXNU/VirtioMmioBlock",
+    "commit": "4e1013eb8c45077b57f8d38d61b389fe899ea1c3",
+    "tree": "438248e3da4e6faf1b3fe3a8e223003600e1992b",
+    "sha256": {
+      "AGENTS.md": "9328c08abb82407dbf70e68c8b074c058e19bc3e13fa84a4c25ddf08b64e2281",
+      "LICENSE": "03a8ab50f4b3b4c65f070d07302a3522e7badbf54dde090cca59bb3e746bba3f",
+      "NativeVirtioBlock.cpp": "bfd6eac739590583f3154c248a153f02e84b0ce888185a0bfe73a697e4a842c5",
+      "README.md": "da8152e671329a6de95289db49d77f7a1cb7e9676cbb86f5037d8c7ba6f51537",
+      "VerifiedBlockPolicy.h": "2c4b27b46ab7263a37f6f6f341fb492ca3b23f9052d63db191ea778c3b501376"
+    }
+  }
+}

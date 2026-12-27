@@ -1,0 +1,33 @@
+name: Retire superseded OPD2511 cache
+on:
+  push:
+    branches: ["codex/opd2511-m1"]
+    paths: [".github/workflows/retire-opd-cache.yml"]
+permissions:
+  actions: write
+jobs:
+  retire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Retire only the superseded seed on the migration branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "elyue-0/opd2511-build"
+          test "$GITHUB_REF" = "refs/heads/codex/opd2511-m1"
+          key="opd-base-v1-74e15370841047aca4c636a2c10dfea0d96ec698a94c5d9d162458f4c83e7885"
+          base="repos/$GITHUB_REPOSITORY/actions/caches"
+          get_branch_caches() { gh api -X GET "$base" -f ref="$GITHUB_REF" -f per_page=100; }
+          get_branch_caches > "$RUNNER_TEMP/list.json"
+          jq -e --arg ref "$GITHUB_REF" '.actions_caches[] | select(.ref == $ref and (.key | startswith("opd-base-v2-"))) | .id' "$RUNNER_TEMP/list.json"
+          matches() { jq -r --arg ref "$GITHUB_REF" --arg key "$key" '.actions_caches[] | select(.ref == $ref and .key == $key) | .id'; }
+          id=$(matches < "$RUNNER_TEMP/list.json")
+          if [[ -n "$id" ]]; then
+            [[ "$id" =~ ^[0-9]+$ ]]
+            gh api -X DELETE "$base/$id"
+          fi
+          test -z "$(get_branch_caches | matches)"
+          echo "Retired $key"

@@ -32,3 +32,25 @@ The two APFS VMs each expose 4 GiB through `/chosen/dram-size` and 768 MiB throu
 ## Requirements after the diagnostic
 
 The frozen logger parks before `common_start`. A continuing kernel would reach `arm_static_if_init`, copy the arguments and call `PE_init_platform(FALSE, args)`. The M1 sources then use SecureDT and PE clock data, parse CPU topology, and obtain the two physical DRAM properties from `/chosen` before calling `arm_vm_init`. The existing board projection omits production inputs and uses synthetic clock controls. Keep it isolated. See [board projection](../board/README.md), [timer evidence](../board_timing/README.md) and [the APFS guest scope](../platform_lab/README.md#apfs-and-bsd-init-in-armvirt).
+
+## CPU map and boot argument controls
+
+```sh
+python3 -B -m boot_contract.topology
+python3 -B -m unittest -v boot_contract.test_topology
+```
+
+This check also needs the archived `live-opd2511-20261225.dtb` and third optical metadata. It resolves the eight CPU references in `/cpus/cpu-map`, checks affinity against the independent Phase 0 inventory and checks the two shared L2 groups, the SCMI performance domains, capacities and timer. The FDT declares PSCI 1.0 with method `smc` at `/soc/psci`. The pinned UniXNU generator looks for a root child named `psci`, and ArmCpu.cpp lines 859–872 consume `/psci`. The in-memory eight-CPU projection places the declared method there. Neither the host test nor the one-CPU projection calls PSCI. Availability of secondary CPUs remains unknown.
+
+The test compiles SecureDT, the actual `PE_parse_boot_argn` parser and the non-privileged portion of the BCM2837-profile `ml_parse_cpu_topology` through the checks immediately before the two TPIDR writes. It then exercises the original CPU and cluster lookup functions. All fragments are pinned by source digest. The projections contain only CPU metadata and, for multiple CPUs, a PSCI declaration. They contain no `/chosen`, invented CPU or bus frequencies, secondary timer readings, storage or MMIO properties. The E/P letters remain a scheduler policy. Linux capacity values are relative metadata and give no clock rates.
+
+| Host input | XNU parser observation |
+|---|---|
+| Single CPU | Boot CPU 0 |
+| All eight, explicit `die-cluster-id` and `cluster-core-id` from cpu-map | Two clusters with masks 0x3f and 0xc0 |
+| All eight, omit the two coordinates | Aff0 yields zero for every core ID. The first cluster ends up with die-cluster ID 5 |
+| `cpus=1` on the full projection | Only the boot CPU selected |
+| `cpumask=0x41` | Affinities 0 and 0x10000, one from each cluster |
+| Boot CPU excluded or both limiting arguments present | XNU marks `cpu_config_correct` false |
+
+The source tree maps cluster and core to Aff2 and Aff1. The pinned XNU defaults use Aff1 and Aff0. Keep the explicit coordinates in any later multi-CPU handoff. This result does not test scheduler behavior, the PSCI conduit, actual secondary bring-up, or physical clock rates.

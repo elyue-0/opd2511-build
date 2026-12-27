@@ -50,6 +50,14 @@ def compile_test(work, *args):
                    timeout=25, env=dict(os.environ, TMPDIR=str(work)))
 
 
+def secure_dt_headers(work):
+    pins = json.loads((ROOT/"board/sources.json").read_bytes())["derived"]
+    for file in ("pexpert/pexpert/arm64/boot.h", "pexpert/gen/device_tree.c",
+                 "pexpert/pexpert/device_tree.h"):
+        raw = sealed(XNU/file, pins["xnu/"+file])
+        (work/Path(file).name).write_bytes(re.sub(rb"^#include .*$", b"", raw, flags=re.M))
+
+
 def stage(work):
     metadata = json.loads(sealed(frozen.SOURCE/"input.json", frozen.MANIFEST))
     for file in ("Application/BootArgs.h", "Application/PayloadOffsets.h",
@@ -62,11 +70,7 @@ def stage(work):
         "Uefi.h": "2948bb15ed223a690ad85c6c0bc8c39339cf4e85e46a25cb3d058fd033d13889",
     }.items():
         (work/file).write_bytes(sealed(frozen.SOURCE/"host-tests"/file, digest))
-    pins = json.loads((ROOT/"board/sources.json").read_bytes())["derived"]
-    for file in ("pexpert/pexpert/arm64/boot.h", "pexpert/gen/device_tree.c",
-                 "pexpert/pexpert/device_tree.h"):
-        raw = sealed(XNU/file, pins["xnu/"+file])
-        (work/Path(file).name).write_bytes(re.sub(rb"^#include .*$", b"", raw, flags=re.M))
+    secure_dt_headers(work)
     compile_test(work, "--target="+EDK2, "-ffreestanding", "-fsyntax-only", HERE/"abi.c")
     compile_test(work, "--target="+DARWIN, "-ffreestanding", "-DXNU_ABI", "-fsyntax-only", HERE/"abi.c")
     compile_test(work, *SAN, "-DHOST_PROBE", HERE/"abi.c", "-o", "writer")

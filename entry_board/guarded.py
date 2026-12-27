@@ -17,7 +17,7 @@ CALLS = ("initial_call", "initial_return", "map_checked",
 
 
 def map_fields(data):
-    """Compare initialized fields only, including interleaved stride padding checks in the consumer."""
+    """Compare defined descriptor fields only. Firmware stride padding is unspecified."""
     need(len(data) == MAP_BYTES, "service map length")
     key, count, stride, rev = struct.unpack_from("<3QI",data)
     need(0 < count <= 256 and rev == 1 and 40 <= stride <= 64 and stride % 8 == 0 and

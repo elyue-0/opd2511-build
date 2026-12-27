@@ -1,0 +1,15 @@
+{
+  "b28-board-scanout-continuity-v1/Opd2511B22Pkg/Library/BoardAdmission.c": "036932784f822f3d575b22a03bb803a8fa592b33e196f6a878d42518f613a1d9",
+  "b28-board-scanout-continuity-v1/Opd2511B22Pkg/Library/BoardAdmission.h": "1a8dc691526b9561b3003765e6a1a1dd27765d3143c52a62aeccd9f4a79301ff",
+  "b28-board-scanout-continuity-v1/Opd2511B22Pkg/Library/BoardDenyB14.h": "8e2b28a0de90e2fc9c66f11f27fb58e6c5534d73e7391cba24d137ebebeed97a",
+  "b28-board-scanout-continuity-v1/Opd2511B22Pkg/Library/BoardRanges.h": "1e88a50e52473b4c778a414ce690f1e973544e9ff32038b6c12bd8d5626bd15b",
+  "b28-board-scanout-continuity-v1/Opd2511B22Pkg/Library/Policy.c": "6a47b567c9e8f29955bfb781dc952ae03944f784aa1a0fa0becef11561cbe80c",
+  "b28-board-scanout-continuity-v1/Opd2511B22Pkg/Library/Policy.h": "acad78f01d6b298f9ffb53dac0bf9384b82849dc65565e2af52c989e73c44c77",
+  "b28-board-scanout-continuity-v1/Opd2511B22Pkg/Library/Visual.h": "0c0784a5784d1afa4365ea215b6ae795de2471335ea9a692aa0d50fe3cc8d528",
+  "b28-board-scanout-continuity-v1/host-tests/Uefi.h": "2948bb15ed223a690ad85c6c0bc8c39339cf4e85e46a25cb3d058fd033d13889",
+  "b25-visible-region-v1/tools/trace_parser.py": "a06e4d8ec4e624820d881285b67bb81676fc5d8737043fed0405c0bfd0b778f0",
+  "b28-board-scanout-continuity-v1/evidence/b19-observed.json": "084e0a50f701c6199bddbd496cd763a2d49b1305f82b9e7bca3404fd1081f294",
+  "b28-board-scanout-continuity-v1/evidence/b24-observed.json": "1304abcb59d554777071f018e40d2bde881da506c8bd2508c8ce39782f55a887",
+  "b28-board-scanout-continuity-v1/evidence/b25-observed.json": "28c236f7d053d21c7ea43feb0558fc75f70605af6d66d18925357311427dd919",
+  "b28-board-scanout-continuity-v1/evidence/b25-user-reported-query.log": "ecbf7a34d04966132c63beeb6631064a4d9c1476318d5885511fc76d6faa650d"
+}

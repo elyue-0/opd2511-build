@@ -4,6 +4,8 @@ The development branch uses the original B42 sources at f7c51ab62e29886ec230e249
 
 The [UEFI display test](adt/README.md#uefi-text-console-and-high-memory) checks framebuffer takeover, XNU text and first-thread stack alignment. The [board checks](board/README.md) exercise one-core and eight-core metadata with explicit simulated inputs. The historical memory intersection establishes geometry only. Physical handoff stays on hold.
 
+The [optical observation](physical/README.md) uses the B28 center region for an offline-compiled board diagnostic and separately tested ArmVirt executables. It records CPU affinity, the architectural counter frequency, interrupt masks and map fingerprints. Only ArmVirt has demonstrated the two phases. No board transport or boot authorization is included.
+
 ## Build and check the kernel
 
 The OPD2511 arm64e XNU build workflow runs on changes to m1, peripherals or its own workflow. It verifies the Apple compiler and reuses a sealed base of B35 through B42 inputs. The corecrypto provider is built separately from pinned sources. Inspect the individual M1_RESULT rows, build exit status, undefined symbol set, required providers and Mach-O audit. Check the four separate Apple peripheral compilations independently.

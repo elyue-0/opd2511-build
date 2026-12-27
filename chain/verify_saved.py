@@ -13,7 +13,7 @@ from chain.run import (check, sha, digest, validate_ebs, audit_kernel, validate_
                  LOW_DRAM, reservation, records, timebase, BOOTSTRAP_PAGES)
 
 
-def verify(folder, kernel, expected):
+def verify(folder, kernel, expected, *, require_defaults=False):
     def read(label):
         return json.loads((folder/(label+".json")).read_text())
 
@@ -214,6 +214,9 @@ def verify(folder, kernel, expected):
         events=ramlog.decode_kd(raw,trace["state"]["_kd_early_index"])
         check(events==trace["events"]==report["trace_events"] and
               events[0]["text"]=="kernel_startup_bootstrap","Kdebug")
+    if require_defaults or "early_enforcement" in report or any(n.startswith("enforcement-") for n in names):
+        from chain import boot_defaults
+        boot_defaults.verify(folder,report,kernel,expected,base,pa,buf,required=require_defaults)
     if "advance" in report:
         # The continuation independently reloads and validates its own payload.
         # Drop this verified reference before the second RAMDisk reconstruction.
@@ -228,5 +231,6 @@ if __name__=="__main__":
     p.add_argument("folder",type=Path)
     p.add_argument("--kernel",type=Path,required=True)
     p.add_argument("--sha256",required=True)
+    p.add_argument("--require-enforced-defaults",action="store_true")
     args=p.parse_args()
-    verify(args.folder,args.kernel,args.sha256)
+    verify(args.folder,args.kernel,args.sha256,require_defaults=args.require_enforced_defaults)

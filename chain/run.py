@@ -134,6 +134,9 @@ def test(opt):
         opt.advance=True
     if opt.advance:
         opt.early_log=True
+    if opt.enforced_defaults:
+        check(opt.early_log and not (opt.fixture or opt.advance or opt.fileset or opt.scanout),
+              "early enforcement observation requires a standalone --early-log run")
     check(sha(FW)==FW_SHA256,"ArmVirt firmware drift")
     kernel = ROOT/"entry/slice/startup.macho" if opt.fixture else opt.kernel
     raw = kernel.read_bytes()
@@ -148,6 +151,9 @@ def test(opt):
     else:
         meta = fixture_info(kernel) if opt.fixture else audit_kernel(kernel,require_standalone=opt.early_log)
     check(opt.fixture or meta["sha256"]==opt.sha256,"image changed")
+    if opt.enforced_defaults:
+        from chain import boot_defaults
+        boot_defaults.review(kernel, kernel_digest)
     out = Path(tempfile.mkdtemp(prefix="test-", dir=HERE))
     print(out,flush=True)
     emit(out/"audit.json",meta)
@@ -198,6 +204,8 @@ def test(opt):
     base = int(meta["image_base"],16)
     entry,first,msr = (int(meta[k],16)-base+pa for k in ("entry_va","first_cpu_va","tcr_write_va"))
     target = int(meta["arm_init_va"],16)
+    if opt.enforced_defaults:
+        policy_words = boot_defaults.inputs(raw, kernel_digest, base, pa, buf)
     work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=window,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout),TIMING=int(profile is not None),POC=int(opt.poc_entry)))
     nonce = int((work/"nonce").read_text())
     serial = out/"serial.log"
@@ -307,7 +315,12 @@ def test(opt):
                     proof.update(adt_va_sha256=digest(tree),uefi_used=True,boot_demonstrated=False,
                                  physical_handoff="HOLD",kernel_sha256=kernel_digest)
                     try:
+                        if opt.enforced_defaults:
+                            boot_defaults.capture(out, "arm_init_target", policy_words, g, q)
                         follow_c(g,q,out,proof,symbols,pa,base,args,buf,tree,dram_size=dram_size)
+                        if opt.enforced_defaults:
+                            boot_defaults.capture(out, "arm_vm_init", policy_words, g, q)
+                            proof["early_enforcement"] = boot_defaults.observation(out, policy_words)
                         check(proof["status"]=="QEMU_XNU_ARM_VM_INIT_ENTRY_PASS","incomplete C evidence")
                         import json
                         trace=json.loads((out/"arm_vm_init-ramlog.json").read_text())
@@ -426,6 +439,8 @@ if __name__=="__main__":
     cli.add_argument("--apfs-probe", action="store_true", help="request the existing DEVELOPMENT APFS registration probe")
     cli.add_argument("--root-trace", action="store_true", help="follow the diskless guest to root lookup")
     cli.add_argument("--cpu-trace", action="store_true", help="record ArmCpu service calls and first returns")
+    cli.add_argument("--enforced-defaults", action="store_true",
+                     help="read the three strict initializers at two early standalone C stops")
     cli.add_argument("--page-trace", action="store_true", help="sample XNU TEXT protections at VM finalization")
     cli.add_argument("--no-contiguous-hint", action="store_true",
                      help="use the XNU boot setting for individual page translations")

@@ -1,6 +1,6 @@
 # Disposable enforced XNU links
 
-This directory is inactive. The [workflow candidate](opd2511-enforced.yml) lives outside the Actions directory. No existing M1 workflow, cache key, artifact or boot image is changed. The result qualifies only a pair of native links. Signature authorization, trust loading, PID 1 and hardware handoff stay unverified.
+The [isolated workflow](../../.github/workflows/opd2511-enforced.yml) is enabled on the development branch. No existing M1 workflow, cache key, artifact or boot image is changed. The result qualifies only a pair of native links. Signature authorization, trust loading, PID 1 and hardware handoff stay unverified.
 
 ## Local checks
 
@@ -20,9 +20,9 @@ python3 -B -m build_replay.enforced.offline \
 
 The replay reads the 2,706 UniXNU files against their pinned Git tree, 153 board files, five Apple references and the 185 ordered patches. It checks B35's three header manifests against the B33 rows using their respective JSON encodings. The 6,129-file input includes the five public TrustCache headers. The prepared tree has SHA-256 fe0cdfa03a30830a33c18b3b25f8201c5e4827914cef453721de35228387158e. The verifier must refuse an empty object tree and both old kernels. The old three CMS containers are inspected without decryption. The expected result records SOURCE_PREPARED, apple_compilation=false and physical_handoff=HOLD. The workspace identity changes on each run.
 
-## Apple job under review
+## Apple job
 
-To activate deliberately, the candidate would have to be installed as .github/workflows/opd2511-enforced.yml on codex/opd2511-m1. Its push filter matches only that exact workflow path. A push installing the file would start the job. Manual dispatch also requires availability on the default branch. The ref and repository guards apply to both events. The current directory alone cannot trigger a run.
+The push filter matches only changes to .github/workflows/opd2511-enforced.yml on codex/opd2511-m1. A change to the compiler or policy code alone does not schedule an expensive build. Manual dispatch also requires availability on the default branch. Both events check the repository and branch.
 
 The job validates one public revision and the frozen M1 and policy blobs. It uses the Intel macOS 26 runner, Xcode 26.6 build 17F113, SDK build 23F81a and unmodified Apple Clang 21 with B34/B40 positive and negative pointer-authentication probes. It uses a new RUNNER_TEMP/opd2511-enforced directory without cache restore or save. A preexisting directory is rejected. No private key is used.
 

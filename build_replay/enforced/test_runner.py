@@ -144,7 +144,10 @@ class Boundaries(unittest.TestCase):
         self.assertCountEqual(path.read_text().splitlines(), ['PARENT', '123'])
 
     def test_workflow_boundary(self):
-        body = (HERE / 'opd2511-enforced.yml').read_text()
+        body = (HERE.parents[1] / '.github/workflows/opd2511-enforced.yml').read_text()
+        self.assertIn('    paths: [.github/workflows/opd2511-enforced.yml]\n', body)
+        self.assertIn("    branches: [codex/opd2511-m1]\n", body)
+        self.assertIn("  contents: read\n", body)
         self.assertNotRegex(body, r'actions/cache|restore-keys|secrets\.|continue-on-error|\.pem|\.log')
         self.assertEqual(body.count('uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f'), 3)
         self.assertEqual(body.count("if: success() && steps.links.outcome == 'success'"), 2)

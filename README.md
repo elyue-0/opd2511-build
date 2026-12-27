@@ -14,6 +14,8 @@ The [stage 1 check](board/PRE_SAMPLE.md) tests observed CPU affinity and counter
 
 ## Build and check the kernel
 
+[Strict-policy native builds](build_replay/enforced/README.md) use a clean Apple toolchain job. The three enforcement variables must initialize to 1, 1, 1. Applying library validation to every process is a conservative research choice and may change compatibility. The historical entry kernels remain separate. A successful link cannot establish that the recovery system has an authorized trust cache or that PID 1 runs. Compare the [two real ArmVirt traces](pid1_trace/TRACE_PAIR.md).
+
 The OPD2511 arm64e XNU build workflow runs on changes to m1, peripherals or its own workflow. It verifies the Apple compiler and reuses a sealed base of B35 through B42 inputs. The corecrypto provider is built separately from pinned sources. Inspect the individual M1_RESULT rows, build exit status, undefined symbol set, required providers and Mach-O audit. Check the four separate Apple peripheral compilations independently.
 
 The standalone executable has its own threaded rebases. The collection input requires a separate prelink step before it can run past arm_init. See the [private fileset experiment](offline/README.md) and [QEMU replay instructions](adt/README.md). The [ArmVirt RAMDisk runs](platform_lab/README.md#apfs-and-bsd-init-in-armvirt) reach a mounted APFS recovery volume. The [trust lookup trace](trust_inputs/) records six misses before the two AMFI policy denials during PID 1 exec. No EL0 execution of recovery launchd has been observed.

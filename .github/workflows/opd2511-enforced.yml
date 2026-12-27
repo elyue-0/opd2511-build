@@ -1,4 +1,3 @@
-# Review candidate only. Inactive outside .github/workflows/.
 name: OPD2511 enforced native links
 on:
   push:

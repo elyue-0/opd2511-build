@@ -77,12 +77,18 @@ def record_console(mem,syms):
 
 
 class Monitor:
-    def __init__(self,data,meta,fb,profile=None):
+    def __init__(self,data,meta,fb,profile=None,platform_io=None):
         from chain import timebase
         self.timers=timebase.addresses(data,meta) if profile else None
         self.samples={}
         self.syms=symbols_for(data,meta)
         self.stops={self.syms[k]:k for k in VISIT}
+        self.platform_io=platform_io
+        self.bsd=bool(platform_io and platform_io.mapping and platform_io.mapping.plain)
+        self.matched={}
+        self.cpu=None
+        if platform_io:
+            self.stops.update({pc:k for k,pc in platform_io.sites.items()})
         self.watch_events=[]
         if self.timers:
             self.stops.update({self.timers[k]:k for k in timebase.WATCH})
@@ -101,21 +107,28 @@ class Monitor:
         if self.timers and stage!="vm_return":
             self.watch_events.append(dict(stop=stage,armed=timebase.armed(watch)))
 
-    def inspect(self,stage,mem):
+    def inspect(self,stage,mem,regs):
+        if self.cpu:
+            self.cpu.check_stop(stage,regs,(mem.out/(stage+".txt")).read_text(),mem)
+        if self.platform_io:
+            self.platform_io.check_stop(stage,regs,(mem.out/(stage+".txt")).read_text(),mem)
         from chain import timebase
-        if self.timers and stage in timebase.STAGES:
+        if self.bsd and stage in timebase.WATCH:
+            self.matched[stage]=timebase.sample(mem,self.timers,mem.g.read("cpsr"))
+        if self.timers and stage in (*timebase.STAGES,"_bsd_init"):
             self.samples[stage]=timebase.sample(mem,self.timers,mem.g.read("cpsr"))
-        if stage in ("_kernel_bootstrap_thread","_InitIOKit","_img4_interface_register","_panic"):
+        if stage in ("_kernel_bootstrap_thread","_InitIOKit","_img4_interface_register","_panic","_bsd_init"):
             for k,size in ABI.items():
                 mem.read(self.syms[k],size,"abi."+k)
             if self.slot is not None:
                 mem.read(self.slot,8,"abi.amfi_stack_slot")
-        if stage=="_panic":
+        extra=self.bsd and stage=="_trust_cache_runtime_init"
+        if stage in ("_panic","_bsd_init") or extra:
             values=record_console(mem,self.syms)
             va=struct.unpack_from("<Q",values["_vinfo"],16)[0]
             for label,off in (("first",0),("last",HEIGHT*STRIDE-32)):
                 mem.read(va+off,32,"vc."+label)
-        if stage in ("_gc_enable","_img4_interface_register"):
+        if stage in ("_gc_enable","_img4_interface_register") or extra:
             capture(mem.q,mem.out,self.fb,stage)
 
 
@@ -170,15 +183,17 @@ def verify_input(folder,blob,layout,serial,command=COMMAND):
     return fb
 
 
-def verify_display(folder,fb,mem,syms,buf,base,stages,logs,fileset):
+def verify_display(folder,fb,mem,syms,buf,base,stages,logs,fileset,*,checkpoint=False):
+    endpoint = "_bsd_init" if "_bsd_init" in stages else "_panic"
+    stamp = "_trust_cache_runtime_init" if checkpoint else "stop"
     required=("_PE_create_console","_initialize_screen","_machine_stack_attach","_load_context",
-              "_kernel_bootstrap_thread","_gc_enable","_vc_paint_char","_panic")
+              "_kernel_bootstrap_thread","_gc_enable","_vc_paint_char",endpoint)
     check([s for s in stages if s in required]==list(required),"display startup order")
     pix=check_frame(folder,"pre-EBS")
     check_tile(pix)
     for stage in ("entry","arm_vm_init","_gc_enable"):
         check(check_frame(folder,stage)==pix,"GOP not retained at "+stage)
-    final=check_frame(folder,"stop")
+    final=check_frame(folder,stamp)
     check(final!=pix,"no framebuffer takeover")
     if fileset:
         middle=check_frame(folder,"_img4_interface_register")
@@ -193,7 +208,7 @@ def verify_display(folder,fb,mem,syms,buf,base,stages,logs,fileset):
     check((val("_gc_enabled"),val("_gc_acquired"),val("_console_mirror"),
            val("_gc_buffer_columns"),val("_gc_buffer_rows"),val("_gc_buffer_size"))==
           (1,1,1,100,37,3700),"inactive console")
-    physical=(folder/"stop.bgrx").read_bytes()
+    physical=(folder/(stamp+".bgrx")).read_bytes()
     for label,off in (("first",0),("last",HEIGHT*STRIDE-32)):
         key="vc."+label
         check(mem.read(va+off,32,key)==physical[off:off+32] and
@@ -211,5 +226,11 @@ def verify_display(folder,fb,mem,syms,buf,base,stages,logs,fileset):
     if fileset:
         check("Security policy loaded: AppleImage4 hooks (AppleImage4)" in lines,
               "Image4 policy missing from screen")
+    if endpoint == "_bsd_init":
+        check("Security policy loaded: Apple Mobile File Integrity (AMFI)" in lines,
+              "AMFI policy missing from screen")
+        if not checkpoint:
+            check("IOServicePH::kIOMessageSystemCapabilityChange: did 0xf->0xf" in lines,
+                  "missing IOKit power transition")
     print("QEMU GOP retained through gc_enable, 3700 console cells verified,",len(lines),"matching log lines")
     return rows,lines

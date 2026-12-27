@@ -18,8 +18,14 @@ def rate(profile):
     return DEFAULT if profile is None else HARDWARE
 
 
-def command(base,profile):
+def command(base,profile,plain=False,*,apfs=False):
     rate(profile)
+    if plain:
+        check(profile and base.endswith(b"\0"), "unprofiled page layout")
+        base = base[:-1] + b" use_contiguous_hint=0\0"
+    if apfs:
+        check(plain, "APFS probe requires BSD profile")
+        base = base[:-1] + b" offline-apfs-load=1\0"
     return base[:-1]+b" timebase-hz=24000000\0" if profile=="scaled24" else base
 
 
@@ -55,13 +61,19 @@ def sample(mem,syms,cpsr=None):
     return row
 
 
-def validate(profile,rows):
-    check(profile in PROFILES and set(rows)==set(STAGES),"clock coverage")
+def coverage(terminal):
+    check(terminal in ("_panic", "_bsd_init"), "clock endpoint")
+    return (*STAGES[:-1], terminal)
+
+
+def validate(profile,rows,terminal="_panic"):
+    labels = coverage(terminal)
+    check(profile in PROFILES and set(rows)==set(labels),"clock coverage")
     effective=HARDWARE if profile=="native19" else 24_000_000
     last=0
     previous=(0,0)
     detailed="driver" in rows[STAGES[0]]
-    for name in STAGES:
+    for name in labels:
         v=rows[name]
         check(v["apb"]==24_000_000 and v["cpu"]==1_000_000_000 and
               v["dec"]==v["reported_hz"]==effective and v["bus_to_dec_den"]==1 and
@@ -73,7 +85,7 @@ def validate(profile,rows):
             check(0<=state["irq_phase"]<=7 and 0<=state["irq_id"]<=0xffffff and
                   state["gic_stride"] in (0,0x20000,0x30000,0x40000), "ArmCpu fields at "+name)
             flags=(state["registered"], state["gic_ready"])
-            if name!="_panic":
+            if name!=terminal:
                 check(flags==(0,0) and not v["timer_irqs"] and state["irq_phase"]==0 and
                       state["irq_id"]==1023 and not state["gic_stride"], "premature ArmCpu state at "+name)
             check(all(old<=new<=1 for old,new in zip(previous,flags)) and

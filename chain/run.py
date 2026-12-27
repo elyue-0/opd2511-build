@@ -71,6 +71,20 @@ def reservation(after,pa,n):
 
 
 def test(opt):
+    if opt.irq_trace:
+        from platform_lab import vfs
+        check(opt.root_trace and opt.sha256 in (vfs.MINIMAL,vfs.STORAGE), "IRQ follow requires a reviewed root lookup")
+    if opt.apfs_probe:
+        from platform_lab import vfs
+        check(opt.root_trace and opt.sha256 == vfs.STORAGE, "APFS probe requires pinned storage fileset")
+    check(not opt.root_trace or opt.cpu_trace, "diskless follow requires CPU trace")
+    check(not opt.cpu_trace or opt.no_contiguous_hint, "CPU trace requires the BSD profile")
+    check(not opt.page_trace or opt.method_source is not None, "page probe requires matched method")
+    check(not opt.no_contiguous_hint or opt.page_trace, "page profile requires recording")
+    check(opt.method_source is None or (opt.volatile_platform and opt.poc_entry and opt.high),
+          "a matched property requires high ArmVirt with volatile platform and PoC entry")
+    check(not (opt.volatile_platform or opt.platform_trace) or (opt.fileset and opt.timebase and opt.scanout),
+          "platform tracing requires a fileset timing run with scanout")
     if opt.fileset or opt.scanout:
         opt.advance=True
     if opt.advance:
@@ -124,8 +138,9 @@ def test(opt):
         emit(out/"symbols.json",{k:hex(v) for k,v in symbols.items()})
         if opt.scanout:
             import scanout
-            command=timebase.command(scanout.COMMAND,profile)
-            pa,args,buf,tree=bind(raw,meta,False,out,info,hz,command=command)
+            command=timebase.command(scanout.COMMAND,profile,opt.no_contiguous_hint,apfs=opt.apfs_probe)
+            pa,args,buf,tree=bind(raw,meta,False,out,info,hz,command=command,volatile=opt.volatile_platform,
+                                       method_source=opt.method_source)
         else:
             pa,args,buf,tree=bind(raw,meta,False,out,info,hz)
     else:
@@ -133,7 +148,7 @@ def test(opt):
     base = int(meta["image_base"],16)
     entry,first,msr = (int(meta[k],16)-base+pa for k in ("entry_va","first_cpu_va","tcr_write_va"))
     target = int(meta["arm_init_va"],16)
-    work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=WINDOW,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout),TIMING=int(profile is not None)))
+    work,image = prepare(out,dict(PA=pa,VA=base,WINDOW=WINDOW,ARGS=args,ENTRY=entry,BYTES=len(buf),SCANOUT=int(opt.scanout),TIMING=int(profile is not None),POC=int(opt.poc_entry)))
     nonce = int((work/"nonce").read_text())
     serial = out/"serial.log"
     with tempfile.TemporaryDirectory(dir=out) as temp:
@@ -173,7 +188,11 @@ def test(opt):
                     adt.verify(out,hz)
                 loaded = temp/"loaded"
                 for stamp in ("pre-EBS","entry"):
-                    if stamp=="entry": g.until(entry)
+                    if stamp=="entry":
+                        if opt.poc_entry:
+                            from chain import entry_poc
+                            entry_poc.capture(g,q,out,image,records(before))
+                        g.until(entry)
                     q.call("pmemsave",val=pa,size=len(buf),filename=str(loaded))
                     check(loaded.read_bytes()==buf,"guest payload mismatch at "+stamp)
                     if opt.scanout:
@@ -182,6 +201,11 @@ def test(opt):
                 after = q.dump(marker,out/"after.bin")
                 log = serial.read_text(errors="replace")
                 proof = validate_ebs(before,after,marker,nonce,entry,log,s)
+                if opt.poc_entry:
+                    proof["poc_entry"]=entry_poc.validate(out,image,records(before),args,entry,pa,len(buf),s)
+                if opt.volatile_platform:
+                    from platform_lab.volatile import verify_adt
+                    proof["volatile_platform"]=verify_adt(tree,method=opt.method_source is not None)
                 if profile:
                     proof["timebase"]=profile
                     proof["counter"]=timebase.firmware(records(after),log)
@@ -228,12 +252,29 @@ def test(opt):
                         if opt.advance:
                             if opt.scanout:
                                 scanout.capture(q,out,fb,"arm_vm_init")
-                            monitor=scanout.Monitor(raw,meta,fb,profile) if opt.scanout else None
+                            io=None
+                            if opt.volatile_platform or opt.platform_trace:
+                                from platform_lab.runtime import Observation
+                                io=Observation(raw,meta,opt.volatile_platform,
+                                               opt.no_contiguous_hint if opt.page_trace else None)
+                            monitor=scanout.Monitor(raw,meta,fb,profile,io) if opt.scanout else None
+                            if opt.cpu_trace:
+                                from offline.cpu_contract.trace import CpuTrace
+                                monitor.cpu=CpuTrace(raw,meta)
+                                monitor.stops.update({v:k for k,v in monitor.cpu.sites.items()})
                             late=advance.advance(g,q,out,proof,symbols,pa,base,args,buf,tree,
                                                  command=command if opt.scanout else advance.CMDLINE,
                                                  monitor=monitor)
+                            if opt.cpu_trace:
+                                proof["cpu_trace"]=monitor.cpu.result(late["stages"])
+                            if io:
+                                proof["platform_io"]=io.result(late["stages"])
+                                if io.mapping:
+                                    proof["page_trace"]=io.mapping.report()
                             if profile:
-                                timebase.validate(profile,monitor.samples)
+                                if monitor.bsd:
+                                    proof["driver_samples"]=monitor.matched
+                                timebase.validate(profile,monitor.samples,late["stop"])
                                 proof["timer_samples"]=monitor.samples
                                 timebase.validate_watch(monitor.timers,late["stages"],monitor.watch_events)
                                 emit(out/"driver-watch.json",monitor.watch_events)
@@ -241,6 +282,12 @@ def test(opt):
                                 scanout.capture(q,out,fb,"stop")
                                 proof["scanout"]=True
                             check(late==proof["advance"],"missing continuation report")
+                            if opt.root_trace:
+                                from platform_lab import root_follow
+                                check(late["stop"]=="_bsd_init", "expected BSD checkpoint")
+                                proof["root_follow"]=root_follow.run(g,q,out,raw,meta,monitor,
+                                                                      late["stages"],symbols,base,buf,
+                                                                      apfs=opt.apfs_probe,irq_trace=opt.irq_trace)
                     except Exception as exc:
                         proof.update(status="HOLD",reason=str(exc))
                         emit(out/"failure.json",proof)
@@ -266,6 +313,9 @@ def test(opt):
             print(proof.get("entry_status",proof["status"]),flush=True)
             if opt.advance:
                 print("CONTINUATION",late["status"],late.get("stop"),flush=True)
+                if opt.root_trace:
+                    print("ROOT DISCOVERY HOLD",proof["root_follow"]["stop"],flush=True)
+                    raise SystemExit(2)
                 if late["status"]=="HOLD":
                     raise SystemExit(2)
         finally:
@@ -287,5 +337,17 @@ if __name__=="__main__":
     cli.add_argument("--early-log",action="store_true",help="bind the QEMU ADT and follow standalone XNU to arm_vm_init")
     cli.add_argument("--advance",action="store_true",help="trace the headless guest past VM startup and return 2 on HOLD")
     cli.add_argument("--fileset",action="store_true",help="validate the paired KC and include --advance")
+    cli.add_argument("--platform-trace", action="store_true", help="trace early IOKit options service on a control run")
+    cli.add_argument("--volatile-platform", action="store_true", help="ArmVirt CHRP bank in RAM and explicit two-cell bus ranges")
+    cli.add_argument("--irq-trace", action="store_true", help="follow the diskless lookup to the first XNU clock event")
+    cli.add_argument("--apfs-probe", action="store_true", help="request the existing DEVELOPMENT APFS registration probe")
+    cli.add_argument("--root-trace", action="store_true", help="follow the diskless guest to root lookup")
+    cli.add_argument("--cpu-trace", action="store_true", help="record ArmCpu service calls and first returns")
+    cli.add_argument("--page-trace", action="store_true", help="sample XNU TEXT protections at VM finalization")
+    cli.add_argument("--no-contiguous-hint", action="store_true",
+                     help="use the XNU boot setting for individual page translations")
+    cli.add_argument("--method-source", type=Path,
+                     help="read only the hash algorithm name from the pinned matching uncompressed ADT")
+    cli.add_argument("--poc-entry", action="store_true", help="test the pinned DarwinBoot entry with code cache maintenance")
     cli.add_argument("--timebase", choices=timebase.PROFILES, help="ArmVirt at the photographed 19.2 MHz, with optional XNU 5/4 scaling")
     test(cli.parse_args())

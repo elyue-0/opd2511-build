@@ -26,6 +26,9 @@ def verify(folder, kernel, expected):
         return values
 
     report=read("result")
+    from platform_lab import replay
+    from platform_lab import vfs
+    _, plain, terminal, outcome = replay.profiles(report)
     early=report["adt_supplied"]
     check(not report["synthetic_fixture"] and not report["boot_demonstrated"] and
           report["physical_handoff"]=="HOLD" and report["c_instruction_executed"]==early,"scope")
@@ -33,12 +36,15 @@ def verify(folder, kernel, expected):
           ("entry_status" in report)==("advance" in report) and
           (not report.get("fileset") or "advance" in report),"firmware continuation scope")
     if "advance" in report:
-        check(early is True and report["status"]==report["advance"]["status"]=="HOLD",
+        check(early is True and report["status"]==report["advance"]["status"]==outcome,
               "continuation result drift")
     check(report.get("entry_status",report["status"])==("QEMU_EBS_XNU_ARM_VM_INIT_ENTRY" if early else "QEMU_EBS_XNU_ARM_INIT_ENTRY"),
           "unqualified capture")
     names={p.name for p in folder.iterdir() if p.is_file() and p.name!="result.json"}
     check(set(report["files"])==names,"missing or extra evidence")
+    check(("root_follow" in report)==("root-stages.json" in names) and
+          ("root_follow" not in report or (plain and "cpu_trace" in report)),
+          "undeclared root continuation")
     for name in names:
         check(sha(folder/name)==report["files"][name],"evidence drift "+name)
     if report.get("fileset"):
@@ -58,6 +64,9 @@ def verify(folder, kernel, expected):
     hz=timebase.rate(profile)
     options=firmware_options(dram,profile)
     check(profile is None or report.get("scanout"), "timebase without scanout")
+    volatile = "volatile_platform" in report
+    check(volatile==("volatile.json" in names) and
+          (not volatile or (profile and report.get("fileset") and "platform_io" in report)), "volatile input scope")
     display=report.get("scanout",False)
     check(type(display) is bool and (not display or "advance" in report) and
           (dram==LOW_DRAM or display), "unexpected scanout profile")
@@ -88,7 +97,7 @@ def verify(folder, kernel, expected):
             if display:
                 from chain import scanout
                 scanout.verify_input(folder,blob,read("layout"),(folder/"serial.log").read_text(errors="replace"),
-                                     timebase.command(scanout.COMMAND,profile))
+                                     timebase.command(scanout.COMMAND,profile,plain,apfs=vfs.command_requested(report)))
             else:
                 check(blob[0x6c:0x46c]==advance.CMDLINE.ljust(1024,bytes(1)), "headless boot arguments")
         check(cmd[3:3+len(options)]==options,"clock options mismatch")
@@ -97,6 +106,13 @@ def verify(folder, kernel, expected):
         host=subprocess.check_output([OUT/"host/check",folder/"boot_args.bin",folder/"qemu.adt",str(hz),
                                       *([str(dram)] if dram!=LOW_DRAM else [])],text=True)
         check(host==(folder/"host-check.txt").read_text(),"XNU SecureDT test")
+        if volatile:
+            from platform_lab.volatile import verify_adt
+            method = "algorithm_source" in report["volatile_platform"]
+            check(not method or ("poc_entry" in report and dram != LOW_DRAM), "algorithm input scope")
+            check(verify_adt(tree,method=method)==read("volatile")==report["volatile_platform"], "volatile input drift")
+        else:
+            check(b"nvram-proxy-data".ljust(32,b"\0") not in tree, "undeclared volatile input")
         buf[args-pa:args-pa+len(blob)]=blob
         buf[args+PAGE-pa:args+PAGE-pa+len(tree)]=tree
     tail=cmd[3+len(options):]
@@ -122,6 +138,14 @@ def verify(folder, kernel, expected):
     else:
         check("timer_samples" not in report and "counter" not in report and not any(records(after)[16:]),
               "unexpected counter record")
+    flag = "#define K_POC 0x1ULL" in (folder/"Payload.h").read_text().splitlines()
+    check(flag==("poc_entry" in report) and
+          {n for n in names if n.startswith("poc-")}==({"poc-stops.json","poc-code.bin"} if flag else set()),
+          "entry trace scope")
+    if flag:
+        from chain import entry_poc
+        check(report["poc_entry"]==entry_poc.validate(folder,image,records(before),args,entry,pa,len(buf),s),
+              "entry trace summary drift")
     proof=validate_ebs(*values)
     check(all(report[k]==v for k,v in proof.items()),"EBS evidence")
     bad=bytearray(after)

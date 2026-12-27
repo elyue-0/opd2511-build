@@ -50,12 +50,23 @@ class Window:
         end = begin + size
         if key in ("vc.first", "vc.last"):
             expected = self.video if key == "vc.first" else self.pixels_end - 32
-            need(stage == "_panic" and size == PAGE and part["size"] == 32 and pa == expected,
+            need(stage in ("_panic", "_bsd_init", "_trust_cache_runtime_init") and size == PAGE
+                 and part["size"] == 32 and pa == expected,
                  "unexpected display extent")
             return "video", begin, end
         need(self.pa <= begin and end <= self.pa + WINDOW, "leaf outside managed space")
-        if key in ("varargs", "vc.characters"):
-            need(stage == "_panic" and self.top + 2 * PAGE <= begin
+        if key == "platform.chrp":
+            need(stage == "chrp_image" and size == PAGE and self.args + PAGE <= begin
+                 and end <= self.top and va - LINK == pa - self.pa, "CHRP outside the ADT")
+            return "adt", begin, end
+        if key in ("root.fsentry","root.newnode"):
+            expected = ("_vfs_fsadd",64) if key=="root.fsentry" else ("_vfstable_add",96)
+            need((stage,part["size"])==expected and size==PAGE and self.top + 2*PAGE <= begin
+                 and not LINK <= va < LINK + self.top - self.pa, "VFS request outside dynamic storage")
+            return "dynamic", begin, end
+        if key in ("varargs", "vc.characters", "panic_message", "panic_message_tail"):
+            console = key == "vc.characters" and stage in ("_bsd_init", "_trust_cache_runtime_init")
+            need((stage == "_panic" or console) and self.top + 2 * PAGE <= begin
                  and not LINK <= va < LINK + self.top - self.pa, "dynamic leaf aliases image or roots")
             return "dynamic", begin, end
         # All other sampled addresses in this profile are unslid kernel data
@@ -126,6 +137,11 @@ def sample(win, stage, regs, paths):
     owners, leaves = {}, set()
     chunks = 0
     for key, item in paths["reads"].items():
+        if key in ("root.fsentry","root.newnode"):
+            need(len(item["pages"])==1 and int(item["pages"][0]["va"],16)==regs["x0"] and
+                 regs["x0"] % 8 == 0, "VFS registration parameter")
+            if key=="root.fsentry":
+                need(regs["x0"]==regs["sp"]+72, "VFS registration stack position")
         for part in item["pages"]:
             chunks += 1
             for level, (addr, _) in enumerate(part["path"]):
@@ -164,7 +180,15 @@ def review(folder, kernel, sha256):
              ("arm_init_target", "PE_init_platform", "SecureDTInit", "arm_vm_init")}
     win = check_boot(raw("boot_args.bin"), parse_adt(raw("qemu.adt")),
                      report, read("symbols"), early, read("audit").get("unmapped_ranges", []))
-    stages = report["advance"]["stages"]
+    if "volatile_platform" in report:
+        bank = parse_adt(raw("qemu.adt"))["/chosen"]["nvram-proxy-data"]
+        payload = raw("qemu.adt")
+        actual = read("chrp_image-translations")["reads"]["platform.chrp"]
+        need(len(bank) == 8192 and payload.count(bank) == 1 and
+             bytes.fromhex(actual["raw"]) == bank and
+             int(actual["pages"][0]["pa"], 16) == win.args + PAGE + payload.index(bank),
+             "CHRP is not the actual boot tree bank")
+    stages = report["advance"]["stages"] + report.get("root_follow",{}).get("stages",[])
     tables, leaves = set(), set()
     chunks = 0
     for stage in stages:

@@ -1,10 +1,17 @@
 """Enable the QEMU guest image path on a staged, positive-only RAM witness."""
 from pathlib import Path
+import hashlib
 import shutil
 import sys
 
 app = Path(sys.argv[1])/"Opd2511B22Pkg/Application"
 shutil.copyfile(sys.argv[2], app/"Payload.h")
+if "#define K_POC 0x1ULL" in (app/"Payload.h").read_text().splitlines():
+    # The BootArgs.h ABI is unchanged from the source used by handoff/stage.py.
+    entry = Path(__file__).resolve().parents[1]/"handoff/darwin/Entry.S"
+    if hashlib.sha256(entry.read_bytes()).hexdigest() != "b598a6dede1925669d887f9225c11676faaa8c4da4e1b57d27cd1ff1d2d48519":
+        raise ValueError("DarwinBoot e27fa7b entry source drift")
+    shutil.copyfile(entry, app/"Entry.S")
 shutil.copyfile(Path(__file__).with_name("load.inc"), app/"load.inc")
 with (app/"Qemu.inf").open("a") as f:
     f.write("\n  gEfiSimpleFileSystemProtocolGuid ## CONSUMES\n")

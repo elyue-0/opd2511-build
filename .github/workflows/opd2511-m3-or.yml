@@ -1,0 +1,111 @@
+name: OPD2511 M3-OR Intel storage qualification
+on:
+  push:
+    branches: [codex/opd2511-m3-or-ci]
+    paths:
+      - .github/workflows/opd2511-m3-or.yml
+      - owner_root/**
+permissions:
+  contents: read
+concurrency:
+  group: opd2511-m3-or-qualification
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'elyue-0/opd2511-build' && github.ref == 'refs/heads/codex/opd2511-m3-or-ci'
+    runs-on: macos-26-intel
+    timeout-minutes: 85
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_ANALYTICS: "1"
+      GIT_TERMINAL_PROMPT: "0"
+      GIT_CONFIG_GLOBAL: /dev/null
+      GIT_CONFIG_NOSYSTEM: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Select Apple tools and fetch one public revision
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test -d "$DEVELOPER_DIR"
+          python3 -c 'import sys,tomllib; sys.exit(sys.version_info < (3,11))'
+          repo="$RUNNER_TEMP/opd2511-owner-source"
+          mkdir "$repo"
+          git -C "$repo" init -q
+          git -C "$repo" fetch --no-tags --depth=1 https://github.com/elyue-0/opd2511-build.git "$GITHUB_SHA"
+          test "$(git -C "$repo" rev-parse FETCH_HEAD)" = "$GITHUB_SHA"
+          git -C "$repo" checkout --detach "$GITHUB_SHA"
+          cd "$repo"
+          python3 -B -m unittest -v build_replay.enforced.test_runner owner_root.apple_link.test_audit owner_root.test_apple_input
+          for tool in cmake ninja unifdef; do
+            command -v "$tool" >/dev/null || brew install "$tool"
+          done
+          if ! command -v llvm-objcopy >/dev/null; then
+            prefix="$(brew --prefix)"
+            for d in "$prefix/opt/llvm@20/bin" "$prefix/opt/llvm/bin" "$prefix"/opt/llvm@*/bin; do
+              if test -x "$d/llvm-objcopy"; then
+                export PATH="$d:$PATH"
+                break
+              fi
+            done
+            if ! command -v llvm-objcopy >/dev/null; then
+              if candidate="$(xcrun --find llvm-objcopy 2>/dev/null)" && test -x "$candidate"; then
+                export PATH="$(dirname "$candidate"):$PATH"
+              else
+                brew install llvm
+                export PATH="$(brew --prefix llvm)/bin:$PATH"
+              fi
+            fi
+            dirname "$(command -v llvm-objcopy)" >> "$GITHUB_PATH"
+          fi
+          test -x "$(brew --prefix openssl@3)/bin/openssl" || brew install openssl@3
+          xcodebuild -version
+          llvm-objcopy --version
+          df -h "$RUNNER_TEMP"
+      - name: Prepare and fully verify a disposable App window policy
+        id: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/opd2511-owner-source"
+          python3 -Bu -m owner_root.apple_policy
+      - name: Compile strict XNU and check the new arm64e relocatable group
+        id: objects
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/opd2511-owner-source"
+          python3 -Bu -m owner_root.apple_link
+      - name: Archive only the public static measurements
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: opd2511-m3-or-static-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/opd2511-owner-policy/app.json
+            ${{ runner.temp }}/opd2511-owner-link/summary.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Compare official Apple archive identifiers without opening protected content
+        if: "!cancelled() && steps.setup.outcome == 'success'"
+        id: archives
+        timeout-minutes: 32
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          cd "$RUNNER_TEMP/opd2511-owner-source"
+          python3 -Bu -m owner_root.apple_archive SystemOS OS
+      - name: Archive only the AppleArchive measurement receipt
+        if: "!cancelled() && steps.archives.outcome != 'skipped'"
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: opd2511-m3-or-archive-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/opd2511-archive-identity/archive.json
+          if-no-files-found: error
+          retention-days: 7

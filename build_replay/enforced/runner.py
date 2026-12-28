@@ -88,11 +88,14 @@ def bootstrap(rd, env, native, report):
     check_patch_list(rd, env)
 
 
-def links(work, rd, env, native, report, *, cold_stacks=False, platform_inputs=False):
+def links(work, rd, env, native, report, *, cold_stacks=False, platform_inputs=False, optical=False):
     uni = rd / 'unixnu'
     obj = uni / OBJ
     logs = work / 'm1-evidence'
     logs.mkdir()
+    cold_audit = stacks.linked
+    if optical:
+        from .optical_link import linked as cold_audit
     report['links'] = {}
     for mode in receipt.MODES:
         report['phase'] = mode
@@ -105,7 +108,7 @@ def links(work, rd, env, native, report, *, cold_stacks=False, platform_inputs=F
         row['policy'] = receipt.binary_policy(obj / MACH, native)
         receipt.verify_mode(mode, row)
         if cold_stacks:
-            row['cold_start'] = stacks.linked(obj / MACH, row['static']['sha256'], platform_inputs=platform_inputs)
+            row['cold_start'] = cold_audit(obj / MACH, row['static']['sha256'], platform_inputs=platform_inputs)
         if mode == 'collection':
             pre = obj / (MACH + '.noctf')
             audit = link.audit_kernel(pre)
@@ -114,14 +117,17 @@ def links(work, rd, env, native, report, *, cold_stacks=False, platform_inputs=F
                     'pre-CTF policy or format drift')
             row['prelink_static'] = audit
             if cold_stacks:
-                row['prelink_cold_start'] = stacks.linked(pre, audit['sha256'], platform_inputs=platform_inputs)
+                row['prelink_cold_start'] = cold_audit(pre, audit['sha256'], platform_inputs=platform_inputs)
         # Both links must see exactly the same source and policy object set.
         names = native.link_inputs(obj, native.generated(obj))
         row['objects_sha256'] = jsonsha({rel: digest(obj / rel) for rel in names})
     report['phase'] = 'verify'
     check_patch_list(rd, env)
     providers.verify(uni, report)
-    if cold_stacks:
+    if optical:
+        from . import optical_provenance
+        optical_provenance.verify(native, uni, report)
+    elif cold_stacks:
         stacks.verify(native, uni, report, platform_inputs=platform_inputs)
     else:
         policy_step(native, uni / '.cache/xnu-work', obj, report)
@@ -129,8 +135,9 @@ def links(work, rd, env, native, report, *, cold_stacks=False, platform_inputs=F
                 for r in report['links'].values()), 'policy objects changed between links')
 
 
-def compile_job(work, revision, report, *, cold_stacks=False, platform_inputs=False):
+def compile_job(work, revision, report, *, cold_stacks=False, platform_inputs=False, optical=False):
     board.select(cold_stacks, platform_inputs)
+    require(type(optical) is bool and (not optical or platform_inputs), 'optical needs strict platform')
     checkout(revision)
     native = policy_module()
     host.validate_recipes()
@@ -156,6 +163,10 @@ def compile_job(work, revision, report, *, cold_stacks=False, platform_inputs=Fa
         if platform_inputs:
             report['phase'] = 'platform inputs'
             board.prepare(native, refs['unixnu'], report)
+    if optical:
+        from . import optical_provenance
+        report['phase'] = 'optical'
+        optical_provenance.prepare(native, refs['unixnu'], report)
     env['UNIXNU_LIBPTHREAD_COMMIT'] = report['pins']['libpthread']
     report['phase'] = 'cold bootstrap'
     bootstrap(rd, env, native, report)
@@ -163,17 +174,18 @@ def compile_job(work, revision, report, *, cold_stacks=False, platform_inputs=Fa
     logs = rd / 'provider-logs'
     logs.mkdir()
     providers.build(refs['unixnu'], env, logs, report, changes)
-    links(work, rd, env, native, report, cold_stacks=cold_stacks, platform_inputs=platform_inputs)
+    links(work, rd, env, native, report, cold_stacks=cold_stacks, platform_inputs=platform_inputs, optical=optical)
     report['phase'] = 'archive'
     checkout(revision)
     return receipt.stage(work, work / 'success', report, revision)
 
 
-def run(*, cold_stacks=False, platform_inputs=False):
+def run(*, cold_stacks=False, platform_inputs=False, optical=False):
     require(sys.platform == 'darwin' and os.uname().machine == 'x86_64' and os.geteuid() != 0,
             'nonroot Intel Apple Runner required')
+    ref = 'refs/heads/codex/opd2511-optical-s6' if optical else 'refs/heads/codex/opd2511-m1'
     require(os.environ['GITHUB_REPOSITORY'] == 'elyue-0/opd2511-build' and
-            os.environ['GITHUB_REF'] == 'refs/heads/codex/opd2511-m1', 'wrong repository or branch')
+            os.environ['GITHUB_REF'] == ref, 'wrong repository or branch')
     revision = os.environ['GITHUB_SHA']
     work = reserve(Path(os.environ['RUNNER_TEMP']))
     clean = {k: os.environ[k] for k in ('PATH', 'HOME', 'TMPDIR', 'DEVELOPER_DIR', 'RUNNER_TEMP') if k in os.environ}
@@ -184,7 +196,7 @@ def run(*, cold_stacks=False, platform_inputs=False):
                   pid1='HOLD', desktop='HOLD', code_signature_qualified=False)
     try:
         with diagnostics.private_output(work / 'orchestration.log'):
-            report = compile_job(work, revision, report, cold_stacks=cold_stacks, platform_inputs=platform_inputs)
+            report = compile_job(work, revision, report, cold_stacks=cold_stacks, platform_inputs=platform_inputs, optical=optical)
     except (Exception, SystemExit) as exc:
         report['failure'] = diagnostics.failure(work, report['phase'], exc)
         raise SystemExit(2) from None

@@ -13,12 +13,12 @@ BEFORE = {
     'pexpert/arm/pe_identify_machine.c': board.AFTER['pexpert/arm/pe_identify_machine.c'],
 }
 AFTER = {
-    'osfmk/arm64/start.s': '261d94d430bed4abe3d4f608b7fefcc5ee6ade6c6cb913b2840c04e09c972f92',
+    'osfmk/arm64/start.s': 'ddbb736d298cb29617defce637d33d2078b2e2e04ca2eb96537d0400ad56cce2',
     'osfmk/arm/arm_init.c': '42de72926249e4ec0bac9589d52883b4b18642e039026ef44c67a681fa4808b7',
     'pexpert/arm/pe_identify_machine.c': '38bd8812836427566eb480f2c6011dda89de3b7db72ddddaecb1b9b03ab058e9',
 }
-TREE = '527bd986b9c8bf4a834f42e96cb44986ace9531f267b72f2847796515980eb4a'
-PROFILE = dict(profile='optical-v1', parent_sha256=board.TREE, source_sha256=TREE, staged=AFTER)
+TREE = '23f2f05ecaffaa8521d6fc06d2a5efc1708e463f2a3007b90b400a7298da493b'
+PROFILE = dict(profile='optical-v2', parent_sha256=board.TREE, source_sha256=TREE, staged=AFTER)
 
 
 def marker_bytes(saved):
@@ -43,7 +43,7 @@ def prepare(native, uni, report):
     saved = report['policy_restore']
     source, obj, cold = stacks.provenance(native, uni, report, saved)
     platform = board.verify(native, source, cold, report, saved)
-    marker = platform.with_name('optical-v1.json')
+    marker = platform.with_name('optical-v2.json')
     require('optical' not in report and not os.path.lexists(marker) and not os.path.lexists(obj)
             and (not obj.parent.exists() or not any(obj.parent.iterdir())), 'optical workspace reused')
     changes = {name: optical_source.derive(name, native.checked(source/name, pin))
@@ -64,7 +64,7 @@ def verify(native, uni, report):
     report['policy_restore'] = dict(stage='HOLD', status='HOLD')
     source, obj, baseline, cold = stacks.original(native, uni, saved)
     platform = cold.with_name('platform-inputs-v1.json')
-    marker = cold.with_name('optical-v1.json')
+    marker = cold.with_name('optical-v2.json')
     previous = baseline.stat().st_mtime_ns
     for key, path, profile, content in (
             ('cold_stacks', cold, stacks.PROFILE, stacks.marker_bytes(saved)),

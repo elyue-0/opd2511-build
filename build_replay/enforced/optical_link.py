@@ -5,7 +5,7 @@ from bootstrap_trace import linked_stacks as base
 from build_replay.catalog import require
 from . import platform_inputs as board
 
-TEXT = '780290099b5e8a737b7fe9d04741f02600ce49a762f93d88fa882a878a2a368c'
+TEXT = '6e9ce50ef736341015b2762a6dc5d9e5b918db0776ef6dc9f0deda538d523fb6'
 SIZE = 1972
 LEAF = '_opd_s6_mark'
 

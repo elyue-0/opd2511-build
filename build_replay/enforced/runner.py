@@ -183,7 +183,7 @@ def compile_job(work, revision, report, *, cold_stacks=False, platform_inputs=Fa
 def run(*, cold_stacks=False, platform_inputs=False, optical=False):
     require(sys.platform == 'darwin' and os.uname().machine == 'x86_64' and os.geteuid() != 0,
             'nonroot Intel Apple Runner required')
-    ref = 'refs/heads/codex/opd2511-optical-s6' if optical else 'refs/heads/codex/opd2511-m1'
+    ref = 'refs/heads/codex/opd2511-optical-s8' if optical else 'refs/heads/codex/opd2511-m1'
     require(os.environ['GITHUB_REPOSITORY'] == 'elyue-0/opd2511-build' and
             os.environ['GITHUB_REF'] == ref, 'wrong repository or branch')
     revision = os.environ['GITHUB_SHA']

@@ -20,7 +20,7 @@
     ldp x10, x11, [x20, #40]
     cmp x11, #1
     b.ne LopdMapReject
-    mov x12, #0x60000000
+    movz x12, #0xfc80, lsl #16
     cmp x10, x12
     b.ne LopdMapReject
     ldp x10, x11, [x20, #56]
@@ -51,9 +51,9 @@ LopdZero:
 
     // Each row spans 384 bytes and at most two pages. The two end
     // indices are equal unless a row straddles a 4 KiB boundary.
-    movz x11, #0x9703
-    movk x11, #0x60ee, lsl #16
-    movk x11, #0x0060, lsl #48   // PA0, XN at EL0/1, inner, AF, normal WB
+    movz x11, #0x9607
+    movk x11, #0xfd6e, lsl #16
+    movk x11, #0x0060, lsl #48   // PA0, XN at EL0/1, outer, AF, normal NC
     mov x12, #0x9c0
     mov x13, #96
 LopdRow:

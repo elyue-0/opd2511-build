@@ -1,16 +1,16 @@
 name: OPD2511 ArmVirt optical XNU
 on:
   push:
-    branches: [codex/opd2511-optical-s6]
+    branches: [codex/opd2511-optical-s8]
     paths: [.github/workflows/opd2511-optical.yml, build_replay/enforced/**]
 permissions:
   contents: read
 concurrency:
-  group: opd2511-optical-s6
+  group: opd2511-optical-s8
   cancel-in-progress: false
 jobs:
   enforced:
-    if: github.repository == 'elyue-0/opd2511-build' && github.ref == 'refs/heads/codex/opd2511-optical-s6'
+    if: github.repository == 'elyue-0/opd2511-build' && github.ref == 'refs/heads/codex/opd2511-optical-s8'
     runs-on: macos-26-intel
     timeout-minutes: 65
     env:

@@ -16,8 +16,8 @@ LopdProfile:
     cmp x1, x2
     b.ne LopdReject
     mrs x1, MAIR_EL1
-    and x1, x1, #255
-    cmp x1, #255
+    ubfx x1, x1, #8, #8
+    cmp x1, #0x44
     b.ne LopdReject
     mrs x1, TTBR0_EL1
     mrs x2, TTBR1_EL1
@@ -55,7 +55,7 @@ LopdProfile:
     strb w2, [x9, #4]
     mov w2, #0x5a
     strb w2, [x9, #5]
-    movz w2, #0x0601
+    movz w2, #0x0702
     movk w2, #0x56a0, lsl #16
     mvn w3, w2
     mov w4, #0

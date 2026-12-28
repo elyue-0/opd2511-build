@@ -10,7 +10,7 @@ from build_replay import pac, runner as host
 from build_replay.catalog import ROOT, digest, jsonsha, require
 from build_replay.enforced import (OBJ, REFERENCES, b35, check_patch_list, checkout, diagnostics,
                                    policy_module, policy_step, runner)
-from .audit import (BASE, PARTS, classify, inspect_inputs, kernel_symbols, partial, policy_path)
+from .audit import (BASE, PARTS, classify, inspect_inputs, inventory, kernel_symbols, partial, policy_path)
 
 REF = "refs/heads/codex/opd2511-m3-or-ci"
 STAGES = ("setup", "sources", "recipes", "compile", "inspect", "policy")
@@ -80,20 +80,38 @@ def perform(work, summary):
               else compile_objects(rd,uni,env))
     summary["phase"] = "abi_comparison"
     folder = rd/"opd-objects"
-    parts, group, reference, summary["dispatch"] = inspect_inputs(folder,result,present)
-    summary["source_objects"] = {s:digest(folder/(s+".o")) for s in (*PARTS,BASE)}
+    units = result["objects"]
+    summary["source_objects"] = {s:dict(sha256=row["sha256"],source=row["source_sha256"],
+                                          subtype=row["subtype"],auth=row["auth_relocations"])
+                                 for s,row in units.items()}
+    original, vm = units["reference"], units[PARTS[0]]
+    summary["pac_delta"] = dict(control_ufs=original["ufs_auth"], vm_ufs=vm["ufs_auth"],
+                                 same_other_targets=original["other_auth_sha256"] == vm["other_auth_sha256"])
+    parts, group, reference, summary["dispatch"] = inspect_inputs(folder,result,present,summary)
+    require(summary["pac_delta"]["same_other_targets"] and original["ufs_auth"] in (0,1) and
+            vm["ufs_auth"] == 0, "provider PAC change")
     if present:
         require(result["objects"]["policy"]["source_sha256"] == app["policy_c_sha256"], "policy copy")
+    # Collect both independent results, even if one of the two checks rejects.
     summary["phase"] = "kernel_symbols"
-    kernel = kernel_symbols(obj,files)
-    summary["imports"] = classify(group,reference,kernel,present)
+    try:
+        kernel = kernel_symbols(obj,files)
+        summary["inventory"] = inventory(group,reference,kernel)
+        summary["imports"] = classify(group,reference,kernel,present)
+    except Exception as exc:
+        summary["inventory_failure"] = failure(exc)
     summary["phase"] = "relocatable_link"
-    summary["partial"] = partial(folder,parts,group,paths["ld"],env)
+    try:
+        summary["partial"] = partial(folder,parts,group,paths["ld"],env,summary)
+    except Exception as exc:
+        summary["relocatable_failure"] = failure(exc)
     summary["phase"] = "final_verification"
     check_patch_list(rd,env)
     require(jsonsha({name:digest(obj/name) for name in native.link_inputs(obj,native.generated(obj))})
             == record["object_manifest_sha256"], "strict objects changed")
     checkout(revision)
+    require("inventory_failure" not in summary and "relocatable_failure" not in summary and
+            "imports" in summary and "partial" in summary and present, "incomplete static checks")
     summary.update(audit="COMPLETE",phase="complete")
 
 

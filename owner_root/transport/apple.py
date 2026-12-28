@@ -3,6 +3,7 @@
 The caller can add a separately verified C policy input. No upstream Python
 recipes or kernel images are loaded. Outputs stay in the disposable run tree.
 """
+from collections import Counter
 from hashlib import sha256
 import json
 import os
@@ -80,6 +81,28 @@ def adapted_driver(raw):
     ]:
         require(text.count(old) == 1, "driver source anchor")
         text = text.replace(old, new)
+    return text
+
+
+def virtio_only(text):
+    """Limit the experiment to VirtIO providers. Preserve the upstream UUID and block checks."""
+    for left, right, digest_hex, replace in (
+        ("// Provided by NativeUfs", "int native_verified_block_volume_device(",
+         "ee32f40357bc7fc73fc4b0237ad341f9c79e91de7cae4e7b436537dca02463e4", ""),
+        ("      if (!block) {\n        if (native_ufs_block_authenticates)",
+         "      authenticated = block->authenticatesVolume",
+         "0810969fa51cdcc2e3e841791e74412737cc278fc82b314635c3af1540abb47d",
+         "      if (!block) continue;\n"),
+    ):
+        require(text.count(left) == 1, "storage provider anchor")
+        start = text.index(left)
+        end = text.index(right, start)
+        require(sha256(text[start:end].encode()).hexdigest() == digest_hex, "storage provider change")
+        text = text[:start] + replace + text[end:]
+    require("native_ufs_block_authenticates" not in text and
+            text.count("block->authenticatesVolume(") == 2 and
+            text.count("if (opd_root_open(") == text.count("if (vr_verify_block(") == 1 and
+            text.count("if (!authenticated || matches != 1)") == 2, "verification gates")
     return text
 
 
@@ -243,6 +266,12 @@ def inspect(data, stem, sections, table):
             auth[si, va+loc] = (name, word)
     row = dict(sha256=sha256(data).hexdigest(), bytes=len(data), subtype=hex(unpack_from("<I", data, 8)[0]),
                auth_relocations=len(auth), definitions=len(definitions), imports=len(imports))
+    if stem == DRIVER:
+        # Record named PAC relocation targets and discriminators independently of their offsets.
+        targets = Counter((name, word >> 32) for name, word in auth.values())
+        ufs = [k for k in targets if k[0] == "_native_ufs_block_authenticates"]
+        row["ufs_auth"] = sum(targets.pop(k) for k in ufs)
+        row["other_auth_sha256"] = sha256(repr(sorted(targets.items())).encode()).hexdigest()
     if stem == "xnu_crypto":
         sec, va = definitions["_vr_xnu_crypto"]
         require(all((sec, va+i) in auth for i in (0, 8)), "crypto function pointer authentication")
@@ -303,6 +332,22 @@ def compile_objects(rd, uni, env, policy_source=None):
             rec = records[src.suffix]
             dst = out/(stem+".o")
             args = command(clang, rec, src, dst, uni)
+            if stem == DRIVER:
+                # Capture the original provider selection as a control. It is never linked.
+                original = out/"reference.o"
+                control = args[:]
+                for flag, path in (("-o", original), ("-MF", original.with_suffix(".d"))):
+                    require(control.count(flag) == 1, "reference destination")
+                    control[control.index(flag)+1] = str(path)
+                with (out/"reference.log").open("xb") as sink:
+                    subprocess.run(control, cwd=rec["directory"], env=local, stdout=sink,
+                                   stderr=subprocess.STDOUT, timeout=180, check=True)
+                data = original.read_bytes()
+                rows["reference"] = inspect(data, stem, *metadata(data))
+                rows["reference"]["source_sha256"] = digest(src)
+                text = virtio_only(src.read_text())
+                src.rename(out/"reference.cpp")
+                src.write_text(text)
             (out/(stem+".json")).write_text(json.dumps(args, indent=2))
             log = out/(stem+".log")
             with log.open("xb") as sink:
@@ -316,7 +361,8 @@ def compile_objects(rd, uni, env, policy_source=None):
             rows[stem] = inspect(raw, stem, *metadata(raw))
             rows[stem].update(path=dst.relative_to(rd).as_posix(), source_sha256=digest(src))
         stage = "inspect"
-        require(rows[DRIVER]["dispatch_sha256"] == rows[BASE]["dispatch_sha256"],
+        require(rows[DRIVER]["dispatch_sha256"] == rows[BASE]["dispatch_sha256"]
+                == rows["reference"]["dispatch_sha256"],
                 "base and transport PAC mismatch")
         return dict(status="OBJECT_PASS", objects=rows, recipes=receipts, compiler=version,
                     source_pins=PINS, policy_present=policy_source is not None,

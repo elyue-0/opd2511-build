@@ -93,6 +93,50 @@ class Audit(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.combine(parts,True)
 
+    def test_virtio_only_import_set(self):
+        parts = components()
+        with self.assertRaises(ValueError):
+            a.combine(parts,False,vm_only=True)
+        parts[a.DRIVER].weak.clear()
+        self.assertEqual(a.combine(parts,False,vm_only=True).strong,a.DATA)
+        for target in ("weak","strong","defined"):
+            row = getattr(parts["xnu_crypto"],target)
+            row.update(a.WEAK)
+            with self.subTest(target=target),self.assertRaises(ValueError):
+                a.combine(parts,False,vm_only=True)
+            row.clear()
+            if target == "defined":
+                row.add("_vr_xnu_crypto")
+        parts[a.DRIVER].weak.add("_other")
+        with self.assertRaises(ValueError):
+            a.combine(parts,False,vm_only=True)
+
+    def test_control_only_difference(self):
+        control = components()[a.DRIVER]
+        vm = components()[a.DRIVER]
+        vm.weak.clear()
+        a.verify_control(control,vm)
+        control.weak.clear()
+        control.strong.update(a.WEAK)
+        a.verify_control(control,vm)
+        self.assertTrue(a.facts(control)["ufs_in_strong"])
+        for field in ("strong","defined","private","weak"):
+            row = getattr(vm,field)
+            row.add("_unexpected")
+            with self.subTest(field=field),self.assertRaises(ValueError):
+                a.verify_control(control,vm)
+            row.remove("_unexpected")
+        control.weak.add("_not_in_receipt")
+        self.assertNotIn("_not_in_receipt",repr(a.facts(control)))
+        with self.assertRaises(ValueError):
+            a.verify_control(control,vm)
+
+    def test_no_estimated_provider(self):
+        from ..transport.apple import virtio_only
+        for source in ("", "// Provided by NativeUfs\nint native_verified_block_volume_device("):
+            with self.assertRaises(ValueError):
+                virtio_only(source)
+
     def test_direct_call_and_duplicate(self):
         parts = components()
         parts[a.DRIVER].strong.add("_vr_open")

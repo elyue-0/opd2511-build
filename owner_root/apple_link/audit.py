@@ -149,7 +149,34 @@ def compare_base(driver, base):
     return dict(slots=326, overrides=overrides, slot16="reserved3" if driver.table[16][0]==RESERVED else "dispatch")
 
 
-def combine(parts, policy):
+def facts(row):
+    """Report symbol totals and known interfaces, without unfiltered tool output."""
+    return dict(strong=len(row.strong), weak=len(row.weak), definitions=len(row.defined),
+                ufs_in_strong=bool(row.strong & WEAK), ufs_in_weak=bool(row.weak & WEAK),
+                ufs_defined=bool(row.defined & WEAK), auth=row.auth,
+                other_weak_sha256=sorted(sha256(s.encode()).hexdigest() for s in row.weak-WEAK)[:16])
+
+
+def verify_control(original, vm):
+    need(not (vm.defined | vm.strong | vm.weak) & WEAK and not vm.weak, "non-VirtIO provider")
+    need(not original.defined & WEAK and original.weak <= WEAK, "control imports")
+    need(vm.defined == original.defined and vm.strong == original.strong-WEAK and
+         vm.private == original.private and vm.table == original.table, "unexpected VM delta")
+
+
+def inventory(target, storage, kernel):
+    io = {s for s in target.strong if BASE in s}
+    other = target.strong - io - DATA - kernel.defined
+    return dict(storage_count=len(io), storage_missing=len(io-storage.defined),
+                storage_sha256=sha256("".join(s+"\n" for s in sorted(io)).encode()).hexdigest(),
+                overlapping=len(kernel.defined & (io|DATA|target.defined|target.weak)),
+                allocator_provider_count=len(KMEM & kernel.defined),
+                dispatch_provider_count=len({RESERVED,DISPATCH} & kernel.defined),
+                unaccounted=len(other),
+                unaccounted_sha256=sorted(sha256(s.encode()).hexdigest() for s in other)[:20])
+
+
+def combine(parts, policy, *, vm_only=False):
     driver = parts[DRIVER]
     need(set(parts) == set(PARTS) | ({"policy"} if policy else set()), "component set")
     need(GATES | (DATA-{"_opd_root_rule"}) <= driver.strong and "_vr_open" not in driver.strong,
@@ -168,7 +195,10 @@ def combine(parts, policy):
         refs.update(p.strong)
         weak.update(p.weak)
         auth += p.auth
-    need(not weak & (defs|refs) and weak == WEAK, "weak reference changed")
+    if vm_only:
+        need(not weak and not (defs|refs) & WEAK, "non-VirtIO reference")
+    else:
+        need(not weak & (defs|refs) and weak == WEAK, "weak reference changed")
     need(defs & DATA == (DATA if policy else set()), "policy source")
     return Symbols(defs,refs-defs,weak,set(),auth,driver.table)
 
@@ -198,28 +228,38 @@ def kernel_symbols(root, files):
     return merged
 
 
-def inspect_inputs(folder, result, policy):
+def inspect_inputs(folder, result, policy, report):
     need(result["status"]=="OBJECT_PASS", "driver compilation")
     files = (*PARTS, *(("policy",) if policy else ()))
     parts = {}
-    for name in (*files, BASE):
+    report["interfaces"] = {}
+    for name in ("reference", *files, BASE):
         path = folder/(name+".o")
         need(path.resolve(strict=True)==path and path.is_file() and path.stat().st_nlink==1, "object location")
         raw = path.read_bytes()
         need(sha256(raw).hexdigest()==result["objects"][name]["sha256"], "changed input")
-        cls = BASE if name==BASE else ("NativeVirtioBlock" if name==DRIVER else None)
+        cls = BASE if name==BASE else ("NativeVirtioBlock" if name in (DRIVER,"reference") else None)
         parts[name] = symbols(raw,cls=cls)
+        report["interfaces"][name] = facts(parts[name])
+    original = parts.pop("reference")
+    verify_control(original,parts[DRIVER])
     ref = parts.pop(BASE)
     dispatch = compare_base(parts[DRIVER],ref)
-    return files, combine(parts,policy), ref, dispatch
+    return files, combine(parts,policy,vm_only=True), ref, dispatch
 
 
-def partial(folder, files, expected, linker, env):
+def partial(folder, files, expected, linker, env, report):
     out = folder/"owner-relocatable.o"
     need(not os.path.lexists(out), "existing partial")
     subprocess.run([linker,"-r","-arch","arm64e","-platform_version","ios","27.0","27.0",
                     "-o",out,*[folder/(stem+".o") for stem in files]],check=True,cwd=folder,env=env)
-    linked = symbols(out.read_bytes(),cls="NativeVirtioBlock")
+    data = out.read_bytes()
+    report["relocatable"] = dict(bytes=len(data),sha256=sha256(data).hexdigest(),
+                                 subtype=hex(get("<I",data,8)[0]))
+    linked = symbols(data,cls="NativeVirtioBlock")
+    report["relocatable"].update(facts(linked), same_dispatch=linked.table == expected.table,
+                                 same_symbols=linked.strong == expected.strong,
+                                 same_definitions=linked.defined == expected.defined)
     need(linked == expected, "partial-link symbol, authenticated relocation or dispatch drift")
     return dict(status="RELOCATABLE_ONLY", components=len(files),
                 unresolved_strong=len(linked.strong), unresolved_weak=len(linked.weak),

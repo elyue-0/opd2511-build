@@ -73,7 +73,7 @@ jobs:
           umask 077
           cd "$RUNNER_TEMP/opd2511-owner-source"
           python3 -Bu -m owner_root.apple_policy
-      - name: Compare storage providers and link the VirtIO-only arm64e group
+      - name: Isolate the control and verify direct and force-loaded VM links
         id: objects
         if: "!cancelled() && steps.setup.outcome == 'success'"
         shell: bash

@@ -157,11 +157,54 @@ def facts(row):
                 other_weak_sha256=sorted(sha256(s.encode()).hexdigest() for s in row.weak-WEAK)[:16])
 
 
-def verify_control(original, vm):
+def compare_vm(original, vm):
     need(not (vm.defined | vm.strong | vm.weak) & WEAK and not vm.weak, "non-VirtIO provider")
-    need(not original.defined & WEAK and original.weak <= WEAK, "control imports")
     need(vm.defined == original.defined and vm.strong == original.strong-WEAK and
          vm.private == original.private and vm.table == original.table, "unexpected VM delta")
+
+
+def verify_control(original, vm):
+    compare_vm(original,vm)
+    need(not original.defined & WEAK and original.weak <= WEAK, "control imports")
+
+
+def isolate_reference(original, vm):
+    """The comparison driver is never a link input. Retain its independent rejection."""
+    compare_vm(original,vm)
+    rejected = bool(original.defined & WEAK or original.weak - WEAK)
+    if not rejected:
+        verify_control(original,vm)
+    return dict(eligible_for_link=False, control_import_check="REJECTED" if rejected else "EXPECTED",
+                same_critical_abi=True,extra_weak=len(original.weak-WEAK),
+                extra_weak_names_mention_ufs=sum("native_ufs_block_authenticates" in name
+                                                for name in original.weak-WEAK))
+
+
+def link_members(files):
+    required = (*PARTS,"policy")
+    need(files == required, "only the reviewed VM components may be linked")
+    return [stem+".o" for stem in required]
+
+
+def make_archive(folder, files, archiver, env, result, report):
+    """Use the native archiver and verify every member against its inspected bytes."""
+    names = link_members(files)
+    path = folder/"owner-vm.a"
+    need(not os.path.lexists(path), "existing VM archive")
+    def ar(*args):
+        return subprocess.check_output([archiver,*args],cwd=folder,env=env,timeout=60)
+    ar("-rcs",path,*names)
+    report["archive"] = row = dict(sha256=sha256(path.read_bytes()).hexdigest(),verified_members=0)
+    members = ar("-t",path).decode().splitlines()
+    if members and members[0] in ("__.SYMDEF", "__.SYMDEF SORTED"):
+        members = members[1:]
+    need(members == names, "unexpected archive member")
+    for name in names:
+        data = ar("-p",path,name)
+        need(data == (folder/name).read_bytes() and
+             sha256(data).hexdigest() == result["objects"][Path(name).stem]["sha256"], "archive payload")
+        row["verified_members"] += 1
+    return path
 
 
 def inventory(target, storage, kernel):
@@ -242,24 +285,37 @@ def inspect_inputs(folder, result, policy, report):
         parts[name] = symbols(raw,cls=cls)
         report["interfaces"][name] = facts(parts[name])
     original = parts.pop("reference")
-    verify_control(original,parts[DRIVER])
+    report["comparison_only"] = isolate_reference(original,parts[DRIVER])
     ref = parts.pop(BASE)
     dispatch = compare_base(parts[DRIVER],ref)
     return files, combine(parts,policy,vm_only=True), ref, dispatch
 
 
-def partial(folder, files, expected, linker, env, report):
-    out = folder/"owner-relocatable.o"
+def partial(folder, files, expected, linker, env, report, *, archive=None):
+    names = link_members(files)
+    need(not expected.weak and not WEAK & (expected.defined | expected.strong), "unapproved provider")
+    inputs = [folder/name for name in names]
+    key = "relocatable"
+    if archive is not None:
+        need(archive == folder/"owner-vm.a" and report["archive"]["verified_members"] == len(names)
+             and sha256(archive.read_bytes()).hexdigest() == report["archive"]["sha256"], "archive changed")
+        inputs = ["-force_load",archive]
+        key = "force_loaded"
+    out = folder/("owner-"+key+".o")
     need(not os.path.lexists(out), "existing partial")
-    subprocess.run([linker,"-r","-arch","arm64e","-platform_version","ios","27.0","27.0",
-                    "-o",out,*[folder/(stem+".o") for stem in files]],check=True,cwd=folder,env=env)
+    proc = subprocess.run([linker,"-r","-arch","arm64e","-platform_version","ios","27.0","27.0",
+                           "-o",out,*inputs],cwd=folder,env=env,timeout=120,capture_output=True)
+    log = proc.stderr.lower()
+    tags = ["unsupported","not supported","incompatible","architecture","undefined","duplicate",
+            "ignored","deprecated","unknown option","malformed","not implemented","platform","warning"]
+    report[key] = row = dict(exit_code=proc.returncode,diagnostics=[tag for tag in tags if tag.encode() in log])
+    need(proc.returncode == 0 and b"ignored" not in log, "partial link rejected")
     data = out.read_bytes()
-    report["relocatable"] = dict(bytes=len(data),sha256=sha256(data).hexdigest(),
-                                 subtype=hex(get("<I",data,8)[0]))
+    row.update(bytes=len(data),sha256=sha256(data).hexdigest(),subtype=hex(get("<I",data,8)[0]))
     linked = symbols(data,cls="NativeVirtioBlock")
-    report["relocatable"].update(facts(linked), same_dispatch=linked.table == expected.table,
-                                 same_symbols=linked.strong == expected.strong,
-                                 same_definitions=linked.defined == expected.defined)
+    row.update(facts(linked), same_dispatch=linked.table == expected.table,
+               same_symbols=linked.strong == expected.strong,
+               same_definitions=linked.defined == expected.defined)
     need(linked == expected, "partial-link symbol, authenticated relocation or dispatch drift")
     return dict(status="RELOCATABLE_ONLY", components=len(files),
                 unresolved_strong=len(linked.strong), unresolved_weak=len(linked.weak),

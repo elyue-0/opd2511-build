@@ -10,7 +10,8 @@ from build_replay import pac, runner as host
 from build_replay.catalog import ROOT, digest, jsonsha, require
 from build_replay.enforced import (OBJ, REFERENCES, b35, check_patch_list, checkout, diagnostics,
                                    policy_module, policy_step, runner)
-from .audit import (BASE, PARTS, classify, inspect_inputs, inventory, kernel_symbols, partial, policy_path)
+from .audit import (BASE, PARTS, classify, inspect_inputs, inventory, kernel_symbols,
+                    make_archive, partial, policy_path)
 
 REF = "refs/heads/codex/opd2511-m3-or-ci"
 STAGES = ("setup", "sources", "recipes", "compile", "inspect", "policy")
@@ -92,7 +93,10 @@ def perform(work, summary):
             vm["ufs_auth"] == 0, "provider PAC change")
     if present:
         require(result["objects"]["policy"]["source_sha256"] == app["policy_c_sha256"], "policy copy")
-    # Collect both independent results, even if one of the two checks rejects.
+    require(present, "a genuinely verified, disposable App policy is required")
+    summary["group"] = dict(components=len(parts),strong=len(group.strong),weak=len(group.weak),
+                            defined=len(group.defined),auth=group.auth)
+    # Keep inventory and link outcomes independent. Fail on any missing VM check.
     summary["phase"] = "kernel_symbols"
     try:
         kernel = kernel_symbols(obj,files)
@@ -105,13 +109,22 @@ def perform(work, summary):
         summary["partial"] = partial(folder,parts,group,paths["ld"],env,summary)
     except Exception as exc:
         summary["relocatable_failure"] = failure(exc)
+    summary["phase"] = "vm_archive"
+    try:
+        archive = make_archive(folder,parts,paths["ar"],env,result,summary)
+        summary["phase"] = "force_load"
+        summary["archive_link"] = partial(folder,parts,group,paths["ld"],env,summary,archive=archive)
+    except Exception as exc:
+        summary["archive_failure"] = failure(exc)
     summary["phase"] = "final_verification"
+    require(all(digest(folder/(s+".o")) == units[s]["sha256"] for s in parts), "VM input changed")
     check_patch_list(rd,env)
     require(jsonsha({name:digest(obj/name) for name in native.link_inputs(obj,native.generated(obj))})
             == record["object_manifest_sha256"], "strict objects changed")
     checkout(revision)
     require("inventory_failure" not in summary and "relocatable_failure" not in summary and
-            "imports" in summary and "partial" in summary and present, "incomplete static checks")
+            "archive_failure" not in summary and "imports" in summary and "partial" in summary and
+            summary.get("archive_link") == summary["partial"] and present, "incomplete static checks")
     summary.update(audit="COMPLETE",phase="complete")
 
 

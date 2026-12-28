@@ -131,6 +131,31 @@ class Audit(unittest.TestCase):
         with self.assertRaises(ValueError):
             a.verify_control(control,vm)
 
+    def test_rejected_control_never_reaches_either_link(self):
+        original = components()[a.DRIVER]
+        vm = components()[a.DRIVER]
+        vm.weak.clear()
+        original.weak.add("_nonapproved")
+        with self.assertRaises(ValueError):
+            a.verify_control(original,vm)
+        receipt = a.isolate_reference(original,vm)
+        self.assertEqual(receipt["control_import_check"],"REJECTED")
+        self.assertFalse(receipt["eligible_for_link"])
+        members = (*a.PARTS, "policy")
+        self.assertEqual(a.link_members(members),[name+".o" for name in members])
+        for invalid in (members+("reference",), ("reference",*members[1:]), a.PARTS,
+                        members+(a.BASE,),members[::-1],members+("policy",)):
+            with self.subTest(invalid=invalid),self.assertRaises(ValueError):
+                a.link_members(invalid)
+        for name in ("_nonapproved",next(iter(a.WEAK))):
+            vm.weak.add(name)
+            with self.subTest(name=name),self.assertRaises(ValueError):
+                a.isolate_reference(original,vm)
+            vm.weak.clear()
+        original.strong.add("_different")
+        with self.assertRaises(ValueError):
+            a.isolate_reference(original,vm)
+
     def test_no_estimated_provider(self):
         from ..transport.apple import virtio_only
         for source in ("", "// Provided by NativeUfs\nint native_verified_block_volume_device("):
